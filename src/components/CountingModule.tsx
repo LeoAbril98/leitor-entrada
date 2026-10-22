@@ -5,6 +5,7 @@ import domtoimage from 'dom-to-image';
 import { Toaster, toast } from 'react-hot-toast';
 import { Barcode } from 'lucide-react';
 import { cn } from '../utils';
+import { downloadExportFile } from '../utils/downloadExportFile';
 
 import { getInventory, saveCloudReading, getCloudReadings, clearCloudReadings, USE_LOCAL_DB } from '../lib/supabase';
 
@@ -16,7 +17,7 @@ import { Header } from './Header';
 import { ScannerInput } from './ScannerInput';
 import { ResultsList } from './ResultsList';
 import { ExportTable } from './ExportTable';
-import { ExportModal, ExportStatus } from './ExportModal';
+import { ExportModal, ExportStatus, ExportFile } from './ExportModal';
 import { ManualAddModal } from './ManualAddModal';
 import { CameraScannerModal } from './CameraScannerModal';
 import { CountingBottomNav } from './CountingBottomNav';
@@ -47,7 +48,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportStatus, setExportStatus] = useState<ExportStatus>('idle');
   const [isSyncing, setIsSyncing] = useState(false);
-  const [generatedFiles, setGeneratedFiles] = useState<{ files: { blob: Blob | File; name: string; type: 'excel' | 'image' }[]; fileName: string }>({ files: [], fileName: '' });
+  const [generatedFiles, setGeneratedFiles] = useState<{ files: ExportFile[]; fileName: string }>({ files: [], fileName: '' });
 
   const inputRef = useRef<HTMLInputElement>(null);
   const exportRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -384,6 +385,9 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
       const excelBlob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const excelFile = new File([excelBlob], `${fileName}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      // BOM preserva acentos no Excel; ponto e vírgula separa as colunas em pt-BR.
+      const csv = Papa.unparse(worksheetData, { delimiter: ';', newline: '\r\n', escapeFormulae: true });
+      const csvFile = new File(['\uFEFF', csv], `${fileName}.csv`, { type: 'text/csv' });
 
       // 2. Generate Images
       const imageFiles: { blob: Blob | File; name: string; type: 'excel' | 'image' }[] = [];
@@ -422,6 +426,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       setGeneratedFiles({
         files: [
           { blob: excelFile, name: `${fileName}.xlsx`, type: 'excel' },
+          { blob: csvFile, name: `${fileName}.csv`, type: 'csv' },
           ...imageFiles
         ],
         fileName: fileName
@@ -459,27 +464,43 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     }
   };
 
-  const handleShareExcel = async () => {
-    const excel = generatedFiles.files.find(f => f.type === 'excel');
-    if (!excel) return;
-    const excelFile = excel.blob as File;
+  const handleShareCsv = async () => {
+    const csvExport = generatedFiles.files.find(f => f.type === 'csv');
+    if (!csvExport) {
+      toast.error('A planilha ainda não está pronta. Gere a exportação novamente.');
+      return;
+    }
+    const csvFile = csvExport.blob as File;
 
     const shareTitle = origin === 'DEVOLUÇÃO' && client ? `Contagem ${origin} - ${client}` : `Contagem ${origin}`;
-    const shareText = origin === 'DEVOLUÇÃO' && client ? `Segue o relatório Excel da contagem: ${origin} / Cliente: ${client}` : `Segue o relatório Excel da contagem: ${origin}`;
+    const shareText = origin === 'DEVOLUÇÃO' && client ? `Segue o relatório CSV da contagem: ${origin} / Cliente: ${client}` : `Segue o relatório CSV da contagem: ${origin}`;
 
-    if (navigator.canShare && navigator.canShare({ files: [excelFile] })) {
-      try {
+    try {
+      if (typeof navigator.share === 'function' &&
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({ files: [csvFile] })) {
         await navigator.share({
           title: shareTitle,
           text: shareText,
-          files: [excelFile]
+          files: [csvFile]
         });
-        toast.success('Planilha compartilhada com sucesso!');
-      } catch (error) {
-        console.log('Compartilhamento de planilha cancelado ou falhou', error);
+        toast.success('Planilha enviada ao compartilhamento do dispositivo.');
+        return;
       }
-    } else {
-      toast.error("Compartilhamento não disponível. Selecione 'Baixar Arquivos'.");
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        toast('Compartilhamento cancelado ou sem aplicativo disponível. Use “Baixar Arquivos” para salvar o CSV.');
+        return;
+      }
+      console.warn('Compartilhamento de CSV indisponível; usando download:', error);
+    }
+
+    try {
+      downloadExportFile(csvExport.blob, csvExport.name);
+      toast('Download do CSV iniciado. Abra Downloads e anexe a planilha no WhatsApp ou e-mail.', { duration: 7000, icon: '📥' });
+    } catch (error) {
+      console.error('Erro ao baixar planilha:', error);
+      toast.error('Não foi possível baixar o CSV. Tente “Baixar Arquivos”.');
     }
   };
 
@@ -693,7 +714,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         status={exportStatus}
         onClose={() => setIsExportModalOpen(false)}
         onShareImage={handleShareImage}
-        onShareExcel={handleShareExcel}
+        onShareCsv={handleShareCsv}
         files={generatedFiles.files}
         hasFiles={generatedFiles.files.length > 0}
       />

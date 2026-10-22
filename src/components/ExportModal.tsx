@@ -2,17 +2,18 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Share2, Download, Loader2, X, CheckCircle2, FileSpreadsheet, FileImage } from 'lucide-react';
 import { cn } from '../utils';
+import { downloadExportFile } from '../utils/downloadExportFile';
 
 export type ExportStatus = 'idle' | 'generating' | 'ready' | 'error';
 
-export type ExportFile = { blob: Blob | File; name: string; type: 'excel' | 'image' };
+export type ExportFile = { blob: Blob | File; name: string; type: 'excel' | 'csv' | 'image' };
 
 interface ExportModalProps {
     isOpen: boolean;
     status: ExportStatus;
     onClose: () => void;
     onShareImage: () => void;
-    onShareExcel: () => void;
+    onShareCsv: () => void;
     files: ExportFile[];
     hasFiles: boolean;
 }
@@ -29,6 +30,7 @@ const FileItem: React.FC<{ file: ExportFile; onDownload: () => void }> = ({ file
 
     const getFriendlyName = (name: string, type: string) => {
         if (type === 'excel') return 'Planilha de Contagem';
+        if (type === 'csv') return 'Contagem CSV (abre no Excel)';
         if (name.includes('_parte')) {
             const part = name.match(/_parte(\d+)/)?.[1];
             return `Imagem da Contagem (Parte ${part})`;
@@ -39,7 +41,7 @@ const FileItem: React.FC<{ file: ExportFile; onDownload: () => void }> = ({ file
     return (
         <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-3 overflow-hidden">
-                {file.type === 'excel' ? (
+                {file.type !== 'image' ? (
                     <div className="w-12 h-12 shrink-0 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-lg flex items-center justify-center">
                         <FileSpreadsheet className="w-6 h-6" />
                     </div>
@@ -57,7 +59,7 @@ const FileItem: React.FC<{ file: ExportFile; onDownload: () => void }> = ({ file
                         {getFriendlyName(file.name, file.type)}
                     </span>
                     <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {file.type === 'excel' ? 'Arquivo Excel (.xlsx)' : `Imagem PNG (${(file.blob.size / 1024).toFixed(0)} KB)`}
+                        {file.type === 'excel' ? 'Arquivo Excel (.xlsx)' : file.type === 'csv' ? 'Planilha CSV (.csv)' : `Imagem PNG (${(file.blob.size / 1024).toFixed(0)} KB)`}
                     </span>
                 </div>
             </div>
@@ -77,7 +79,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     status,
     onClose,
     onShareImage,
-    onShareExcel,
+    onShareCsv,
     files,
     hasFiles
 }) => {
@@ -92,10 +94,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }, [isOpen]);
 
     const handleDownload = (file: ExportFile) => {
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(file.blob);
-        link.download = file.name;
-        link.click();
+        downloadExportFile(file.blob, file.name);
     };
 
     const handleDownloadAll = async () => {
@@ -188,12 +187,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                                                 </button>
 
                                                 <button
-                                                    onClick={onShareExcel}
+                                                    onClick={onShareCsv}
                                                     className="w-full h-12 bg-emerald-600 dark:bg-emerald-500 hover:bg-emerald-700 dark:hover:bg-emerald-400 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-colors"
                                                 >
                                                     <Share2 className="w-5 h-5" />
-                                                    Compartilhar Excel
+                                                    Compartilhar CSV
                                                 </button>
+                                                <p className="text-xs text-center text-slate-500 dark:text-slate-400">
+                                                    CSV abre no Excel. Se o compartilhamento não estiver disponível, o CSV será baixado. O Excel original está em “Baixar Arquivos”.
+                                                </p>
 
                                                 <button
                                                     onClick={() => setView('downloadList')}

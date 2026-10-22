@@ -20,4 +20,4 @@ export const MOCK_STOCK: StockItem[] = [
   { codigo: 'K601560D436BD', descricao: 'K60 15X6,0 4X108 ET36 BLACK DIAM F.L', local: '39E' },
 ];
 
-export const ORIGINS = ['DEVOLUÇÃO', 'SC', 'RS', 'CM'] as const;
+export const ORIGINS = ['DEVOLUÇÃO', 'SC', 'RS', 'CM', 'POLIMENTO'] as const;

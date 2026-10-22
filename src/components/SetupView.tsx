@@ -104,6 +104,15 @@ const ORIGIN_CONFIG: Record<Origin, {
         activeBg: 'bg-emerald-50/70 dark:bg-emerald-950/20',
         flag: FlagRS,
     },
+    'POLIMENTO': {
+        code: 'POL',
+        title: 'Polimento',
+        subtitle: 'Retorno do polimento',
+        gradient: 'from-cyan-500 to-teal-600',
+        shadow: 'shadow-teal-500/25',
+        activeRing: 'border-teal-500 dark:border-teal-400 ring-2 ring-teal-500/20',
+        activeBg: 'bg-teal-50/70 dark:bg-teal-950/20',
+    },
     'CM': {
         code: 'CM',
         title: 'CM',

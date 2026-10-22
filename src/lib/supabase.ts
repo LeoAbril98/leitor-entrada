@@ -1434,7 +1434,8 @@ export async function uploadPhotoToStorage(file: Blob, fileName: string): Promis
             .upload(path, file, {
                 cacheControl: '3600',
                 contentType: 'image/jpeg',
-                upsert: true
+                // Cada envio cria uma foto nova; não precisa de SELECT/UPDATE para sobrescrever.
+                upsert: false
             });
 
         if (error) throw error;

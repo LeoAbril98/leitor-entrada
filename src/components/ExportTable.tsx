@@ -1,6 +1,6 @@
 import React, { forwardRef } from 'react';
 import { GroupedReading, Origin } from '../types';
-import { getWheelPhotoUrl, hasMapping, NO_PHOTO_IMAGE } from '../utils/photoUtils';
+import { getWheelPhotoDetails } from '../utils/photoUtils';
 
 interface ExportTableProps {
     groupedData: GroupedReading[];
@@ -167,7 +167,7 @@ export const ExportTable = forwardRef<HTMLDivElement, ExportTableProps>(
                     <tbody>
                         {sortedData.map((item, index) => {
                             // Extraímos a chamada da função para não repeti-la
-                            const photoUrl = getWheelPhotoUrl(item.descricao, item.codigo);
+                            const photo = getWheelPhotoDetails(item.descricao, item.codigo);
 
                             return (
                                 <tr
@@ -178,9 +178,9 @@ export const ExportTable = forwardRef<HTMLDivElement, ExportTableProps>(
                                     }}
                                 >
                                     <td style={{ padding: '10px', textAlign: 'center' }}>
-                                        {hasMapping(item.descricao) ? (
+                                        {!photo.isPlaceholder ? (
                                             <img 
-                                                src={photoUrl} 
+                                                src={photo.url}
                                                 alt="Foto da Roda" 
                                                 crossOrigin="anonymous"
                                                 style={{ 

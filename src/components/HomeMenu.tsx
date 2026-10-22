@@ -3,13 +3,11 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
     ScanBarcode,
     MapPin,
-    RefreshCw,
     ClipboardList,
     RotateCcw,
     Lock,
     Database,
     ChevronRight,
-    Check,
     ClipboardCheck,
     Sun,
     Moon,
@@ -24,27 +22,16 @@ import {
     ListTodo,
     Tag
 } from 'lucide-react';
-import { Toaster, toast } from 'react-hot-toast';
-import { getInventory, getLastUpdate, clearLocalInventoryCache } from '../lib/supabase';
+import { Toaster } from 'react-hot-toast';
+import { getLastUpdate, clearLocalInventoryCache } from '../lib/supabase';
 import { cn } from '../utils';
 
 interface HomeMenuProps {
     onSelectMode: (mode: 'counting' | 'locator' | 'pendencies' | 'update-wheels' | 'conference' | 'admin-login' | 'romaneio' | 'labels') => void;
 }
 
-const SYNC_STEPS = [
-    { id: 1, label: "Iniciando conexão segura com servidor" },
-    { id: 2, label: "Acessando portal MK e autenticando" },
-    { id: 3, label: "Extraindo relatórios de inventário" },
-    { id: 4, label: "Baixando arquivos e decodificando dados" },
-    { id: 5, label: "Gravando novos saldos nas tabelas Cloud" }
-];
-
 export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
-    const [isUpdating, setIsUpdating] = useState(false);
-    const [updatesToday, setUpdatesToday] = useState(0);
     const [supabaseUpdate, setSupabaseUpdate] = useState<string | null>(null);
-    const [activeStepIndex, setActiveStepIndex] = useState(0);
     const [activeModal, setActiveModal] = useState<'none' | 'ajustes' | 'perfil' | 'expedicao'>('none');
 
     const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -75,102 +62,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                 setSupabaseUpdate(res.date);
             }
         });
-        const storedUpdates = localStorage.getItem('inventory_updates');
-        if (storedUpdates) {
-            try {
-                const parsed = JSON.parse(storedUpdates);
-                const today = new Date().toISOString().split('T')[0];
-                if (parsed.date === today) {
-                    setUpdatesToday(parsed.count || 0);
-                }
-            } catch (e) {
-                console.error(e);
-            }
-        }
     }, []);
-
-    useEffect(() => {
-        if (!isUpdating) {
-            setActiveStepIndex(0);
-            return;
-        }
-
-        const intervals = [6000, 16000, 30000, 45000, 60000];
-        const timers: NodeJS.Timeout[] = [];
-
-        SYNC_STEPS.forEach((_, index) => {
-            if (index === 0) return;
-            const timer = setTimeout(() => {
-                setActiveStepIndex(index);
-            }, intervals[index - 1]);
-            timers.push(timer);
-        });
-
-        return () => {
-            timers.forEach(t => clearTimeout(t));
-        };
-    }, [isUpdating]);
-
-    const incrementUpdatesToday = () => {
-        const today = new Date().toISOString().split('T')[0];
-        const newCount = updatesToday + 1;
-        localStorage.setItem('inventory_updates', JSON.stringify({
-            date: today,
-            count: newCount
-        }));
-        setUpdatesToday(newCount);
-    };
-
-    const handleUpdateInventory = async () => {
-        let webhookUrl = import.meta.env.VITE_UPDATE_WEBHOOK_URL;
-
-        if (updatesToday >= 2) {
-            toast.error('Limite de 2 atualizações por dia atingido.');
-            return;
-        }
-
-        if (!webhookUrl) {
-            toast.error('URL do webhook de atualização não configurada (.env.local).');
-            return;
-        }
-
-        if (!webhookUrl.endsWith('/atualizar')) {
-            webhookUrl = webhookUrl.replace(/\/$/, '') + '/atualizar';
-        }
-
-        setIsUpdating(true);
-        const toastId = toast.loading('Atualizando inventário do MK... Isso pode levar alguns minutos.');
-
-        try {
-            const response = await fetch(webhookUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    deposito: "almox",
-                    headless: true
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error('Falha ao acionar webhook. Status: ' + response.status);
-            }
-
-            incrementUpdatesToday();
-
-            toast.success('Inventário atualizado com sucesso do MK!', { id: toastId, duration: 5000 });
-
-            const res = await getLastUpdate();
-            if (res && res.date) {
-                setSupabaseUpdate(res.date);
-            }
-
-        } catch (error) {
-            console.error(error);
-            toast.error('Erro ao atualizar. Verifique sua conexão e a URL do Webhook.', { id: toastId });
-        } finally {
-            setIsUpdating(false);
-        }
-    };
 
     return (
         <div className="h-[100dvh] max-h-[100dvh] bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased w-full flex justify-center overflow-hidden transition-colors select-none">
@@ -419,54 +311,6 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                                                     </span>
                                                 </div>
                                             </div>
-
-                                            <button
-                                                onClick={handleUpdateInventory}
-                                                disabled={isUpdating || updatesToday >= 2}
-                                                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-[10px] py-2.5 shadow-sm shadow-indigo-600/20 flex justify-center items-center gap-2 text-xs transition-all active:scale-[0.98] disabled:opacity-50"
-                                            >
-                                                <RefreshCw className={cn("w-3.5 h-3.5", isUpdating && "animate-spin")} />
-                                                <span>{isUpdating ? 'Sincronizando...' : 'Sincronizar Agora'}</span>
-                                                <span className="text-[10px] opacity-80 font-mono">({2 - updatesToday}/2)</span>
-                                            </button>
-
-                                            {/* Checklist do Robô MK quando ativo */}
-                                            <AnimatePresence>
-                                                {isUpdating && (
-                                                    <motion.div
-                                                        initial={{ opacity: 0, height: 0 }}
-                                                        animate={{ opacity: 1, height: 'auto' }}
-                                                        exit={{ opacity: 0, height: 0 }}
-                                                        className="border-t border-slate-200 dark:border-slate-700/60 pt-2 mt-1"
-                                                    >
-                                                        <h4 className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">
-                                                            Progresso do Robô MK
-                                                        </h4>
-                                                        <div className="flex flex-col gap-1.5">
-                                                            {SYNC_STEPS.map((step, index) => {
-                                                                const isCompleted = activeStepIndex > index;
-                                                                const isActive = activeStepIndex === index;
-                                                                return (
-                                                                    <div key={step.id} className="flex items-center gap-2 text-xs">
-                                                                        <div className={cn(
-                                                                            "h-4 w-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0",
-                                                                            isCompleted ? "bg-emerald-500 text-white" : isActive ? "bg-indigo-600 text-white animate-pulse" : "bg-slate-200 dark:bg-slate-800 text-slate-400"
-                                                                        )}>
-                                                                            {isCompleted ? <Check className="w-2.5 h-2.5" /> : step.id}
-                                                                        </div>
-                                                                        <span className={cn(
-                                                                            "truncate text-[11px]",
-                                                                            isCompleted ? "text-emerald-600 dark:text-emerald-400 line-through opacity-80" : isActive ? "text-indigo-600 dark:text-indigo-400 font-bold" : "text-slate-400"
-                                                                        )}>
-                                                                            {step.label}
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
                                         </div>
 
                                         {/* Alternador de Tema */}

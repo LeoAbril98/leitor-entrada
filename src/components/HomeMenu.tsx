@@ -25,6 +25,8 @@ import {
 import { Toaster } from 'react-hot-toast';
 import { getLastUpdate, clearLocalInventoryCache } from '../lib/supabase';
 import { cn } from '../utils';
+import { getExportImageStyle, setExportImageStyle, ExportImageStyle } from '../utils/exportImageStyle';
+import { getDoubleBoxRules, saveDoubleBoxRules, resetDoubleBoxRules, DEFAULT_DOUBLE_BOX_RULES } from '../utils/volumeRules';
 
 interface HomeMenuProps {
     onSelectMode: (mode: 'counting' | 'locator' | 'pendencies' | 'update-wheels' | 'conference' | 'admin-login' | 'romaneio' | 'labels') => void;
@@ -55,6 +57,21 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
     }, [isDarkMode]);
 
     const toggleTheme = () => setIsDarkMode(prev => !prev);
+
+    // Regra de volumes: medidas que vão 2 rodas por caixa
+    const [boxRules, setBoxRules] = useState<string[]>(() => getDoubleBoxRules());
+    const [newBoxRule, setNewBoxRule] = useState('');
+    const addBoxRule = () => {
+        if (!newBoxRule.trim()) return;
+        setBoxRules(saveDoubleBoxRules([...boxRules, newBoxRule]));
+        setNewBoxRule('');
+    };
+    const [imageStyle, setImageStyleState] = useState<ExportImageStyle>(() => getExportImageStyle());
+    const chooseImageStyle = (style: ExportImageStyle) => {
+        setExportImageStyle(style);
+        setImageStyleState(style);
+    };
+    const isDefaultBoxRules = boxRules.join('|') === DEFAULT_DOUBLE_BOX_RULES.join('|');
 
     useEffect(() => {
         getLastUpdate().then(res => {
@@ -332,6 +349,79 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                                                     </>
                                                 )}
                                             </button>
+                                        </div>
+
+                                        {/* Modelo da imagem exportada na Contagem */}
+                                        <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                                            <div className="min-w-0">
+                                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">Imagem da Contagem</span>
+                                                <span className="text-[10px] text-slate-400 leading-snug block">Nova: cards para WhatsApp · Clássica: tabela antiga</span>
+                                            </div>
+                                            <div className="flex shrink-0 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-700">
+                                                {(['nova', 'classica'] as const).map(opt => (
+                                                    <button
+                                                        key={opt}
+                                                        onClick={() => chooseImageStyle(opt)}
+                                                        className={cn(
+                                                            'px-3 py-1.5 rounded-md text-xs font-bold transition-colors',
+                                                            imageStyle === opt
+                                                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                                                                : 'text-slate-500 dark:text-slate-400'
+                                                        )}
+                                                    >
+                                                        {opt === 'nova' ? 'Nova' : 'Clássica'}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* Regra de volumes (caixa dupla) */}
+                                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Caixa dupla (2 rodas por caixa)</span>
+                                                {!isDefaultBoxRules && (
+                                                    <button
+                                                        onClick={() => setBoxRules(resetDoubleBoxRules())}
+                                                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase"
+                                                    >
+                                                        Padrão
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <p className="text-[10px] text-slate-400 mb-2 leading-snug">
+                                                Rodas cuja descrição contém estas medidas contam meia caixa. As demais, 1 caixa por roda.
+                                            </p>
+                                            <div className="flex flex-wrap gap-1.5 mb-2">
+                                                {boxRules.map(rule => (
+                                                    <span key={rule} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-xs font-bold font-mono text-slate-700 dark:text-slate-200">
+                                                        {rule}
+                                                        <button
+                                                            onClick={() => setBoxRules(saveDoubleBoxRules(boxRules.filter(r => r !== rule)))}
+                                                            className="w-5 h-5 rounded-md flex items-center justify-center text-slate-400 hover:text-rose-500"
+                                                            title={`Remover ${rule}`}
+                                                        >
+                                                            <X className="w-3 h-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                                {boxRules.length === 0 && (
+                                                    <span className="text-[11px] text-slate-400 italic">Nenhuma: toda roda conta 1 caixa</span>
+                                                )}
+                                            </div>
+                                            <form
+                                                onSubmit={(e) => { e.preventDefault(); addBoxRule(); }}
+                                                className="flex gap-1.5"
+                                            >
+                                                <input
+                                                    value={newBoxRule}
+                                                    onChange={(e) => setNewBoxRule(e.target.value.toUpperCase())}
+                                                    placeholder="Ex: 15X7"
+                                                    className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-base sm:text-xs font-mono font-bold uppercase outline-none focus:border-indigo-500"
+                                                />
+                                                <button type="submit" className="h-9 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold">
+                                                    Adicionar
+                                                </button>
+                                            </form>
                                         </div>
 
                                         {/* Redefinir Cache */}

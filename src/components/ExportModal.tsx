@@ -4,6 +4,23 @@ import { Share2, Download, Loader2, X, CheckCircle2, FileSpreadsheet, FileImage 
 import { cn } from '../utils';
 import { downloadExportFile } from '../utils/downloadExportFile';
 
+const isIOS = () =>
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/** No iOS, abre a folha de compartilhar com os arquivos. Retorna true se tratou (inclusive cancelado). */
+async function shareFilesOnIOS(list: ExportFile[]): Promise<boolean> {
+    if (!isIOS() || typeof navigator.share !== 'function') return false;
+    const asFiles = list.map(f => (f.blob instanceof File ? f.blob : new File([f.blob], f.name, { type: f.blob.type })));
+    if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: asFiles })) return false;
+    try {
+        await navigator.share({ files: asFiles });
+    } catch (error) {
+        if (!(error instanceof Error && error.name === 'AbortError')) return false;
+    }
+    return true;
+}
+
 export type ExportStatus = 'idle' | 'generating' | 'ready' | 'error';
 
 export type ExportFile = { blob: Blob | File; name: string; type: 'excel' | 'csv' | 'image' };
@@ -93,15 +110,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         }
     }, [isOpen]);
 
-    const handleDownload = (file: ExportFile) => {
+    const handleDownload = async (file: ExportFile) => {
+        // iPhone/iPad: "baixar" um arquivo pelo link abre uma tela branca no app instalado.
+        // Usa a folha de compartilhar do iOS (Salvar Imagem / Salvar em Arquivos).
+        if (await shareFilesOnIOS([file])) return;
         downloadExportFile(file.blob, file.name);
     };
 
     const handleDownloadAll = async () => {
         if (isDownloadingAll) return;
+        if (await shareFilesOnIOS(files)) return;
         setIsDownloadingAll(true);
         for (let i = 0; i < files.length; i++) {
-            handleDownload(files[i]);
+            downloadExportFile(files[i].blob, files[i].name);
             await new Promise(resolve => setTimeout(resolve, 600)); // wait 600ms between downloads to avoid browser blocking
         }
         setIsDownloadingAll(false);

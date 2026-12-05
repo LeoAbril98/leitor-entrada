@@ -19,7 +19,7 @@ export interface StockItem {
   inventario_id?: string;
 }
 
-export type Origin = 'DEVOLUÇÃO' | 'SC' | 'RS' | 'CM' | 'POLIMENTO';
+export type Origin = 'DEVOLUÇÃO' | 'SC' | 'RS' | 'CM' | 'POLIMENTO' | 'AVULSA';
 
 export interface Reading {
   id: string;

@@ -91,7 +91,7 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
 
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 pb-20 sm:pb-6">
+            <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 pb-20 sm:pb-6 short:sm:py-4">
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -104,16 +104,16 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                     initial={{ opacity: 0, scale: 0.9, y: 30 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.9, y: 30 }}
-                    className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-[32px] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-slate-200 dark:border-slate-800"
+                    className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-[32px] shadow-2xl flex flex-col max-h-[calc(100dvh-6rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-slate-200 dark:border-slate-800"
                 >
                     {/* Header */}
-                    <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50/50 dark:bg-slate-800/20">
+                    <div className="flex items-center justify-between p-6 short:p-4 border-b border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50/50 dark:bg-slate-800/20">
                         <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200 dark:shadow-none">
+                            <div className="w-12 h-12 short:w-10 short:h-10 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200 dark:shadow-none">
                                 <Search className="w-6 h-6" />
                             </div>
                             <div>
-                                <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 leading-tight">
+                                <h2 className="text-2xl short:text-xl font-black text-slate-800 dark:text-slate-100 leading-tight">
                                     {mode === 'search' ? 'Busca de Roda' : 'Adição Manual'}
                                 </h2>
                                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Encontre pelo nome ou código</p>
@@ -121,13 +121,13 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                         </div>
                         <button
                             onClick={onClose}
-                            className="w-12 h-12 flex items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all"
+                            className="w-12 h-12 short:w-10 short:h-10 flex items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all"
                         >
                             <X className="w-6 h-6" />
                         </button>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-6 short:p-4 space-y-6 short:space-y-4">
                         {!selectedItem && (
                             <>
                                 <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 pb-2">
@@ -141,7 +141,7 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                                             placeholder="Ex: M16 14, 15x6 ..."
                                             value={searchTerm}
                                             onChange={(e) => setSearchTerm(e.target.value)}
-                                            className="w-full h-20 bg-slate-50 dark:bg-slate-950 border-2 border-slate-100 dark:border-slate-800 rounded-[24px] pl-16 pr-16 text-2xl font-bold text-slate-800 dark:text-slate-100 placeholder-slate-300 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-sm"
+                                            className="w-full h-20 short:h-16 bg-slate-50 dark:bg-slate-950 border-2 border-slate-100 dark:border-slate-800 rounded-[24px] pl-16 pr-16 text-2xl font-bold text-slate-800 dark:text-slate-100 placeholder-slate-300 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-sm"
                                         />
                                         {searchTerm && (
                                             <button
@@ -239,7 +239,7 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                                             </div>
                                         )}
 
-                                        <div className="p-12 text-center flex flex-col items-center gap-6 text-slate-400">
+                                        <div className="p-12 short:p-6 text-center flex flex-col items-center gap-6 short:gap-3 text-slate-400">
                                             <div className="w-20 h-20 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center border-2 border-dashed border-slate-200 dark:border-slate-700">
                                                 <PackageOpen className="w-10 h-10 opacity-20" />
                                             </div>
@@ -257,10 +257,10 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                             <motion.div
                                 initial={{ opacity: 0, x: 20 }}
                                 animate={{ opacity: 1, x: 0 }}
-                                className="space-y-8 py-4"
+                                className="space-y-8 py-4 short:space-y-4 short:py-0"
                             >
-                                <div className="p-6 bg-indigo-50 dark:bg-indigo-900/20 border-2 border-indigo-100 dark:border-indigo-800/50 rounded-[32px] flex items-center gap-6">
-                                    <div className="w-24 h-24 rounded-3xl overflow-hidden border-2 border-white dark:border-slate-800 shadow-xl shrink-0">
+                                <div className="p-6 short:p-4 bg-indigo-50 dark:bg-indigo-900/20 border-2 border-indigo-100 dark:border-indigo-800/50 rounded-[32px] short:rounded-[24px] flex items-center gap-6 short:gap-4">
+                                    <div className="w-24 h-24 short:w-16 short:h-16 rounded-3xl short:rounded-2xl overflow-hidden border-2 border-white dark:border-slate-800 shadow-xl shrink-0">
                                         <img 
                                             src={getWheelPhotoUrl(selectedItem.descricao, selectedItem.codigo)} 
                                             alt={selectedItem.descricao}
@@ -269,7 +269,7 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <p className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest mb-1">Item Selecionado</p>
-                                        <h3 className="font-black text-slate-800 dark:text-slate-100 text-2xl leading-tight truncate">
+                                        <h3 className="font-black text-slate-800 dark:text-slate-100 text-2xl short:text-lg leading-tight truncate">
                                             {selectedItem.descricao}
                                         </h3>
                                         <p className="font-mono font-bold text-slate-500 mt-1">#{selectedItem.codigo}</p>
@@ -282,22 +282,22 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                                     </button>
                                 </div>
 
-                                <div className="space-y-6">
-                                    <div className="text-center space-y-2">
+                                <div className="space-y-6 short:space-y-3">
+                                    <div className="text-center space-y-2 short:space-y-1">
                                         <p className="text-sm font-black text-slate-400 uppercase tracking-widest">Informar Quantidade</p>
-                                        <div className="flex items-center justify-center gap-8 py-6">
+                                        <div className="flex items-center justify-center gap-8 short:gap-6 py-6 short:py-2">
                                             <button
                                                 onClick={decreaseQty}
-                                                className="w-20 h-20 flex items-center justify-center rounded-[28px] bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-600 hover:border-indigo-500 transition-all active:scale-90 shadow-sm"
+                                                className="w-20 h-20 short:w-16 short:h-16 flex items-center justify-center rounded-[28px] short:rounded-[22px] bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-600 hover:border-indigo-500 transition-all active:scale-90 shadow-sm"
                                             >
                                                 <Minus className="w-10 h-10" />
                                             </button>
-                                            <div className="w-32 h-28 flex items-center justify-center bg-slate-50 dark:bg-slate-950 rounded-[40px] border-4 border-white dark:border-slate-800 shadow-inner">
-                                                <span className="text-6xl font-black text-slate-800 dark:text-slate-100 tracking-tighter">{quantity}</span>
+                                            <div className="w-32 h-28 short:w-28 short:h-20 flex items-center justify-center bg-slate-50 dark:bg-slate-950 rounded-[40px] border-4 border-white dark:border-slate-800 shadow-inner">
+                                                <span className="text-6xl short:text-5xl font-black text-slate-800 dark:text-slate-100 tracking-tighter">{quantity}</span>
                                             </div>
                                             <button
                                                 onClick={increaseQty}
-                                                className="w-20 h-20 flex items-center justify-center rounded-[28px] bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-600 hover:border-indigo-500 transition-all active:scale-90 shadow-sm"
+                                                className="w-20 h-20 short:w-16 short:h-16 flex items-center justify-center rounded-[28px] short:rounded-[22px] bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-600 hover:border-indigo-500 transition-all active:scale-90 shadow-sm"
                                             >
                                                 <Plus className="w-10 h-10" />
                                             </button>
@@ -310,7 +310,7 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                                             <button 
                                                 key={v}
                                                 onClick={() => setQuantity(prev => prev + v)}
-                                                className="py-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-black hover:bg-indigo-600 hover:text-white transition-all active:scale-95"
+                                                className="py-4 short:py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-black hover:bg-indigo-600 hover:text-white transition-all active:scale-95"
                                             >
                                                 +{v}
                                             </button>
@@ -318,16 +318,22 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                                     </div>
                                 </div>
 
-                                <button
-                                    onClick={() => handleConfirm(selectedItem, quantity)}
-                                    className="w-full h-20 bg-indigo-600 hover:bg-indigo-700 text-white rounded-[28px] font-black text-xl shadow-2xl shadow-indigo-200 dark:shadow-none transition-all active:scale-[0.98] flex items-center justify-center gap-3"
-                                >
-                                    CONFIRMAR ADIÇÃO
-                                    <Check className="w-8 h-8" />
-                                </button>
                             </motion.div>
                         )}
                     </div>
+
+                    {/* Rodapé fixo: o botão de confirmar sempre fica visível */}
+                    {selectedItem && mode === 'add' && (
+                        <div className="shrink-0 p-6 pt-3 short:p-4 short:pt-2 bg-white dark:bg-slate-900">
+                            <button
+                                onClick={() => handleConfirm(selectedItem, quantity)}
+                                className="w-full h-20 short:h-14 bg-indigo-600 hover:bg-indigo-700 text-white rounded-[28px] short:rounded-[20px] font-black text-xl short:text-lg shadow-2xl shadow-indigo-200 dark:shadow-none transition-all active:scale-[0.98] flex items-center justify-center gap-3"
+                            >
+                                CONFIRMAR ADIÇÃO
+                                <Check className="w-8 h-8 short:w-6 short:h-6" />
+                            </button>
+                        </div>
+                    )}
                 </motion.div>
             </div>
         </AnimatePresence>

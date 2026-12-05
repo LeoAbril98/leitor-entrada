@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, RotateCcw, Trash2, Download, RefreshCcw } from 'lucide-react';
 import { Origin } from '../types';
+import { originPersonLabel } from '../constants';
 import { cn } from '../utils';
 
 interface HeaderProps {
@@ -54,7 +55,7 @@ export function Header({
                             <span className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight shrink-0">
                                 {origin}
                             </span>
-                            {origin === 'DEVOLUÇÃO' && client && (
+                            {originPersonLabel(origin) && client && (
                                 <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/40 px-2 py-0.5 rounded-lg border border-indigo-100 dark:border-indigo-800/50 truncate max-w-[120px] sm:max-w-none">
                                     {client}
                                 </span>

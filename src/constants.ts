@@ -20,4 +20,11 @@ export const MOCK_STOCK: StockItem[] = [
   { codigo: 'K601560D436BD', descricao: 'K60 15X6,0 4X108 ET36 BLACK DIAM F.L', local: '39E' },
 ];
 
-export const ORIGINS = ['DEVOLUÇÃO', 'SC', 'RS', 'CM', 'POLIMENTO'] as const;
+export const ORIGINS = ['DEVOLUÇÃO', 'SC', 'RS', 'CM', 'POLIMENTO', 'AVULSA'] as const;
+
+// Origens que registram um nome junto (cliente da devolução / quem deixou as rodas).
+export const originPersonLabel = (origin: string | null | undefined): string | null => {
+  if (origin === 'DEVOLUÇÃO') return 'Cliente';
+  if (origin === 'AVULSA') return 'Deixado por';
+  return null;
+};

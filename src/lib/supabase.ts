@@ -1323,13 +1323,26 @@ export async function getCloudReadings(): Promise<{ codigo: string, quantidade: 
     try {
         if (USE_LOCAL_DB) return [];
 
-        // Busca e agrupa por código somando as quantidades
-        const { data, error } = await supabase
-            .from('leituras_estoque')
-            .select('codigo, quantidade');
+        // Só considera bipes de hoje: contagem de outro dia nunca volta para a tela.
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
 
-        if (error) throw error;
-        if (!data) return [];
+        // Busca e agrupa por código somando as quantidades (ajustes de remoção entram como negativos)
+        // Paginado: o Supabase devolve no máximo 1000 linhas por consulta e cada bipe é uma linha.
+        const data: { codigo: string; quantidade: number }[] = [];
+        const pageSize = 1000;
+        for (let page = 0; ; page++) {
+            const { data: rows, error } = await supabase
+                .from('leituras_estoque')
+                .select('codigo, quantidade')
+                .gte('criado_em', startOfToday.toISOString())
+                .order('id')
+                .range(page * pageSize, (page + 1) * pageSize - 1);
+            if (error) throw error;
+            if (!rows || rows.length === 0) break;
+            data.push(...rows);
+            if (rows.length < pageSize) break;
+        }
 
         // Consolidação local dos bipes
         const consolidated: Record<string, number> = {};
@@ -1337,13 +1350,40 @@ export async function getCloudReadings(): Promise<{ codigo: string, quantidade: 
             consolidated[row.codigo] = (consolidated[row.codigo] || 0) + Number(row.quantidade);
         });
 
-        return Object.entries(consolidated).map(([codigo, quantidade]) => ({
-            codigo,
-            quantidade
-        }));
+        return Object.entries(consolidated)
+            .filter(([, quantidade]) => quantidade > 0)
+            .map(([codigo, quantidade]) => ({
+                codigo,
+                quantidade
+            }));
     } catch (error) {
         console.error('Erro ao buscar leituras da nuvem:', error);
         return [];
+    }
+}
+
+/**
+ * Ajusta a quantidade de um código na contagem da nuvem (delta positivo ou negativo).
+ * Tenta registrar o ajuste como uma linha; se o banco recusar quantidade negativa,
+ * regrava o código com o total final informado.
+ */
+export async function adjustCloudReading(codigo: string, delta: number, finalQty: number): Promise<boolean> {
+    if (USE_LOCAL_DB || delta === 0) return true;
+    try {
+        const { error } = await supabase.from('leituras_estoque').insert([{ codigo, quantidade: delta }]);
+        if (!error) return true;
+        if (delta > 0) throw error;
+
+        const { error: delError } = await supabase.from('leituras_estoque').delete().eq('codigo', codigo);
+        if (delError) throw delError;
+        if (finalQty > 0) {
+            const { error: insError } = await supabase.from('leituras_estoque').insert([{ codigo, quantidade: finalQty }]);
+            if (insError) throw insError;
+        }
+        return true;
+    } catch (error) {
+        console.error('Erro ao ajustar leitura na nuvem:', error);
+        return false;
     }
 }
 

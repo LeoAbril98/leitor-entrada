@@ -5,10 +5,11 @@ interface ScannerInputProps {
     value: string;
     onChange: (value: string) => void;
     onSubmit: (e: React.FormEvent) => void;
+    placeholder?: string;
 }
 
 export const ScannerInput = forwardRef<HTMLInputElement, ScannerInputProps>(
-    ({ value, onChange, onSubmit }, ref) => {
+    ({ value, onChange, onSubmit, placeholder = 'Leia ou digite o código...' }, ref) => {
         return (
             <form onSubmit={onSubmit} className="relative flex gap-2">
                 <div className="relative flex-1">
@@ -20,7 +21,7 @@ export const ScannerInput = forwardRef<HTMLInputElement, ScannerInputProps>(
                         type="text"
                         value={value}
                         onChange={(e) => onChange(e.target.value)}
-                        placeholder="Leia ou digite o código..."
+                        placeholder={placeholder}
                         className="w-full h-16 pl-14 pr-4 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-2xl text-xl font-mono scanner-input transition-all shadow-sm"
                         autoComplete="off"
                     />

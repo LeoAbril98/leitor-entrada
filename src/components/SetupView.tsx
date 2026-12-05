@@ -7,7 +7,8 @@ import {
     ArrowLeft,
     ArrowRight,
     User,
-    Database
+    Database,
+    PackagePlus
 } from 'lucide-react';
 import { cn } from '../utils';
 import { ORIGINS } from '../constants';
@@ -21,6 +22,8 @@ interface SetupViewProps {
     onStartCounting: () => void;
     defaultStockCount: number;
     onBackToMenu: () => void;
+    /** Bipes já feitos: quando > 0 a tela serve para trocar a origem sem perder a contagem. */
+    keptReadingsCount?: number;
 }
 
 // Mini bandeiras vetoriais de alta definição
@@ -122,6 +125,15 @@ const ORIGIN_CONFIG: Record<Origin, {
         activeRing: 'border-purple-500 dark:border-purple-400 ring-2 ring-purple-500/20',
         activeBg: 'bg-purple-50/70 dark:bg-purple-950/20',
         flag: FlagSP,
+    },
+    'AVULSA': {
+        code: 'AV',
+        title: 'Entrada Avulsa',
+        subtitle: 'Deixadas na empresa',
+        gradient: 'from-rose-500 to-pink-600',
+        shadow: 'shadow-rose-500/25',
+        activeRing: 'border-rose-500 dark:border-rose-400 ring-2 ring-rose-500/20',
+        activeBg: 'bg-rose-50/70 dark:bg-rose-950/20',
     }
 };
 
@@ -132,14 +144,16 @@ export function SetupView({
     setClient,
     onStartCounting,
     defaultStockCount,
-    onBackToMenu
+    onBackToMenu,
+    keptReadingsCount = 0
 }: SetupViewProps) {
+    const isChangingOrigin = keptReadingsCount > 0;
     const isReady = !!origin && (origin !== 'DEVOLUÇÃO' || client.trim().length > 0);
 
     return (
-        <div className="min-h-[100dvh] bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col justify-between p-4 sm:p-6 md:p-8 antialiased select-none transition-colors overflow-x-hidden">
+        <div className="min-h-[100dvh] bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col justify-between p-4 sm:p-6 md:p-8 short:sm:py-3 short:md:py-3 tiny:py-2 antialiased select-none transition-colors overflow-x-hidden">
             {/* CABEÇALHO SUPERIOR (Desktop & Mobile) */}
-            <header className="w-full max-w-5xl mx-auto flex items-center justify-between gap-4 pt-2 sm:pt-4">
+            <header className="w-full max-w-5xl mx-auto flex items-center justify-between gap-4 pt-2 sm:pt-4 short:pt-0 short:sm:pt-0">
                 {onBackToMenu ? (
                     <button
                         onClick={onBackToMenu}
@@ -155,7 +169,7 @@ export function SetupView({
                 <img
                     src="/logo 2.svg"
                     alt="MKR Rodas"
-                    className="h-10 sm:h-12 md:h-14 w-auto object-contain mix-blend-multiply dark:invert dark:mix-blend-screen transition-transform hover:scale-105"
+                    className="h-10 sm:h-12 md:h-14 short:h-9 short:sm:h-10 short:md:h-10 w-auto object-contain mix-blend-multiply dark:invert dark:mix-blend-screen transition-transform hover:scale-105"
                 />
 
                 {/* Badge de catálogo no canto direito do header */}
@@ -166,28 +180,30 @@ export function SetupView({
             </header>
 
             {/* CONTEÚDO PRINCIPAL (CARD CENTRALIZADO) */}
-            <main className="flex-1 flex items-center justify-center py-6 sm:py-8 w-full">
+            <main className="flex-1 flex items-center justify-center py-6 sm:py-8 short:py-3 short:sm:py-3 tiny:py-2 w-full">
                 <motion.div
                     initial={{ opacity: 0, scale: 0.96, y: 15 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     transition={{ duration: 0.25, ease: 'easeOut' }}
-                    className="w-full max-w-lg md:max-w-2xl lg:max-w-3xl bg-white dark:bg-slate-900 rounded-[28px] sm:rounded-[34px] shadow-[0_8px_32px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.3)] p-6 sm:p-8 md:p-10 border border-slate-100/90 dark:border-slate-800/80"
+                    className="w-full max-w-lg md:max-w-2xl lg:max-w-3xl bg-white dark:bg-slate-900 rounded-[28px] sm:rounded-[34px] shadow-[0_8px_32px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.3)] p-6 sm:p-8 md:p-10 short:p-5 short:sm:p-6 short:md:p-6 tiny:p-4 border border-slate-100/90 dark:border-slate-800/80"
                 >
                     {/* Topo do Card com Ícone iOS Squircle */}
-                    <div className="flex flex-col items-center text-center mb-6 sm:mb-8">
-                        <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-[20px] sm:rounded-[22px] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-3 sm:mb-4">
+                    <div className="flex flex-col items-center text-center mb-6 sm:mb-8 short:mb-4 short:sm:mb-4 tiny:mb-3">
+                        <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-[20px] sm:rounded-[22px] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-3 sm:mb-4 short:hidden">
                             <ScanBarcode className="w-8 h-8 sm:w-9 sm:h-9 stroke-[2.2]" />
                         </div>
-                        <h1 className="text-2xl sm:text-3xl md:text-[32px] font-black text-slate-900 dark:text-white tracking-tight">
-                            Nova Contagem
+                        <h1 className="text-2xl sm:text-3xl md:text-[32px] short:md:text-[28px] font-black text-slate-900 dark:text-white tracking-tight">
+                            {isChangingOrigin ? 'Trocar Entrada' : 'Nova Contagem'}
                         </h1>
-                        <p className="text-slate-400 dark:text-slate-500 text-xs sm:text-sm md:text-[15px] font-medium mt-1 max-w-sm">
-                            Selecione a origem da mercadoria para iniciar o balanço
+                        <p className="text-slate-400 dark:text-slate-500 text-xs sm:text-sm md:text-[15px] font-medium mt-1 max-w-sm tiny:hidden">
+                            {isChangingOrigin
+                                ? `Escolha a origem correta. Os ${keptReadingsCount} bipes continuam salvos.`
+                                : 'Selecione a origem da mercadoria para iniciar o balanço'}
                         </p>
                     </div>
 
-                    {/* Grid de Origens (Mobile: 2 colunas | Desktop: 4 colunas) */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
+                    {/* Grid de Origens (Mobile: 2 colunas | Desktop: 3 colunas) */}
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 short:gap-2.5 short:sm:gap-3 mb-6 sm:mb-8 short:mb-4 short:sm:mb-5 tiny:gap-2 tiny:mb-3">
                         {ORIGINS.map((opt) => {
                             const config = ORIGIN_CONFIG[opt];
                             const isSelected = origin === opt;
@@ -196,9 +212,12 @@ export function SetupView({
                                 <button
                                     key={opt}
                                     type="button"
-                                    onClick={() => setOrigin(opt)}
+                                    onClick={() => {
+                                        if (origin !== opt) setClient('');
+                                        setOrigin(opt);
+                                    }}
                                     className={cn(
-                                        "relative p-3.5 sm:p-4 rounded-[22px] sm:rounded-[24px] border-2 transition-all duration-200 flex flex-col items-center text-center cursor-pointer active:scale-95 group",
+                                        "relative p-3.5 sm:p-4 short:p-2.5 short:sm:p-3 tiny:p-2 rounded-[22px] sm:rounded-[24px] border-2 transition-all duration-200 flex flex-col items-center text-center cursor-pointer active:scale-95 group",
                                         isSelected
                                             ? cn(config.activeRing, config.activeBg, "shadow-md")
                                             : "border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 hover:border-slate-200 dark:hover:border-slate-700 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
@@ -211,14 +230,16 @@ export function SetupView({
                                     )}
 
                                     {/* Container de Ícone / Sigla com Bandeira */}
-                                    <div className="relative mb-2.5">
+                                    <div className="relative mb-2.5 short:mb-1.5">
                                         <div className={cn(
-                                            "w-13 h-13 sm:w-14 sm:h-14 rounded-[18px] sm:rounded-[20px] bg-gradient-to-br flex items-center justify-center text-white transition-transform group-hover:scale-105 shadow-md",
+                                            "w-13 h-13 sm:w-14 sm:h-14 short:w-11 short:h-11 short:sm:w-12 short:sm:h-12 rounded-[18px] sm:rounded-[20px] bg-gradient-to-br flex items-center justify-center text-white transition-transform group-hover:scale-105 shadow-md",
                                             config.gradient,
                                             config.shadow
                                         )}>
                                             {opt === 'DEVOLUÇÃO' ? (
                                                 <RotateCcw className="w-6 h-6 stroke-[2.4]" />
+                                            ) : opt === 'AVULSA' ? (
+                                                <PackagePlus className="w-6 h-6 stroke-[2.4]" />
                                             ) : (
                                                 <span className="text-[19px] sm:text-[21px] font-black tracking-wider drop-shadow-sm font-sans select-none">
                                                     {config.code}
@@ -261,7 +282,7 @@ export function SetupView({
                                 animate={{ opacity: 1, height: 'auto', y: 0 }}
                                 exit={{ opacity: 0, height: 0, y: -10 }}
                                 transition={{ duration: 0.2 }}
-                                className="mb-6 text-left overflow-hidden"
+                                className="mb-6 short:mb-4 tiny:mb-3 text-left overflow-hidden"
                             >
                                 <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
                                     <User className="w-4 h-4 text-orange-500" />
@@ -278,6 +299,28 @@ export function SetupView({
                                 />
                             </motion.div>
                         )}
+                        {origin === 'AVULSA' && (
+                            <motion.div
+                                initial={{ opacity: 0, height: 0, y: -10 }}
+                                animate={{ opacity: 1, height: 'auto', y: 0 }}
+                                exit={{ opacity: 0, height: 0, y: -10 }}
+                                transition={{ duration: 0.2 }}
+                                className="mb-6 short:mb-4 tiny:mb-3 text-left overflow-hidden"
+                            >
+                                <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
+                                    <User className="w-4 h-4 text-rose-500" />
+                                    <span>Quem deixou as rodas</span>
+                                    <span className="text-slate-400 font-medium">(opcional)</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Ex: João, Auto Center Modelo..."
+                                    value={client}
+                                    onChange={(e) => setClient(e.target.value)}
+                                    className="w-full h-12 sm:h-13 px-4 bg-slate-50 dark:bg-slate-800/80 border-2 border-slate-200 dark:border-slate-700/80 rounded-2xl text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-rose-500 dark:focus:border-rose-400 focus:ring-4 focus:ring-rose-500/10 font-medium transition-all text-base"
+                                />
+                            </motion.div>
+                        )}
                     </AnimatePresence>
 
                     {/* Botão de Ação: Iniciar Contagem */}
@@ -286,13 +329,13 @@ export function SetupView({
                             onClick={onStartCounting}
                             disabled={!isReady}
                             className={cn(
-                                "w-full h-14 sm:h-15 rounded-2xl font-bold text-base sm:text-lg transition-all duration-200 flex items-center justify-center gap-2.5 active:scale-[0.98]",
+                                "w-full h-14 sm:h-15 short:h-13 short:sm:h-13 rounded-2xl font-bold text-base sm:text-lg transition-all duration-200 flex items-center justify-center gap-2.5 active:scale-[0.98]",
                                 !isReady
                                     ? "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed border border-slate-200/50 dark:border-slate-800"
                                     : "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/35 cursor-pointer"
                             )}
                         >
-                            <span>Iniciar Contagem</span>
+                            <span>{isChangingOrigin ? `Continuar com ${keptReadingsCount} bipes` : 'Iniciar Contagem'}</span>
                             <ArrowRight className="w-5 h-5 stroke-[2.2]" />
                         </button>
                     </div>
@@ -300,7 +343,7 @@ export function SetupView({
             </main>
 
             {/* RODAPÉ SUTIL */}
-            <footer className="w-full text-center pb-2 text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 font-medium">
+            <footer className="w-full text-center pb-2 short:hidden text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 font-medium">
                 MKR Rodas • Sistema de Balanço de Estoque
             </footer>
         </div>

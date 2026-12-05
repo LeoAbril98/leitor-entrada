@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { isDoubleBox } from '../utils/volumeRules';
 import { Toaster, toast } from 'react-hot-toast';
 import {
     ArrowLeft,
@@ -191,7 +192,7 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
         if (!foundAny || totalQtd <= 0) return null;
 
         const textoBase = `${scannedItem.descricao || ''} ${targetCode}`.toUpperCase();
-        const isCaixaDupla = textoBase.includes('13X') || textoBase.includes('14X') || textoBase.includes('15X6');
+        const isCaixaDupla = isDoubleBox(textoBase);
         const caixas = isCaixaDupla ? Math.ceil(totalQtd / 2) : totalQtd;
 
         return {

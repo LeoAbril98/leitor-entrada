@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, History, Package, MapPin, Hash, Barcode, X, Box, Trash2, Plus, Minus, Pencil } from 'lucide-react';
 import { cn } from '../utils';
+import { isDoubleBox } from '../utils/volumeRules';
 import { GroupedReading } from '../types';
 import { getWheelPhotoUrl } from '../utils/photoUtils';
 
@@ -49,7 +50,7 @@ export function ResultsList({ groupedData, searchTerm, setSearchTerm, onRemoveGr
                         groupedData.map((item) => {
                             // 2. MELHORIA DE NEGÓCIO: Calcula o volume individual para mostrar no card
                             const textoBase = `${item.descricao} ${item.codigo}`.toUpperCase();
-                            const isCaixaDupla = textoBase.includes('13X') || textoBase.includes('14X') || textoBase.includes('15X6');
+                            const isCaixaDupla = isDoubleBox(textoBase);
                             const itemVolumes = isCaixaDupla ? Math.ceil(item.quantidade / 2) : item.quantidade;
 
                             return (

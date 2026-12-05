@@ -8,6 +8,10 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Telas baixas (notebook, navegador com barras, celular): compactar para evitar rolagem */
+@custom-variant short (@media (max-height: 900px));
+@custom-variant tiny (@media (max-height: 740px));
+
 @layer base {
   button:not(:disabled):not([aria-disabled="true"]),
   [role="button"]:not([aria-disabled="true"]),

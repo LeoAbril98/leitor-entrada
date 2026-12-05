@@ -1,5 +1,6 @@
 import React, { forwardRef } from 'react';
 import { GroupedReading, Origin } from '../types';
+import { originPersonLabel } from '../constants';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 
 interface ExportTableProps {
@@ -77,7 +78,7 @@ export const ExportTable = forwardRef<HTMLDivElement, ExportTableProps>(
                                     Origem: <span style={{ color: '#0f172a', fontWeight: '900' }}>{origin}</span>
                                 </div>
 
-                                {origin === 'DEVOLUÇÃO' && client && (
+                                {originPersonLabel(origin) && client && (
                                     <div style={{
                                         backgroundColor: '#eef2ff',
                                         border: '1px solid #c7d2fe',
@@ -92,7 +93,7 @@ export const ExportTable = forwardRef<HTMLDivElement, ExportTableProps>(
                                         display: 'flex',
                                         gap: '6px'
                                     }}>
-                                        Cliente: <span style={{ color: '#312e81', fontWeight: '900' }}>{client}</span>
+                                        {originPersonLabel(origin)}: <span style={{ color: '#312e81', fontWeight: '900' }}>{client}</span>
                                     </div>
                                 )}
                             </div>

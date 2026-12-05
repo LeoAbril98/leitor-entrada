@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { isDoubleBox } from '../utils/volumeRules';
 import {
     ArrowLeft,
     ArrowUp,
@@ -41,10 +42,10 @@ interface RomaneioModuleProps {
     onOpenCMOrder?: () => void;
 }
 
-// Cálculo de caixas baseado na regra da MKR Rodas (Aros 13, 14 e 15x6 são caixa dupla)
+// Cálculo de caixas pela regra de volumes (padrão: aros 13, 14 e 15x6 são caixa dupla; ajustável em Ajustes)
 function calculateItemBoxes(item: { quantidade: number; descricao: string; codigo?: string }) {
     const textoBase = `${item.descricao || ''} ${item.codigo || ''}`.toUpperCase();
-    const isCaixaDupla = textoBase.includes('13X') || textoBase.includes('14X') || textoBase.includes('15X6');
+    const isCaixaDupla = isDoubleBox(textoBase);
     const caixas = isCaixaDupla ? Math.ceil(item.quantidade / 2) : item.quantidade;
 
     return {

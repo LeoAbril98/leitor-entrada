@@ -1,22 +1,46 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
-import domtoimage from 'dom-to-image';
+import { captureElementPng } from '../utils/captureImage';
 import { Toaster, toast } from 'react-hot-toast';
-import { Barcode } from 'lucide-react';
+import { Barcode, ArrowLeftRight, Trash2, Undo2 } from 'lucide-react';
 import { cn } from '../utils';
 import { downloadExportFile } from '../utils/downloadExportFile';
 
-import { getInventory, saveCloudReading, getCloudReadings, clearCloudReadings, USE_LOCAL_DB } from '../lib/supabase';
+import { getInventory, saveCloudReading, getCloudReadings, clearCloudReadings, adjustCloudReading, USE_LOCAL_DB } from '../lib/supabase';
+import { CountingResumeModal, ResumePrompt } from './CountingResumeModal';
+import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
+import { useHardwareScanner, isTouchDevice } from '../hooks/useHardwareScanner';
+import { boxCount } from '../utils/volumeRules';
+import { QuantityEditModal, QuantityEditTarget } from './QuantityEditModal';
+import { LastReadingCard } from './LastReadingCard';
+
+const BACKUP_KEY = '@MK_LAST_COUNT_BACKUP';
+
+const isSameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+
+// Guarda a última contagem encerrada, por segurança, antes de apagar.
+const backupCount = (origin: string | null, client: string, readings: Reading[]) => {
+  if (readings.length === 0) return;
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ origin, client, readings, archivedAt: new Date().toISOString() }));
+  } catch {
+    // sem espaço: segue sem backup
+  }
+};
+
+const countUnique = (list: { codigo: string }[]) => new Set(list.map(r => r.codigo)).size;
 
 import { Origin, Reading, GroupedReading, StockItem } from '../types';
-import { MOCK_STOCK } from '../constants';
+import { originPersonLabel } from '../constants';
 
 import { SetupView } from './SetupView';
 import { Header } from './Header';
 import { ScannerInput } from './ScannerInput';
 import { ResultsList } from './ResultsList';
 import { ExportTable } from './ExportTable';
+import { ExportCards, EXPORT_CARDS_WIDTH, sortForWhatsapp } from './ExportCards';
+import { getExportImageStyle, ExportImageStyle } from '../utils/exportImageStyle';
 import { ExportModal, ExportStatus, ExportFile } from './ExportModal';
 import { ManualAddModal } from './ManualAddModal';
 import { CameraScannerModal } from './CameraScannerModal';
@@ -43,6 +67,10 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const [customStock, setCustomStock] = useState<StockItem[]>([]);
   const [isManualAddOpen, setIsManualAddOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [resumePrompt, setResumePrompt] = useState<ResumePrompt | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogConfig | null>(null);
+  const [quantityEdit, setQuantityEdit] = useState<QuantityEditTarget | null>(null);
+  const [imageStyle, setImageStyle] = useState<ExportImageStyle>(() => getExportImageStyle());
 
   // Export Modal State
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -51,6 +79,9 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const [generatedFiles, setGeneratedFiles] = useState<{ files: ExportFile[]; fileName: string }>({ files: [], fileName: '' });
 
   const inputRef = useRef<HTMLInputElement>(null);
+  // No celular/iPad o campo não fica focado sozinho (evita a barra ˄ ˅ do iOS com leitor USB);
+  // o leitor é recebido direto pelo useHardwareScanner.
+  const isTouch = useMemo(() => isTouchDevice(), []);
   const exportRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   // Audio refs
@@ -84,21 +115,49 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
   const currentStock = defaultStock;
 
-  // Carregar os meta dados locais
+  const clearLocalCount = () => {
+    setOrigin(null);
+    setClient('');
+    setReadings([]);
+    setInputValue('');
+    localStorage.removeItem('@MK_SAVED_READINGS');
+    localStorage.removeItem('@MK_SAVED_ORIGIN');
+    localStorage.removeItem('@MK_SAVED_CLIENT');
+  };
+
+  // Ao entrar: contagem de hoje -> pergunta se continua; de outro dia -> começa nova.
   useEffect(() => {
     const savedOrigin = localStorage.getItem('@MK_SAVED_ORIGIN');
-    const savedClient = localStorage.getItem('@MK_SAVED_CLIENT');
+    const savedClient = localStorage.getItem('@MK_SAVED_CLIENT') || '';
 
-    if (savedOrigin) setOrigin(savedOrigin as Origin);
-    if (savedClient) setClient(savedClient);
-
-    // Se tinha algo salvo, já pular pra tela de counting?
-    // Somente se a view for setup e tiver readings
-    const savedReadings = localStorage.getItem('@MK_SAVED_READINGS');
-    if (savedReadings && savedReadings !== '[]' && savedOrigin) {
-      setView('counting');
-      toast('Contagem restaurada automaticamente', { icon: '🔄' });
+    if (readings.length === 0 || !savedOrigin) {
+      if (readings.length > 0) clearLocalCount();
+      return;
     }
+
+    const timestamps = readings.map(r => r.timestamp).filter(t => Number.isFinite(t));
+    const lastAt = timestamps.length ? Math.max(...timestamps) : 0;
+    const startedAt = timestamps.length ? Math.min(...timestamps) : 0;
+
+    if (lastAt && isSameDay(lastAt, Date.now())) {
+      setOrigin(savedOrigin as Origin);
+      setClient(savedClient);
+      setResumePrompt({
+        kind: 'local',
+        origin: savedOrigin,
+        client: savedClient,
+        readingsCount: readings.length,
+        uniqueCount: countUnique(readings),
+        startedAt,
+        lastAt,
+      });
+    } else {
+      backupCount(savedOrigin, savedClient, readings);
+      clearLocalCount();
+      const day = lastAt ? new Date(lastAt).toLocaleDateString('pt-BR') : 'outro dia';
+      toast(`A contagem de ${day} foi encerrada. Comece uma nova.`, { icon: '📅', duration: 4000 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Salvar no localStorage sempre que as leituras mudarem a partir de uma contagem
@@ -110,7 +169,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
   // Auto-focus input field (apenas quando no topo para não pular a rolagem)
   useEffect(() => {
-    if (view === 'counting' && !isManualAddOpen && !isExportModalOpen && !isCameraOpen) {
+    if (!isTouch && view === 'counting' && !isManualAddOpen && !isExportModalOpen && !isCameraOpen && !quantityEdit && !confirmDialog) {
       const focusInput = () => {
         if (window.scrollY > 120) return;
         if (
@@ -125,45 +184,82 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       const interval = setInterval(focusInput, 1000);
       return () => clearInterval(interval);
     }
-  }, [view, isManualAddOpen, isExportModalOpen, isCameraOpen]);
+  }, [isTouch, view, isManualAddOpen, isExportModalOpen, isCameraOpen, quantityEdit, confirmDialog]);
 
-  const handleStartCounting = () => {
+  const handleStartCounting = async () => {
     if (!origin) {
       toast.error('Selecione uma origem para começar');
       return;
     }
 
-    // Se estiver em modo Cloud, tentar buscar o que já foi bipado por outros
-    if (!USE_LOCAL_DB) {
-      handleSyncFromCloud();
-    }
-
     setView('counting');
+
+    // Se outro aparelho já bipou hoje, pergunta se junta ou começa do zero
+    if (!USE_LOCAL_DB && readings.length === 0) {
+      const cloud = await getCloudReadings();
+      if (cloud.length > 0) {
+        setResumePrompt({
+          kind: 'cloud',
+          readingsCount: cloud.reduce((acc, c) => acc + c.quantidade, 0),
+          uniqueCount: cloud.length,
+          cloud,
+        });
+      }
+    }
   };
 
-  const handleSyncFromCloud = async () => {
+  // Junta os bipes da nuvem sem perder os locais: para cada código fica a maior quantidade.
+  const mergeCloudReadings = (cloud: { codigo: string; quantidade: number }[]) => {
+    const localCounts: Record<string, number> = {};
+    readings.forEach(r => { localCounts[r.codigo] = (localCounts[r.codigo] || 0) + 1; });
+
+    const now = Date.now();
+    const extra: Reading[] = [];
+    cloud.forEach(cr => {
+      const missing = cr.quantidade - (localCounts[cr.codigo] || 0);
+      for (let i = 0; i < missing; i++) {
+        extra.push({ id: `cloud-${cr.codigo}-${now}-${i}-${Math.random()}`, codigo: cr.codigo, timestamp: now - i });
+      }
+    });
+    if (extra.length > 0) setReadings(prev => [...extra, ...prev]);
+    return extra.length;
+  };
+
+  const handleSyncFromCloud = async (opts: { silent?: boolean } = {}) => {
     setIsSyncing(true);
     const cloudReadings = await getCloudReadings();
-    if (cloudReadings.length > 0) {
-      const formattedReadings: Reading[] = [];
-      // Organizar para manter a ordem cronológica aproximadamente
-      cloudReadings.forEach(cr => {
-        for (let i = 0; i < cr.quantidade; i++) {
-          formattedReadings.push({
-            id: `cloud-${cr.codigo}-${i}-${Math.random()}`,
-            codigo: cr.codigo,
-            timestamp: Date.now() - (i * 1000)
-          });
-        }
-      });
-      // Sincronizar (Merge) as leituras locais com as da nuvem se necessário, 
-      // ou apenas substituir para ser a "fonte de verdade"
-      setReadings(formattedReadings);
-      toast.success(`${formattedReadings.length} bipes sincronizados!`);
-    } else if (!USE_LOCAL_DB) {
-        toast.error("Nenhuma leitura encontrada na nuvem.");
+    const added = mergeCloudReadings(cloudReadings);
+    if (added > 0) {
+      toast.success(`${added} bipe${added > 1 ? 's' : ''} de outro aparelho adicionado${added > 1 ? 's' : ''}!`);
+    } else if (!opts.silent) {
+      toast('Contagem já está igual à da nuvem.', { icon: '✅' });
     }
     setIsSyncing(false);
+  };
+
+  const handleResumeContinue = () => {
+    const prompt = resumePrompt;
+    setResumePrompt(null);
+    if (!prompt) return;
+    if (prompt.kind === 'local') {
+      setView('counting');
+      if (!USE_LOCAL_DB) handleSyncFromCloud({ silent: true });
+    } else {
+      const added = mergeCloudReadings(prompt.cloud);
+      toast.success(`${added} bipes juntados à contagem`);
+    }
+  };
+
+  const handleResumeRenew = () => {
+    const prompt = resumePrompt;
+    setResumePrompt(null);
+    if (!USE_LOCAL_DB) clearCloudReadings();
+    if (prompt?.kind === 'local') {
+      backupCount(origin, client, readings);
+      clearLocalCount();
+      setView('setup');
+    }
+    toast.success('Contagem nova iniciada');
   };
 
   const handleAddReading = (e?: React.FormEvent, directCode?: string) => {
@@ -180,6 +276,8 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     setReadings(prev => [newReading, ...prev]);
     if (!directCode) {
       setInputValue('');
+      // No toque, solta o campo depois de digitar para a barra do teclado sumir
+      if (isTouch) inputRef.current?.blur();
     }
 
     // Sincronizar com a nuvem se não estiver em modo local
@@ -206,6 +304,13 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       toast.error(`Não encontrado: ${code}`, { duration: 1500 });
     }
   };
+
+  useHardwareScanner({
+    enabled: isTouch && view === 'counting' && !isManualAddOpen && !isExportModalOpen && !isCameraOpen && !resumePrompt && !confirmDialog && !quantityEdit,
+    value: inputValue,
+    onChange: setInputValue,
+    onScan: (code) => handleAddReading(undefined, code),
+  });
 
   const handleCameraScan = (scannedCode: string) => {
     handleAddReading(undefined, scannedCode);
@@ -236,30 +341,79 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
   const undoLastReading = () => {
     if (readings.length === 0) return;
+    const removed = readings[0];
+    const remaining = readings.filter(r => r.codigo === removed.codigo).length - 1;
     setReadings(prev => prev.slice(1));
+    adjustCloudReading(removed.codigo, -1, remaining);
     toast.success('Última leitura removida');
   };
 
   const clearAllReadings = () => {
     if (readings.length === 0) return;
-    if (window.confirm('Tem certeza que deseja apagar toda a contagem?')) {
-      setReadings([]);
-      if (!USE_LOCAL_DB) {
-        clearCloudReadings();
-      }
-      toast.success('Contagem limpa');
-    }
+    setConfirmDialog({
+      title: 'Apagar toda a contagem?',
+      message: <>Os <b>{readings.length} bipes</b> serão apagados, inclusive os de outros aparelhos hoje.</>,
+      icon: <Trash2 className="w-7 h-7" />,
+      tone: 'red',
+      actions: [
+        { label: 'Não, manter', variant: 'primary', onClick: () => {} },
+        {
+          label: 'Sim, apagar tudo',
+          variant: 'danger',
+          icon: <Trash2 className="w-4 h-4" />,
+          onClick: () => {
+            backupCount(origin, client, readings);
+            setReadings([]);
+            if (!USE_LOCAL_DB) clearCloudReadings();
+            toast.success('Contagem limpa');
+          },
+        },
+      ],
+    });
+  };
+
+  const doRemoveReadingGroup = (codigo: string) => {
+    const currentScroll = window.scrollY;
+    const removed = readings.filter(r => r.codigo === codigo);
+    const qty = removed.length;
+    setReadings(prev => prev.filter(r => r.codigo !== codigo));
+    adjustCloudReading(codigo, -qty, 0);
+
+    // Aviso com "Desfazer" por alguns segundos
+    toast((t) => (
+      <div className="flex items-center gap-3">
+        <span className="text-sm font-semibold">{qty} leitura{qty > 1 ? 's' : ''} removida{qty > 1 ? 's' : ''}</span>
+        <button
+          onClick={() => {
+            toast.dismiss(t.id);
+            setReadings(prev => [...prev.filter(r => r.codigo !== codigo), ...removed].sort((a, b) => b.timestamp - a.timestamp));
+            adjustCloudReading(codigo, qty, qty);
+            toast.success('Item restaurado', { duration: 1500 });
+          }}
+          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-black uppercase tracking-wide active:scale-95"
+        >
+          Desfazer
+        </button>
+      </div>
+    ), { duration: 6000, icon: '🗑️' });
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: currentScroll, behavior: 'instant' as ScrollBehavior });
+    });
   };
 
   const removeReadingGroup = (codigo: string) => {
-    if (window.confirm('Tem certeza que deseja remover TODAS as leituras deste item?')) {
-      const currentScroll = window.scrollY;
-      setReadings(prev => prev.filter(r => r.codigo !== codigo));
-      toast.success('Item removido da contagem');
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: currentScroll, behavior: 'instant' as ScrollBehavior });
-      });
-    }
+    const qty = readings.filter(r => r.codigo === codigo).length;
+    const desc = currentStock.find(item => item.codigo === codigo)?.descricao;
+    setConfirmDialog({
+      title: 'Remover este item?',
+      message: <>Todas as <b>{qty} leitura{qty > 1 ? 's' : ''}</b> de <b>{desc || codigo}</b> serão removidas.</>,
+      icon: <Trash2 className="w-7 h-7" />,
+      tone: 'red',
+      actions: [
+        { label: 'Não, manter', variant: 'primary', onClick: () => {} },
+        { label: 'Sim, remover', variant: 'danger', icon: <Trash2 className="w-4 h-4" />, onClick: () => doRemoveReadingGroup(codigo) },
+      ],
+    });
   };
 
   const handleEditQuantity = (codigo: string, newQty: number, promptUser: boolean = false) => {
@@ -267,14 +421,13 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     const currentQty = readings.filter(r => r.codigo === codigo).length;
 
     if (promptUser) {
-      const newQtyStr = window.prompt(`Alterar quantidade para o código ${codigo}:`, String(currentQty));
-      if (newQtyStr === null) return; // user cancelled
-
-      finalQty = parseInt(newQtyStr, 10);
-      if (isNaN(finalQty) || finalQty < 0) {
-        toast.error('Quantidade inválida');
-        return;
-      }
+      // Abre o teclado numérico; o salvar chama esta função de novo sem promptUser
+      setQuantityEdit({
+        codigo,
+        descricao: currentStock.find(item => item.codigo === codigo)?.descricao || codigo,
+        quantidade: currentQty,
+      });
+      return;
     } else {
       if (isNaN(finalQty) || finalQty < 0) return;
     }
@@ -287,6 +440,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     }
 
     const currentScroll = window.scrollY;
+    adjustCloudReading(codigo, finalQty - currentQty, finalQty);
 
     setReadings(prev => {
       // Filtrar leituras que não são deste código
@@ -317,17 +471,15 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       window.scrollTo({ top: currentScroll, behavior: 'instant' as ScrollBehavior });
     });
 
-    if (promptUser) {
-      toast.success(`Quantidade atualizada para ${finalQty}`);
-    }
   };
 
   const handleExportClick = () => {
-    if (groupedData.length === 0 && readings.length === 0) {
+    if (allGroupedData.length === 0 && readings.length === 0) {
       toast.error('Nada para exportar');
       return;
     }
 
+    setImageStyle(getExportImageStyle());
     setIsExportModalOpen(true);
     setExportStatus('generating');
 
@@ -340,7 +492,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const generateExportFiles = async () => {
     try {
       // 1. Gerar Excel (Formato Lado a Lado)
-      const sortedAlphaData = [...groupedData].sort((a, b) => 
+      const sortedAlphaData = [...allGroupedData].sort((a, b) => 
         a.descricao.localeCompare(b.descricao)
       );
       
@@ -398,21 +550,40 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
           el.style.display = 'block';
 
           try {
-            const dataUrl = await domtoimage.toPng(el, {
-              bgcolor: '#ffffff',
-              width: 900,
-              quality: 1,
-              style: {
-                display: 'block',
-                position: 'static',
-                left: '0'
-              }
-            });
+            // Espera as fotos carregarem e refaz se o Safari devolver imagem em branco
+            const imageBlob = imageStyle === 'nova'
+              ? await (() => {
+                  // Gera em resolução dobrada para o texto não borrar quando o WhatsApp comprime
+                  const w = el.offsetWidth || EXPORT_CARDS_WIDTH;
+                  const h = el.offsetHeight;
+                  return captureElementPng(el, {
+                    bgcolor: '#ffffff',
+                    width: w * 2,
+                    height: h * 2,
+                    quality: 1,
+                    style: {
+                      display: 'block',
+                      position: 'static',
+                      left: '0',
+                      transform: 'scale(2)',
+                      transformOrigin: 'top left',
+                      width: `${w}px`,
+                      height: `${h}px`,
+                    }
+                  });
+                })()
+              : await captureElementPng(el, {
+                  bgcolor: '#ffffff',
+                  width: 900,
+                  quality: 1,
+                  style: {
+                    display: 'block',
+                    position: 'static',
+                    left: '0'
+                  }
+                });
 
             el.style.display = 'none';
-
-            const res = await fetch(dataUrl);
-            const imageBlob = await res.blob();
             const imgFileName = chunks.length > 1 ? `${fileName}_parte${i + 1}.png` : `${fileName}.png`;
             const imgFile = new File([imageBlob], imgFileName, { type: 'image/png' });
             imageFiles.push({ blob: imgFile, name: imgFileName, type: 'image' });
@@ -444,8 +615,9 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     const images = generatedFiles.files.filter(f => f.type === 'image').map(f => f.blob as File);
     if (images.length === 0) return;
 
-    const shareTitle = origin === 'DEVOLUÇÃO' && client ? `Contagem ${origin} - ${client}` : `Contagem ${origin}`;
-    const shareText = origin === 'DEVOLUÇÃO' && client ? `Rodas que vieram de: ${origin} / Cliente: ${client}` : `Rodas que vieram de: ${origin}`;
+    const personLabel = originPersonLabel(origin);
+    const shareTitle = personLabel && client ? `Contagem ${origin} - ${client}` : `Contagem ${origin}`;
+    const shareText = personLabel && client ? `Rodas que vieram de: ${origin} / ${personLabel}: ${client}` : `Rodas que vieram de: ${origin}`;
 
     if (navigator.canShare && navigator.canShare({ files: images })) {
       try {
@@ -472,8 +644,9 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     }
     const csvFile = csvExport.blob as File;
 
-    const shareTitle = origin === 'DEVOLUÇÃO' && client ? `Contagem ${origin} - ${client}` : `Contagem ${origin}`;
-    const shareText = origin === 'DEVOLUÇÃO' && client ? `Segue o relatório CSV da contagem: ${origin} / Cliente: ${client}` : `Segue o relatório CSV da contagem: ${origin}`;
+    const personLabel = originPersonLabel(origin);
+    const shareTitle = personLabel && client ? `Contagem ${origin} - ${client}` : `Contagem ${origin}`;
+    const shareText = personLabel && client ? `Segue o relatório CSV da contagem: ${origin} / ${personLabel}: ${client}` : `Segue o relatório CSV da contagem: ${origin}`;
 
     try {
       if (typeof navigator.share === 'function' &&
@@ -504,25 +677,35 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     }
   };
 
-  const resetCounting = () => {
-    if (readings.length > 0) {
-      if (!window.confirm('Deseja iniciar uma nova contagem? Os dados atuais serão perdidos.')) {
-        return;
-      }
-    }
+  const startNewCounting = () => {
+    backupCount(origin, client, readings);
+    if (!USE_LOCAL_DB && readings.length > 0) clearCloudReadings();
+    clearLocalCount();
     setView('setup');
-    setOrigin(null);
-    setClient('');
-    setReadings([]);
-    setInputValue('');
-
-    // Limpar cache local
-    localStorage.removeItem('@MK_SAVED_READINGS');
-    localStorage.removeItem('@MK_SAVED_ORIGIN');
-    localStorage.removeItem('@MK_SAVED_CLIENT');
   };
 
-  const groupedData = useMemo(() => {
+  // Volta para a escolha da origem mantendo os bipes (entrada escolhida errada).
+  const changeOrigin = () => setView('setup');
+
+  const resetCounting = () => {
+    if (readings.length === 0) {
+      changeOrigin();
+      return;
+    }
+    setConfirmDialog({
+      title: 'Voltar?',
+      message: <>Esta contagem tem <b>{readings.length} bipes</b> em <b>{origin}</b>{client ? ` · ${client}` : ''}.</>,
+      icon: <Undo2 className="w-7 h-7" />,
+      actions: [
+        { label: 'Não, continuar bipando', variant: 'primary', onClick: () => {} },
+        { label: 'Trocar tipo de entrada', variant: 'secondary', icon: <ArrowLeftRight className="w-4 h-4" />, onClick: changeOrigin },
+        { label: 'Sim, começar nova contagem', variant: 'danger', icon: <Trash2 className="w-4 h-4" />, onClick: startNewCounting },
+      ],
+    });
+  };
+
+  // Todos os itens da contagem (exportação e totais usam esta lista, sem o filtro de busca)
+  const allGroupedData = useMemo(() => {
     const groups: Record<string, number> = {};
     const orderedCodes: string[] = [];
 
@@ -544,7 +727,12 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         local: stockItem?.local || '---',
         found: !!stockItem
       };
-    }).filter(item => {
+    });
+  }, [readings, currentStock]);
+
+  // Lista da tela, com o filtro de busca aplicado
+  const groupedData = useMemo(() => {
+    return allGroupedData.filter(item => {
       if (!searchTerm) return true;
       const terms = searchTerm.toUpperCase().trim().split(/\s+/).filter(Boolean);
       const desc = item.descricao.toUpperCase();
@@ -559,41 +747,40 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
           return regex.test(desc) || cod.startsWith(term);
       });
     });
-  }, [readings, searchTerm, currentStock]);
+  }, [allGroupedData, searchTerm]);
 
+  // Imagem nova: 10 modelos por imagem (parte 1, 2...), agrupados por modelo/aro. Clássica: 15 por imagem, A-Z.
   const chunks = useMemo(() => {
-    const sorted = [...groupedData].sort((a, b) => a.descricao.localeCompare(b.descricao));
+    const sorted = imageStyle === 'nova'
+      ? sortForWhatsapp(allGroupedData)
+      : [...allGroupedData].sort((a, b) => a.descricao.localeCompare(b.descricao));
+    const size = imageStyle === 'nova' ? 10 : 15;
     const result = [];
-    for (let i = 0; i < sorted.length; i += 15) {
-      result.push(sorted.slice(i, i + 15));
+    for (let i = 0; i < sorted.length; i += size) {
+      result.push(sorted.slice(i, i + size));
     }
     if (result.length === 0) result.push([]);
     return result;
-  }, [groupedData]);
+  }, [allGroupedData, imageStyle]);
 
   const lastReading = readings[0]?.codigo || '---';
   const totalUnique = Object.keys(readings.reduce((acc, r) => ({ ...acc, [r.codigo]: true }), {})).length;
 
   // Lógica de cálculo de Volumes (Caixas)
   const totalVolumes = useMemo(() => {
-    return groupedData.reduce((acc, item) => {
-      const textoBase = `${item.descricao} ${item.codigo}`.toUpperCase();
-
-      // Verifica se é aro 13, 14 ou 15x6 para dividir por 2 e arredondar para cima
-      const isCaixaDupla = textoBase.includes('13X') ||
-        textoBase.includes('14X') ||
-        textoBase.includes('15X6');
-
-      if (isCaixaDupla) {
-        return acc + Math.ceil(item.quantidade / 2);
-      } else {
-        return acc + item.quantidade;
-      }
+    return allGroupedData.reduce((acc, item) => {
+      // Regra de caixa dupla configurável em Ajustes (padrão: aros 13, 14 e 15x6)
+      return acc + boxCount(`${item.descricao} ${item.codigo}`, item.quantidade);
     }, 0);
-  }, [groupedData]);
+  }, [allGroupedData]);
+
+  const resumeModal = (
+    <CountingResumeModal prompt={resumePrompt} onContinue={handleResumeContinue} onRenew={handleResumeRenew} />
+  );
 
   if (view === 'setup') {
     return (
+      <>
       <SetupView
         origin={origin}
         setOrigin={setOrigin}
@@ -602,7 +789,11 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         onStartCounting={handleStartCounting}
         defaultStockCount={defaultStock.length}
         onBackToMenu={onBackToMenu}
+        keptReadingsCount={readings.length}
       />
+      <Toaster position="top-center" />
+      {resumeModal}
+      </>
     );
   }
 
@@ -615,6 +806,8 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
       )}
       <Toaster position="top-center" />
+      {resumeModal}
+      <ConfirmDialog config={confirmDialog} onClose={() => setConfirmDialog(null)} />
 
       {/* Header Stats */}
       <Header
@@ -625,7 +818,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         onClear={clearAllReadings}
         onExport={handleExportClick}
         onBackToMenu={onBackToMenu}
-        onSync={!USE_LOCAL_DB ? handleSyncFromCloud : undefined}
+        onSync={!USE_LOCAL_DB ? () => handleSyncFromCloud() : undefined}
         isSyncing={isSyncing}
         readingsCount={readings.length}
         uniqueCount={totalUnique}
@@ -641,6 +834,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
               value={inputValue}
               onChange={setInputValue}
               onSubmit={handleAddReading}
+              placeholder={isTouch ? 'Bipe com o leitor ou toque para digitar' : undefined}
             />
           </div>
           {/* Botão de busca manual visível em telas sm/desktop; no mobile fica na Bottom Nav */}
@@ -653,12 +847,30 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
           </button>
         </section>
 
+        {readings.length > 0 && (
+          <LastReadingCard
+            reading={readings[0]}
+            item={currentStock.find(item => item.codigo === readings[0].codigo)}
+            count={readings.filter(r => r.codigo === readings[0].codigo).length}
+          />
+        )}
+
         <ResultsList
           groupedData={groupedData}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           onRemoveGroup={removeReadingGroup}
           onEditQuantity={handleEditQuantity}
+        />
+
+        <QuantityEditModal
+          target={quantityEdit}
+          onClose={() => setQuantityEdit(null)}
+          onSave={(codigo, qty) => {
+            const before = readings.filter(r => r.codigo === codigo).length;
+            handleEditQuantity(codigo, qty, false);
+            if (qty > 0 && qty !== before) toast.success(`Quantidade atualizada para ${qty}`);
+          }}
         />
       </main>
 
@@ -684,9 +896,24 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       />
 
       <div className="fixed top-0 left-[-9999px] z-[-10]">
-        {chunks.map((chunk, i) => (
+        {chunks.map((chunk, i) => imageStyle === 'nova' ? (
+          <ExportCards
+            key={`nova-${i}`}
+            ref={(el) => { exportRefs.current[i] = el; }}
+            groupedData={chunk}
+            origin={origin}
+            client={client}
+            personLabel={originPersonLabel(origin)}
+            totalUnique={totalUnique}
+            totalReadings={readings.length}
+            totalVolumes={totalVolumes}
+            page={i + 1}
+            totalPages={chunks.length}
+            stockBefore={(codigo) => currentStock.find(item => item.codigo === codigo)?.quantidade}
+          />
+        ) : (
           <ExportTable
-            key={i}
+            key={`classica-${i}`}
             ref={(el) => { exportRefs.current[i] = el; }}
             groupedData={chunk}
             origin={origin}

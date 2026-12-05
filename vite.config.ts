@@ -76,15 +76,11 @@ export default defineConfig(({mode}) => {
       rollupOptions: {
         output: {
           manualChunks: {
-            'vendor-excel': ['exceljs', 'xlsx'],
             'vendor-ui': ['motion/react', 'lucide-react', 'clsx', 'tailwind-merge'],
             'vendor-react': ['react', 'react-dom'],
           }
         }
       }
-    },
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
     },
     resolve: {
       alias: {

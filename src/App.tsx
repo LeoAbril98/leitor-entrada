@@ -1,45 +1,152 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HomeMenu } from './components/HomeMenu';
-import { CountingModule } from './components/CountingModule';
-import { LocatorModule } from './components/LocatorModule';
-import { PendenciesModule } from './components/PendenciesModule';
-import { AdminLogin } from './components/AdminLogin';
-import { AdminDashboard } from './components/AdminDashboard';
-import { AdminManagementPanel } from './components/AdminManagementPanel';
-import { AdminSettingsPanel } from './components/AdminSettingsPanel';
-import { AdminCompletePanel } from './components/AdminCompletePanel';
-
-import { UpdateWheelsModule } from './components/UpdateWheelsModule';
-import { ConferenceModule } from './components/ConferenceModule';
-import { HistoryModule } from './components/HistoryModule';
-import { RomaneioModule } from './components/RomaneioModule';
-import { SCLoadOrderModule } from './components/SCLoadOrderModule';
-import { AdminRomaneioPanel } from './components/AdminRomaneioPanel';
-import { LabelsModule } from './components/LabelsModule';
 import { getPhotoOverrides } from './lib/supabase';
-import { setPhotoOverrides } from './utils/photoUtils';
+
+// Módulos carregados sob demanda: só baixa o código da tela que for aberta.
+const CountingModule = lazy(() => import('./components/CountingModule').then(m => ({ default: m.CountingModule })));
+const LocatorModule = lazy(() => import('./components/LocatorModule').then(m => ({ default: m.LocatorModule })));
+const PendenciesModule = lazy(() => import('./components/PendenciesModule').then(m => ({ default: m.PendenciesModule })));
+const AdminLogin = lazy(() => import('./components/AdminLogin').then(m => ({ default: m.AdminLogin })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AdminManagementPanel = lazy(() => import('./components/AdminManagementPanel').then(m => ({ default: m.AdminManagementPanel })));
+const AdminSettingsPanel = lazy(() => import('./components/AdminSettingsPanel').then(m => ({ default: m.AdminSettingsPanel })));
+const AdminCompletePanel = lazy(() => import('./components/AdminCompletePanel').then(m => ({ default: m.AdminCompletePanel })));
+const UpdateWheelsModule = lazy(() => import('./components/UpdateWheelsModule').then(m => ({ default: m.UpdateWheelsModule })));
+const ConferenceModule = lazy(() => import('./components/ConferenceModule').then(m => ({ default: m.ConferenceModule })));
+const HistoryModule = lazy(() => import('./components/HistoryModule').then(m => ({ default: m.HistoryModule })));
+const RomaneioModule = lazy(() => import('./components/RomaneioModule').then(m => ({ default: m.RomaneioModule })));
+const SCLoadOrderModule = lazy(() => import('./components/SCLoadOrderModule').then(m => ({ default: m.SCLoadOrderModule })));
+const AdminRomaneioPanel = lazy(() => import('./components/AdminRomaneioPanel').then(m => ({ default: m.AdminRomaneioPanel })));
+const LabelsModule = lazy(() => import('./components/LabelsModule').then(m => ({ default: m.LabelsModule })));
 
 type AppMode = 'menu' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio';
 
+// Endereço de cada tela. Todos com um único nível para continuar funcionando com base './'.
+const ROUTES: Record<AppMode, string> = {
+  'menu': '/',
+  'counting': '/contagem',
+  'locator': '/localizador',
+  'pendencies': '/pendencias',
+  'sc-load-order': '/pedido-sc',
+  'cm-load-order': '/pedido-cm',
+  'update-wheels': '/atualizar-rodas',
+  'conference': '/conferencia',
+  'romaneio': '/romaneio',
+  'labels': '/etiquetas',
+  'admin-login': '/admin',
+  'admin-dashboard': '/admin-painel',
+  'admin-management': '/admin-pendencias',
+  'admin-panel': '/admin-tabela',
+  'admin-history': '/admin-historico',
+  'admin-settings': '/admin-ajustes',
+  'admin-complete': '/pendencia-completa',
+  'admin-romaneio': '/admin-romaneio',
+};
+
+// Endereços antigos que continuam aceitos.
+const ROUTE_ALIASES: Record<string, AppMode> = {
+  '/pendencia': 'pendencies',
+  '/p': 'pendencies',
+  '/labels': 'labels',
+};
+
+// Telas admin que, abertas direto pelo endereço, pedem a senha.
+// '/pendencia-completa' continua com acesso direto, como já era, e libera o painel
+// (antes o "voltar" dela já levava ao painel admin sem senha).
+const PROTECTED_ADMIN: AppMode[] = ['admin-dashboard', 'admin-management', 'admin-panel', 'admin-settings', 'admin-romaneio'];
+const ADMIN_UNLOCK_KEY = '@MK_ADMIN_UNLOCKED';
+const HISTORY_BACK_KEY = '@MK_ADMIN_HISTORY_BACK';
+
+type HistoryState = { mode: AppMode; prev: AppMode | null };
+
+const normalizePath = (path: string) => {
+  const clean = path.replace(/\/index\.html$/, '').replace(/\/+$/, '').toLowerCase();
+  return clean === '' ? '/' : clean;
+};
+
+const modeFromPath = (path: string): AppMode | null => {
+  const normalized = normalizePath(path);
+  const found = (Object.keys(ROUTES) as AppMode[]).find(m => ROUTES[m] === normalized);
+  return found ?? ROUTE_ALIASES[normalized] ?? null;
+};
+
+const isAdminUnlocked = () => sessionStorage.getItem(ADMIN_UNLOCK_KEY) === '1';
+
+const guard = (mode: AppMode): AppMode => {
+  if (mode === 'admin-complete') sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
+  return PROTECTED_ADMIN.includes(mode) && !isAdminUnlocked() ? 'admin-login' : mode;
+};
+
+const readState = (): HistoryState | null => {
+  const st = window.history.state as HistoryState | null;
+  return st && typeof st.mode === 'string' && st.mode in ROUTES ? st : null;
+};
+
+const ModuleLoading = () => (
+  <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+    <div className="w-10 h-10 rounded-full border-4 border-slate-200 dark:border-slate-800 border-t-indigo-500 animate-spin" />
+  </div>
+);
+
+const getInitialMode = (): AppMode => {
+  const fromState = readState()?.mode;
+  return guard(fromState ?? modeFromPath(window.location.pathname) ?? 'menu');
+};
+
 export default function App() {
-  const [mode, setMode] = useState<AppMode>('menu');
-  const [adminHistoryBackMode, setAdminHistoryBackMode] = useState<'admin-management' | 'admin-complete'>('admin-management');
+  const [mode, setMode] = useState<AppMode>(getInitialMode);
+  const [adminHistoryBackMode, setAdminHistoryBackMode] = useState<'admin-management' | 'admin-complete'>(
+    () => (sessionStorage.getItem(HISTORY_BACK_KEY) === 'admin-complete' ? 'admin-complete' : 'admin-management')
+  );
 
-  // Detect administrative route e carregar overrides globais
-  React.useEffect(() => {
-    const path = window.location.pathname;
-    if (path === '/admin') {
-      setMode('admin-login');
-    } else if (path === '/pendencia-completa') {
-      setMode('admin-complete');
-    } else if (path === '/pendencias' || path === '/pendencia' || path === '/p') {
-      setMode('pendencies');
-    } else if (path === '/romaneio') {
-      setMode('romaneio');
-    } else if (path === '/etiquetas' || path === '/labels') {
-      setMode('labels');
+  // Abre a tela nova criando uma entrada no histórico (o voltar do celular retorna aqui).
+  const navigate = useCallback((to: AppMode, opts: { replace?: boolean } = {}) => {
+    const target = guard(to);
+    const current = readState();
+    const state: HistoryState = {
+      mode: target,
+      prev: opts.replace ? current?.prev ?? null : current?.mode ?? null,
+    };
+    const url = ROUTES[target] + window.location.search;
+    if (opts.replace) window.history.replaceState(state, '', url);
+    else window.history.pushState(state, '', url);
+    setMode(target);
+  }, []);
+
+  // Botão "voltar" dos módulos: se a tela anterior no histórico é o destino, volta de verdade;
+  // senão troca a entrada atual, para não empilhar telas repetidas.
+  const goBack = useCallback((to: AppMode) => {
+    if (readState()?.prev === to) {
+      window.history.back();
+    } else {
+      navigate(to, { replace: true });
     }
+  }, [navigate]);
 
+  // Primeira carga: grava a tela atual no histórico e corrige endereços desconhecidos.
+  useEffect(() => {
+    const current = readState();
+    window.history.replaceState(
+      { mode, prev: current?.prev ?? null } satisfies HistoryState,
+      '',
+      ROUTES[mode] + window.location.search
+    );
+
+    const onPopState = () => {
+      const st = readState();
+      const next = guard(st?.mode ?? modeFromPath(window.location.pathname) ?? 'menu');
+      if (next !== st?.mode) {
+        window.history.replaceState({ mode: next, prev: st?.prev ?? null } satisfies HistoryState, '', ROUTES[next]);
+      }
+      setMode(next);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Tema e overrides de fotos globais
+  useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
     if (savedTheme === 'dark') {
       document.documentElement.classList.add('dark');
@@ -47,123 +154,99 @@ export default function App() {
       document.documentElement.classList.remove('dark');
     }
 
-    // Carregar overrides de fotos do Supabase assim que o app inicia
-    getPhotoOverrides().then(overrides => {
+    getPhotoOverrides().then(async overrides => {
       if (overrides && overrides.length > 0) {
+        const { setPhotoOverrides } = await import('./utils/photoUtils');
         setPhotoOverrides(overrides);
       }
     });
   }, []);
 
   // Reset scroll on view change
-  React.useEffect(() => {
+  useEffect(() => {
     window.scrollTo(0, 0);
   }, [mode]);
 
-  const handleSelectMode = (newMode: AppMode) => {
-    setMode(newMode);
+  const openAdminHistory = (from: 'admin-management' | 'admin-complete') => {
+    setAdminHistoryBackMode(from);
+    sessionStorage.setItem(HISTORY_BACK_KEY, from);
+    navigate('admin-history');
   };
 
-  const handleBackToMenu = () => {
-    setMode('menu');
+  const backToMenu = () => goBack('menu');
+
+  const renderScreen = () => {
+    switch (mode) {
+      case 'menu':
+        return <HomeMenu onSelectMode={(m) => navigate(m)} />;
+      case 'locator':
+        return <LocatorModule onBackToMenu={backToMenu} />;
+      case 'pendencies':
+        return <PendenciesModule onBackToMenu={backToMenu} />;
+      case 'sc-load-order':
+      case 'cm-load-order':
+        return <SCLoadOrderModule origem={mode === 'cm-load-order' ? 'CM' : 'SC'} onBack={() => goBack('romaneio')} />;
+      case 'update-wheels':
+        return <UpdateWheelsModule onBackToMenu={backToMenu} />;
+      case 'conference':
+        return <ConferenceModule onBackToMenu={backToMenu} />;
+      case 'admin-login':
+        return (
+          <AdminLogin
+            onLogin={() => {
+              sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
+              navigate('admin-dashboard', { replace: true });
+            }}
+            onBack={backToMenu}
+          />
+        );
+      case 'admin-dashboard':
+        return (
+          <AdminDashboard
+            onSelectModule={(mod) => {
+              if (mod === 'pendencies') navigate('admin-management');
+              if (mod === 'settings') navigate('admin-settings');
+              if (mod === 'complete') navigate('admin-complete');
+              if (mod === 'romaneio') navigate('admin-romaneio');
+            }}
+            onLogout={() => {
+              sessionStorage.removeItem(ADMIN_UNLOCK_KEY);
+              goBack('menu');
+            }}
+          />
+        );
+      case 'admin-romaneio':
+        return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} />;
+      case 'romaneio':
+        return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} />;
+      case 'labels':
+        return <LabelsModule onBackToMenu={backToMenu} />;
+      case 'admin-management':
+        return (
+          <AdminManagementPanel
+            onBack={() => goBack('admin-dashboard')}
+            onViewTable={() => navigate('admin-panel')}
+            onViewHistory={() => openAdminHistory('admin-management')}
+          />
+        );
+      case 'admin-history':
+        return <HistoryModule onBack={() => goBack(adminHistoryBackMode)} />;
+      case 'admin-panel':
+        return <PendenciesModule onBackToMenu={() => goBack('admin-management')} isAdmin={true} />;
+      case 'admin-settings':
+        return <AdminSettingsPanel onBack={() => goBack('admin-dashboard')} />;
+      case 'admin-complete':
+        return (
+          <AdminCompletePanel
+            onBack={() => goBack('admin-dashboard')}
+            onViewHistory={() => openAdminHistory('admin-complete')}
+          />
+        );
+      case 'counting':
+      default:
+        return <CountingModule onBackToMenu={backToMenu} />;
+    }
   };
 
-  if (mode === 'menu') {
-    return <HomeMenu onSelectMode={handleSelectMode} />;
-  }
-
-  if (mode === 'locator') {
-    return <LocatorModule onBackToMenu={handleBackToMenu} />;
-  }
-
-  if (mode === 'pendencies') {
-    return <PendenciesModule onBackToMenu={handleBackToMenu} />;
-  }
-
-  if (mode === 'sc-load-order' || mode === 'cm-load-order') {
-    return <SCLoadOrderModule origem={mode === 'cm-load-order' ? 'CM' : 'SC'} onBack={() => setMode('romaneio')} />;
-  }
-
-  if (mode === 'update-wheels') {
-    return <UpdateWheelsModule onBackToMenu={handleBackToMenu} />;
-  }
-
-  if (mode === 'conference') {
-    return <ConferenceModule onBackToMenu={handleBackToMenu} />;
-  }
-
-  if (mode === 'admin-login') {
-    return (
-      <AdminLogin 
-        onLogin={() => setMode('admin-dashboard')} 
-        onBack={handleBackToMenu} 
-      />
-    );
-  }
-
-  if (mode === 'admin-dashboard') {
-    return (
-      <AdminDashboard 
-        onSelectModule={(mod) => {
-          if (mod === 'pendencies') setMode('admin-management');
-          if (mod === 'settings') setMode('admin-settings');
-          if (mod === 'complete') setMode('admin-complete');
-          if (mod === 'romaneio') setMode('admin-romaneio');
-        }}
-        onLogout={handleBackToMenu}
-      />
-    );
-  }
-
-  if (mode === 'admin-romaneio') {
-    return <AdminRomaneioPanel onBack={() => setMode('admin-dashboard')} />;
-  }
-
-  if (mode === 'romaneio') {
-    return <RomaneioModule onBackToMenu={handleBackToMenu} onOpenSCOrder={() => setMode('sc-load-order')} onOpenCMOrder={() => setMode('cm-load-order')} />;
-  }
-
-  if (mode === 'labels') {
-    return <LabelsModule onBackToMenu={handleBackToMenu} />;
-  }
-
-  if (mode === 'admin-management') {
-    return (
-      <AdminManagementPanel 
-        onBack={() => setMode('admin-dashboard')}
-        onViewTable={() => setMode('admin-panel')}
-        onViewHistory={() => {
-          setAdminHistoryBackMode('admin-management');
-          setMode('admin-history');
-        }}
-      />
-    );
-  }
-
-  if (mode === 'admin-history') {
-    return <HistoryModule onBack={() => setMode(adminHistoryBackMode)} />;
-  }
-
-  if (mode === 'admin-panel') {
-    return <PendenciesModule onBackToMenu={() => setMode('admin-management')} isAdmin={true} />;
-  }
-
-  if (mode === 'admin-settings') {
-    return <AdminSettingsPanel onBack={() => setMode('admin-dashboard')} />;
-  }
-
-  if (mode === 'admin-complete') {
-    return (
-      <AdminCompletePanel
-        onBack={() => setMode('admin-dashboard')}
-        onViewHistory={() => {
-          setAdminHistoryBackMode('admin-complete');
-          setMode('admin-history');
-        }}
-      />
-    );
-  }
-
-  // mode === 'counting'
-  return <CountingModule onBackToMenu={handleBackToMenu} />;
+  return <Suspense fallback={<ModuleLoading />}>{renderScreen()}</Suspense>;
 }

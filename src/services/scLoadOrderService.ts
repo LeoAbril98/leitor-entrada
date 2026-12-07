@@ -206,3 +206,35 @@ export async function deleteSCLoadOrder(order: SCLoadOrder): Promise<void> {
     if (error) throw new Error('Nao foi possivel apagar o pedido. Tente novamente.');
     window.dispatchEvent(new Event(`mkr_${origem.toLowerCase()}_orders_updated`));
 }
+
+export interface SCOrderedWheel {
+    codigo: string;
+    quantidade: number;
+    cargaNumero: string;
+}
+
+/**
+ * Rodas pedidas da carga de SC para virem para cá ("Pedido de rodas SC", feito a partir do romaneio de SC).
+ * Só considera pedidos das cargas de SC informadas (as que ainda estão na lista de romaneios) e,
+ * quando um pedido foi reenviado para a mesma carga, só o mais recente, para não somar em dobro.
+ */
+export async function getSCOrderedWheels(cargaIds: string[]): Promise<SCOrderedWheel[]> {
+    if (cargaIds.length === 0) return [];
+    const { data, error } = await supabase
+        .from('pedidos_romaneio')
+        .select('carga_id, carga_numero, itens, data_criacao')
+        .eq('origem', 'SC')
+        .in('carga_id', cargaIds)
+        .order('data_criacao', { ascending: false });
+    if (error) throw new Error('Nao foi possivel carregar os pedidos de SC.');
+    const latestByCarga = new Map<string, { carga_numero: string; itens: SCOrderItem[] }>();
+    (data || []).forEach(row => { if (!latestByCarga.has(row.carga_id)) latestByCarga.set(row.carga_id, row); });
+    const result: SCOrderedWheel[] = [];
+    latestByCarga.forEach(order => {
+        (order.itens || []).forEach(item => {
+            const quantidade = Number(item.quantidade) || 0;
+            if (item.codigo && quantidade > 0) result.push({ codigo: String(item.codigo).trim().toUpperCase(), quantidade, cargaNumero: order.carga_numero });
+        });
+    });
+    return result;
+}

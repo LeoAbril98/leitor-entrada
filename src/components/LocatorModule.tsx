@@ -15,7 +15,10 @@ import {
     Barcode,
     Layers,
     History,
-    Truck
+    Truck,
+    AlertTriangle,
+    WifiOff,
+    Link2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ScannerInput } from './ScannerInput';
@@ -25,10 +28,21 @@ import { WheelVariationsSelector } from './WheelVariationsSelector';
 import { LocatorBottomNav } from './LocatorBottomNav';
 import { LocatorHistoryModal, LocatorHistoryItem } from './LocatorHistoryModal';
 import { OtherBranchStock } from './OtherBranchStock';
-import { getInventory } from '../lib/supabase';
+import { getInventory, getCountingCodeLinks, getCachedCountingCodeLinks, saveCountingCodeLink, CountingCodeLinks } from '../lib/supabase';
 import { StockItem } from '../types';
 import { getWheelPhotoUrl } from '../utils/photoUtils';
 import { getRomaneios, fetchAndSyncRomaneios, Romaneio } from '../services/romaneioService';
+import { getSCOrderedWheels, SCOrderedWheel } from '../services/scLoadOrderService';
+import { romaneioOrigin } from '../utils/romaneioOrigin';
+import { useHardwareScanner, isTouchDevice } from '../hooks/useHardwareScanner';
+
+const cleanCode = (value: string) => String(value || '').trim().toUpperCase();
+const stripZeros = (value: string) => value.replace(/^0+/, '');
+const sameCode = (a: string, b: string) => {
+    const ca = cleanCode(a);
+    const cb = cleanCode(b);
+    return ca === cb || stripZeros(ca) === stripZeros(cb);
+};
 
 interface LocatorModuleProps {
     onBackToMenu: () => void;
@@ -46,7 +60,19 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
     const [history, setHistory] = useState<LocatorHistoryItem[]>([]);
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [romaneios, setRomaneios] = useState<Romaneio[]>([]);
+    // Rodas pedidas da carga de SC (lista criada a partir do romaneio de SC)
+    const [scOrdered, setScOrdered] = useState<SCOrderedWheel[]>([]);
+    // Vínculos de código feitos na contagem (ex.: A1010 -> B2121) valem aqui também
+    const [codeLinks, setCodeLinks] = useState<CountingCodeLinks>(() => getCachedCountingCodeLinks());
+    // Último código bipado que não existe no estoque (mostra o botão de vincular)
+    const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
+    const [linkingCode, setLinkingCode] = useState<string | null>(null);
+    // Quando o estoque veio da cópia salva (sem internet): data da última atualização
+    const [staleSince, setStaleSince] = useState<string | null>(null);
+    // Código lido que chegou a esta roda por vínculo
+    const [linkedFrom, setLinkedFrom] = useState<string | null>(null);
 
+    const isTouch = useMemo(() => isTouchDevice(), []);
     const inputRef = useRef<HTMLInputElement>(null);
 
     // Audio refs
@@ -71,16 +97,22 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
         }
 
         const fetchStock = async () => {
+            const startedAt = Date.now();
             try {
                 const data = await getInventory();
                 if (data && data.length > 0) {
                     setStock(data as StockItem[]);
                 }
+                // getInventory só grava a data quando busca na nuvem; data antiga = usou a cópia salva (sem internet)
+                const lastSync = localStorage.getItem('@MK_INVENTORY_LAST_SYNC');
+                const lastSyncAt = lastSync ? Date.parse(lastSync) : NaN;
+                setStaleSince(data && data.length > 0 && !(lastSyncAt >= startedAt - 1000) ? (lastSync || 'desconhecida') : null);
             } catch (err) {
                 console.error('Erro ao buscar do Supabase', err);
             }
         };
         fetchStock();
+        getCountingCodeLinks().then(setCodeLinks);
 
         // Carregar romaneios para checar se item está no caminhão
         try {
@@ -95,8 +127,27 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
         }
     }, []);
 
+    // Pedidos de rodas de SC das cargas de SC que ainda estão na lista de romaneios
     useEffect(() => {
-        if (!isManualAddOpen && !isPhotoZoomOpen && !isHistoryOpen && !isCameraOpen) {
+        const scCargaIds = romaneios.filter(r => romaneioOrigin(r) === 'SC').map(r => r.id);
+        if (scCargaIds.length === 0) { setScOrdered([]); return; }
+        let cancelled = false;
+        getSCOrderedWheels(scCargaIds)
+            .then(list => { if (!cancelled) setScOrdered(list); })
+            .catch(err => console.warn('Pedidos de SC indisponíveis no localizador:', err));
+        return () => { cancelled = true; };
+    }, [romaneios]);
+
+    // No celular o leitor físico é recebido sem prender o foco (senão o teclado fica abrindo sozinho)
+    useHardwareScanner({
+        enabled: isTouch && !isManualAddOpen && !isPhotoZoomOpen && !isHistoryOpen && !isCameraOpen && !linkingCode,
+        value: inputValue,
+        onChange: setInputValue,
+        onScan: (code) => lookupCode(code),
+    });
+
+    useEffect(() => {
+        if (!isTouch && !isManualAddOpen && !isPhotoZoomOpen && !isHistoryOpen && !isCameraOpen && !linkingCode) {
             const focusInput = () => {
                 if (document.activeElement?.closest('details')) return;
                 if (document.activeElement?.tagName !== 'INPUT' || document.activeElement === inputRef.current) {
@@ -107,7 +158,7 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
             const interval = setInterval(focusInput, 1000);
             return () => clearInterval(interval);
         }
-    }, [isManualAddOpen, isPhotoZoomOpen, isHistoryOpen, isCameraOpen]);
+    }, [isTouch, isManualAddOpen, isPhotoZoomOpen, isHistoryOpen, isCameraOpen, linkingCode]);
 
     const addToHistory = (item: StockItem) => {
         setHistory((prev) => {
@@ -143,6 +194,8 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
     };
 
     const handleResetQuery = () => {
+        setNotFoundCode(null);
+        setLinkedFrom(null);
         if (scannedItem) {
             setScannedItem(null);
             setInputValue('');
@@ -153,136 +206,98 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
         inputRef.current?.focus();
     };
 
-    // Verificar se o item pesquisado está no romaneio do caminhão
+    // Roda chegando: romaneios do PR e pedidos de rodas da carga de SC.
+    // O romaneio de SC em si não conta: aquela carga não vem toda para cá, só o que foi pedido.
     const romaneioMatch = useMemo(() => {
-        if (!scannedItem || romaneios.length === 0) return null;
+        if (!scannedItem) return null;
+        const target = scannedItem.codigo;
 
-        const targetCode = String(scannedItem.codigo).trim().toUpperCase();
-        const cleanNum = (str: string) => str.replace(/^0+/, '');
-        const cleanTargetCode = cleanNum(targetCode);
-
-        let totalQtd = 0;
-        let romaneioTitulo = '';
-        let foundAny = false;
-
+        let prQtd = 0;
+        let prTitulo = '';
         for (const r of romaneios) {
-            const matches = (r.itens || []).filter(it => {
-                const itCode = String(it.codigo).trim().toUpperCase();
-                const itOrig = it.codigoOriginal ? String(it.codigoOriginal).trim().toUpperCase() : '';
-                return (
-                    itCode === targetCode ||
-                    cleanNum(itCode) === cleanTargetCode ||
-                    itOrig === targetCode ||
-                    cleanNum(itOrig) === cleanTargetCode
-                );
-            });
-
-            if (matches.length > 0) {
-                foundAny = true;
-                if (!romaneioTitulo) {
-                    const tag = (r.tipo || 'PR') === 'SC' ? '[SC] ' : '[PR] ';
-                    romaneioTitulo = tag + (r.titulo || r.numero || 'Carga Atual');
-                }
-                for (const m of matches) {
-                    totalQtd += Number(m.quantidade) || 0;
-                }
-            }
+            if (romaneioOrigin(r) !== 'PR') continue;
+            const matches = (r.itens || []).filter(it => sameCode(it.codigo, target) || (!!it.codigoOriginal && sameCode(it.codigoOriginal, target)));
+            if (matches.length === 0) continue;
+            if (!prTitulo) prTitulo = r.titulo || r.numero || 'Carga atual';
+            matches.forEach(m => { prQtd += Number(m.quantidade) || 0; });
         }
 
-        if (!foundAny || totalQtd <= 0) return null;
+        const scMatches = scOrdered.filter(w => sameCode(w.codigo, target));
+        const scQtd = scMatches.reduce((acc, w) => acc + w.quantidade, 0);
+        const scCargas = [...new Set(scMatches.map(w => w.cargaNumero).filter(Boolean))].join(', ');
 
-        const textoBase = `${scannedItem.descricao || ''} ${targetCode}`.toUpperCase();
-        const isCaixaDupla = isDoubleBox(textoBase);
-        const caixas = isCaixaDupla ? Math.ceil(totalQtd / 2) : totalQtd;
-
+        if (prQtd <= 0 && scQtd <= 0) return null;
+        const isCaixaDupla = isDoubleBox(`${scannedItem.descricao || ''} ${cleanCode(target)}`.toUpperCase());
+        const total = prQtd + scQtd;
         return {
-            quantidade: totalQtd,
-            caixas,
-            romaneioTitulo,
+            quantidade: total,
+            caixas: isCaixaDupla ? Math.ceil(total / 2) : total,
+            pr: prQtd > 0 ? { quantidade: prQtd, titulo: prTitulo } : null,
+            sc: scQtd > 0 ? { quantidade: scQtd, cargas: scCargas } : null,
         };
-    }, [scannedItem, romaneios]);
+    }, [scannedItem, romaneios, scOrdered]);
 
-    const getTruckQtdForItem = (item: StockItem | null): number => {
-        if (!item || romaneios.length === 0) return 0;
-        const targetCode = String(item.codigo).trim().toUpperCase();
-        const cleanNum = (str: string) => str.replace(/^0+/, '');
-        const cleanTargetCode = cleanNum(targetCode);
-
-        let totalQtd = 0;
-        for (const r of romaneios) {
-            const matches = (r.itens || []).filter(it => {
-                const itCode = String(it.codigo).trim().toUpperCase();
-                const itOrig = it.codigoOriginal ? String(it.codigoOriginal).trim().toUpperCase() : '';
-                return (
-                    itCode === targetCode ||
-                    cleanNum(itCode) === cleanTargetCode ||
-                    itOrig === targetCode ||
-                    cleanNum(itOrig) === cleanTargetCode
-                );
-            });
-            for (const m of matches) {
-                totalQtd += Number(m.quantidade) || 0;
-            }
+    const playSound = (ok: boolean) => {
+        const sound = ok ? successSound.current : errorSound.current;
+        if (sound) {
+            sound.currentTime = 0;
+            sound.play().catch(() => { });
         }
-        return totalQtd;
     };
 
+    const showItem = (item: StockItem, fromCode?: string) => {
+        setScannedItem(item);
+        setNotFoundCode(null);
+        setLinkedFrom(fromCode && !sameCode(fromCode, item.codigo) ? fromCode : null);
+        addToHistory(item);
+        setInputValue('');
+        playSound(true);
+    };
 
+    /** Bipe, câmera, busca manual ou histórico: acha a roda (seguindo vínculos de código) ou avisa que não existe. */
+    const lookupCode = (rawCode: string) => {
+        const scanned = rawCode.trim();
+        if (!scanned) return;
+        const linked = codeLinks[scanned];
+        const found = stock.find(item => item.codigo === (linked ?? scanned));
+
+        if (found) {
+            showItem(found, scanned);
+            toast.success(linked ? `${scanned} → ${found.codigo}` : 'Item localizado');
+            return;
+        }
+
+        setScannedItem(null);
+        setLinkedFrom(null);
+        setNotFoundCode(scanned);
+        setScanError(true);
+        setTimeout(() => setScanError(false), 400);
+        playSound(false);
+        // Vibração longa e dupla (Android; o iPhone não permite vibrar pela web)
+        try { navigator.vibrate?.([250, 120, 250]); } catch { /* ignore */ }
+        toast.error(`Código não encontrado: ${scanned}`);
+        setInputValue('');
+    };
 
     const handleSearch = (e?: React.FormEvent) => {
         e?.preventDefault();
-        const code = inputValue.trim();
-        if (!code) return;
-
-        const found = stock.find(item => item.codigo === code);
-
-        if (found) {
-            setScannedItem(found);
-            addToHistory(found);
-            setInputValue('');
-            if (successSound.current) {
-                successSound.current.currentTime = 0;
-                successSound.current.play().catch(() => { });
-            }
-            toast.success('Item localizado');
-        } else {
-            setScannedItem(null);
-            setScanError(true);
-            setTimeout(() => setScanError(false), 400);
-
-            if (errorSound.current) {
-                errorSound.current.currentTime = 0;
-                errorSound.current.play().catch(() => { });
-            }
-            toast.error(`Código não encontrado: ${code}`);
-            setInputValue('');
-        }
+        lookupCode(inputValue);
     };
 
-    const handleManualSearch = (codigo: string) => {
-        const found = stock.find(item => item.codigo === codigo);
-        if (found) {
-            setScannedItem(found);
-            addToHistory(found);
-            setInputValue('');
-            if (successSound.current) {
-                successSound.current.currentTime = 0;
-                successSound.current.play().catch(() => { });
-            }
-            toast.success('Item localizado');
-        } else {
-            setScannedItem(null);
-            setScanError(true);
-            setTimeout(() => setScanError(false), 400);
+    const handleManualSearch = (codigo: string) => lookupCode(codigo);
 
-            if (errorSound.current) {
-                errorSound.current.currentTime = 0;
-                errorSound.current.play().catch(() => { });
-            }
-            toast.error(`Código não encontrado: ${codigo}`);
-            setInputValue('');
-        }
+    /** Vincula um código não cadastrado a uma roda do estoque (o mesmo vínculo da contagem). */
+    const linkCode = async (fromCode: string, toCode: string) => {
+        setLinkingCode(null);
+        const target = stock.find(item => item.codigo === toCode);
+        if (!fromCode || !target || fromCode === toCode) return;
+        setCodeLinks(prev => ({ ...prev, [fromCode]: toCode }));
+        showItem(target, fromCode);
+        const saved = await saveCountingCodeLink(fromCode, toCode, target.descricao);
+        if (saved) toast.success(`${fromCode} agora abre ${target.descricao}`, { icon: '🔗', duration: 3000 });
+        else toast(`${fromCode} vinculado neste aparelho, mas não foi salvo na nuvem.`, { icon: '⚠️', duration: 4000 });
     };
+
 
     const handleCopyCode = (codigo: string) => {
         navigator.clipboard.writeText(codigo);
@@ -344,6 +359,19 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
             </header>
 
             <main className="max-w-5xl mx-auto px-4 mt-3 sm:mt-6">
+                {/* Sem internet: os dados são da última cópia salva */}
+                {staleSince && (
+                    <div className="mb-3 flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300/70 dark:border-amber-700/50 text-amber-900 dark:text-amber-200">
+                        <WifiOff className="w-4 h-4 mt-0.5 shrink-0" />
+                        <p className="text-xs sm:text-sm font-bold leading-snug">
+                            Sem conexão: estoque e locais da última atualização
+                            {Number.isFinite(Date.parse(staleSince))
+                                ? ` (${new Date(staleSince).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})`
+                                : ''}
+                            . Podem estar desatualizados.
+                        </p>
+                    </div>
+                )}
                 {/* BARRA DE PESQUISA & AÇÕES */}
                 <section className="mb-3 sm:mb-4">
                     <div className="flex gap-2 items-center">
@@ -430,6 +458,12 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                                         </>
                                                     )}
                                                 </button>
+                                                {linkedFrom && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60" title="Código lido vinculado a esta roda">
+                                                        <Link2 className="w-3 h-3" />
+                                                        lido: <span className="font-mono">{linkedFrom}</span>
+                                                    </span>
+                                                )}
                                             </div>
                                             <h2 className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight leading-snug line-clamp-2">
                                                 {scannedItem.descricao}
@@ -440,36 +474,67 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                     {/* Estoque + Localização lado a lado no desktop, empilhados no mobile */}
                                     <div className="grid grid-cols-2 gap-3">
                                         {/* CARD ESTOQUE */}
-                                        <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border-2 border-slate-200/80 dark:border-slate-700/60">
-                                            <div className="flex items-center gap-2 mb-1.5 text-slate-600 dark:text-slate-300">
-                                                <Package2 className="w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                                                <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                                                    Estoque
-                                                </span>
-                                            </div>
-                                            <div className="flex items-baseline gap-2">
-                                                <span className="text-4xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight">
-                                                    {scannedItem.quantidade}
-                                                </span>
-                                                <span className="text-sm font-bold text-slate-400 dark:text-slate-500 uppercase">
-                                                    {scannedItem.quantidade === 1 ? "un" : "un"}
-                                                </span>
-                                            </div>
-                                            <OtherBranchStock key={scannedItem.codigo} codigo={scannedItem.codigo} />
-                                        </div>
+                                        {(() => {
+                                            const semEstoque = (Number(scannedItem.quantidade) || 0) <= 0;
+                                            return (
+                                                <div className={semEstoque
+                                                    ? "bg-red-50 dark:bg-red-950/40 p-4 rounded-2xl border-2 border-red-300 dark:border-red-800/70"
+                                                    : "bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border-2 border-slate-200/80 dark:border-slate-700/60"}>
+                                                    <div className={`flex items-center gap-2 mb-1.5 ${semEstoque ? 'text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-300'}`}>
+                                                        <Package2 className="w-4 h-4 shrink-0" />
+                                                        <span className="text-xs font-black uppercase tracking-wider">
+                                                            Estoque
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-baseline gap-2">
+                                                        <span className={`text-4xl sm:text-5xl font-black tracking-tight ${semEstoque ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
+                                                            {scannedItem.quantidade}
+                                                        </span>
+                                                        <span className={`text-sm font-bold uppercase ${semEstoque ? 'text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                                                            un
+                                                        </span>
+                                                    </div>
+                                                    {semEstoque && (
+                                                        <p className="mt-1 text-xs font-black uppercase tracking-wide text-red-700 dark:text-red-300">
+                                                            Sem estoque aqui{romaneioMatch ? ' · veja o que está chegando' : ''}
+                                                        </p>
+                                                    )}
+                                                    <OtherBranchStock key={scannedItem.codigo} codigo={scannedItem.codigo} />
+                                                </div>
+                                            );
+                                        })()}
 
                                         {/* CARD LOCALIZAÇÃO */}
-                                        <div className="bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-transparent dark:from-emerald-950/50 dark:via-emerald-900/20 dark:to-transparent p-4 rounded-2xl border-2 border-emerald-500/30 dark:border-emerald-500/20">
-                                            <div className="flex items-center gap-2 mb-1.5 text-emerald-800 dark:text-emerald-300">
-                                                <MapPin className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                                                <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                                                    Localização
-                                                </span>
-                                            </div>
-                                            <p className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight break-words font-mono leading-none">
-                                                {scannedItem.local || '---'}
-                                            </p>
-                                        </div>
+                                        {(() => {
+                                            const local = String(scannedItem.local || '').trim();
+                                            // getInventory troca local vazio/traços por "Sem local"
+                                            const semLocal = !local || /^sem local$/i.test(local) || /^[-_]+$/.test(local);
+                                            return semLocal ? (
+                                                <div className="bg-amber-50 dark:bg-amber-950/40 p-4 rounded-2xl border-2 border-dashed border-amber-400/80 dark:border-amber-700/70">
+                                                    <div className="flex items-center gap-2 mb-1.5 text-amber-800 dark:text-amber-300">
+                                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                                        <span className="text-xs font-black uppercase tracking-wider">
+                                                            Localização
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-lg sm:text-xl font-black text-amber-800 dark:text-amber-300 leading-tight">
+                                                        Sem local cadastrado
+                                                    </p>
+                                                </div>
+                                            ) : (
+                                                <div className="bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-transparent dark:from-emerald-950/50 dark:via-emerald-900/20 dark:to-transparent p-4 rounded-2xl border-2 border-emerald-500/30 dark:border-emerald-500/20">
+                                                    <div className="flex items-center gap-2 mb-1.5 text-emerald-800 dark:text-emerald-300">
+                                                        <MapPin className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                                        <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                                                            Localização
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight break-words font-mono leading-none">
+                                                        {local}
+                                                    </p>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
 
                                     {/* BLOCO RODA NO CAMINHÃO (QUANDO HOUVER NO ROMANEIO) */}
@@ -486,10 +551,10 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                                     </div>
                                                     <div className="min-w-0">
                                                         <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-950 dark:text-amber-200 block leading-tight">
-                                                            Roda no Caminhão
+                                                            Roda chegando
                                                         </span>
-                                                        <span className="text-[10px] sm:text-[11px] font-bold text-amber-700 dark:text-amber-400 block leading-tight truncate max-w-[190px] sm:max-w-xs">
-                                                            Chegando: {romaneioMatch.romaneioTitulo}
+                                                        <span className="text-[10px] sm:text-[11px] font-bold text-amber-700 dark:text-amber-400 block leading-tight">
+                                                            {romaneioMatch.pr && romaneioMatch.sc ? 'Caminhão do PR e pedido de SC' : romaneioMatch.pr ? 'No caminhão do PR' : 'Pedida da carga de SC'}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -497,6 +562,25 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                                 <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/20 dark:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-400/50 shrink-0">
                                                     Na Carga
                                                 </span>
+                                            </div>
+
+                                            {/* De onde vem cada parte */}
+                                            <div className="mb-2 space-y-1">
+                                                {romaneioMatch.pr && (
+                                                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                                                        <span className="truncate">Rodas do caminhão PR</span>
+                                                        <span className="font-black shrink-0">{romaneioMatch.pr.quantidade} un</span>
+                                                    </div>
+                                                )}
+                                                {romaneioMatch.sc && (
+                                                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                                                        <span className="min-w-0">
+                                                            Rodas pedidas de SC
+                                                            <span className="block text-[10px] font-semibold text-amber-700 dark:text-amber-400">desceram da carga de SC</span>
+                                                        </span>
+                                                        <span className="font-black shrink-0">{romaneioMatch.sc.quantidade} un</span>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             <div className="flex items-baseline justify-between pt-2 border-t border-amber-300/40 dark:border-amber-800/40">
@@ -510,7 +594,7 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                                 </div>
 
                                                 <span className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300">
-                                                    ({romaneioMatch.caixas} {romaneioMatch.caixas === 1 ? 'cx' : 'cx'})
+                                                    ({romaneioMatch.caixas} cx)
                                                 </span>
                                             </div>
                                         </motion.div>
@@ -523,14 +607,7 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                     <WheelVariationsSelector
                                         currentItem={scannedItem}
                                         allStock={stock}
-                                        onSelectVariation={(item) => {
-                                            setScannedItem(item);
-                                            addToHistory(item);
-                                            if (successSound.current) {
-                                                successSound.current.currentTime = 0;
-                                                successSound.current.play().catch(() => { });
-                                            }
-                                        }}
+                                        onSelectVariation={(item) => showItem(item)}
                                     />
 
                                     {/* Botão Nova Consulta — visível só no desktop */}
@@ -543,6 +620,33 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                     </button>
                                 </div>
                             </div>
+                        </motion.div>
+                    ) : notFoundCode ? (
+                        /* CÓDIGO NÃO ENCONTRADO: permite vincular a uma roda do estoque */
+                        <motion.div
+                            key={`nf-${notFoundCode}`}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="bg-red-50 dark:bg-red-950/30 border-2 border-red-300 dark:border-red-800/70 rounded-3xl p-6 sm:p-8 text-center flex flex-col items-center justify-center min-h-[240px]"
+                        >
+                            <div className="w-14 h-14 rounded-full bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 flex items-center justify-center mb-3">
+                                <AlertTriangle className="w-7 h-7" />
+                            </div>
+                            <h3 className="text-base sm:text-lg font-black text-red-800 dark:text-red-300">
+                                Código não encontrado no estoque
+                            </h3>
+                            <p className="mt-1 font-mono text-lg font-black text-red-900 dark:text-red-200 break-all">{notFoundCode}</p>
+                            <p className="mt-2 text-xs text-red-700/80 dark:text-red-300/80 max-w-xs">
+                                Se essa roda existe com outro código no nosso estoque, vincule uma vez e das próximas vezes ela já abre direto.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => setLinkingCode(notFoundCode)}
+                                className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-sm font-black uppercase tracking-wide shadow-md active:scale-95 transition-all"
+                            >
+                                <Link2 className="w-4 h-4" />
+                                Vincular a uma roda
+                            </button>
                         </motion.div>
                     ) : (
                         /* EMPTY STATE COMPACTO */
@@ -619,6 +723,17 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                 stock={stock}
                 onAdd={handleManualSearch}
                 mode="search"
+            />
+
+            {/* Vincular código não cadastrado a uma roda do estoque (mesmo vínculo usado na contagem) */}
+            <ManualAddModal
+                isOpen={!!linkingCode}
+                onClose={() => setLinkingCode(null)}
+                stock={stock}
+                mode="search"
+                title={`Qual roda é ${linkingCode ?? ''}?`}
+                subtitle="Escolha a roda do estoque; nas próximas vezes esse código já abre direto"
+                onAdd={(codigo) => { if (linkingCode) void linkCode(linkingCode, codigo); }}
             />
 
             <CameraScannerModal

@@ -7,7 +7,7 @@ import { Barcode, ArrowLeftRight, Trash2, Undo2 } from 'lucide-react';
 import { cn } from '../utils';
 import { downloadExportFile } from '../utils/downloadExportFile';
 
-import { getInventory, saveCloudReading, getCloudReadings, clearCloudReadings, adjustCloudReading, USE_LOCAL_DB } from '../lib/supabase';
+import { getInventory, saveCloudReading, getCloudReadings, clearCloudReadings, adjustCloudReading, USE_LOCAL_DB, getCountingCodeLinks, getCachedCountingCodeLinks, saveCountingCodeLink, CountingCodeLinks } from '../lib/supabase';
 import { CountingResumeModal, ResumePrompt } from './CountingResumeModal';
 import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
 import { useHardwareScanner, isTouchDevice } from '../hooks/useHardwareScanner';
@@ -66,6 +66,10 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const [searchTerm, setSearchTerm] = useState('');
   const [customStock, setCustomStock] = useState<StockItem[]>([]);
   const [isManualAddOpen, setIsManualAddOpen] = useState(false);
+  // Código não cadastrado sendo vinculado a uma roda do estoque (abre a busca)
+  const [linkingCode, setLinkingCode] = useState<string | null>(null);
+  // Vínculos salvos: código lido -> código do nosso estoque
+  const [codeLinks, setCodeLinks] = useState<CountingCodeLinks>(() => getCachedCountingCodeLinks());
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [resumePrompt, setResumePrompt] = useState<ResumePrompt | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogConfig | null>(null);
@@ -111,6 +115,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     if (errorSound.current) errorSound.current.load();
 
     fetchStock();
+    getCountingCodeLinks().then(setCodeLinks);
   }, []);
 
   const currentStock = defaultStock;
@@ -215,7 +220,10 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
     const now = Date.now();
     const extra: Reading[] = [];
-    cloud.forEach(cr => {
+    // Outro aparelho pode ter bipado antes do vínculo existir: soma já na roda vinculada
+    const byCode: Record<string, number> = {};
+    cloud.forEach(cr => { const c = codeLinks[cr.codigo] ?? cr.codigo; byCode[c] = (byCode[c] || 0) + cr.quantidade; });
+    Object.entries(byCode).map(([codigo, quantidade]) => ({ codigo, quantidade })).forEach(cr => {
       const missing = cr.quantidade - (localCounts[cr.codigo] || 0);
       for (let i = 0; i < missing; i++) {
         extra.push({ id: `cloud-${cr.codigo}-${now}-${i}-${Math.random()}`, codigo: cr.codigo, timestamp: now - i });
@@ -264,8 +272,11 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
   const handleAddReading = (e?: React.FormEvent, directCode?: string) => {
     e?.preventDefault();
-    const code = (directCode || inputValue).trim();
-    if (!code) return;
+    const scanned = (directCode || inputValue).trim();
+    if (!scanned) return;
+    // Código vinculado (ex.: A1010 -> B2121): conta direto na roda do nosso estoque
+    const code = codeLinks[scanned] ?? scanned;
+    const viaLink = code !== scanned;
 
     const newReading: Reading = {
       id: crypto.randomUUID(),
@@ -292,10 +303,12 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         successSound.current.currentTime = 0;
         successSound.current.play().catch(() => { });
       }
-      toast.success(`Lido: ${code}`, { duration: 1000 });
+      toast.success(viaLink ? `Lido: ${scanned} → ${code}` : `Lido: ${code}`, { duration: viaLink ? 1800 : 1000 });
     } else {
       setScanError(true);
       setTimeout(() => setScanError(false), 400); // Pisca por 400ms
+      // Vibração longa e dupla: no depósito o som pode passar despercebido (Android; o iPhone não permite vibrar pela web)
+      try { navigator.vibrate?.([250, 120, 250]); } catch { /* ignore */ }
 
       if (errorSound.current) {
         errorSound.current.currentTime = 0;
@@ -337,6 +350,32 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       successSound.current.play().catch(() => { });
     }
     toast.success(`Adicionado: ${quantity}x ${codigo}`, { duration: 2000 });
+  };
+
+  /** Diz que o código lido `fromCode` é a roda `toCode` do estoque: corrige esta contagem e lembra para as próximas. */
+  const linkCode = async (fromCode: string, toCode: string) => {
+    setLinkingCode(null);
+    if (!fromCode || !toCode || fromCode === toCode) return;
+    const target = currentStock.find(item => item.codigo === toCode);
+
+    const moved = readings.filter(r => r.codigo === fromCode).length;
+    const alreadyThere = readings.filter(r => r.codigo === toCode).length;
+    setReadings(prev => prev.map(r => (r.codigo === fromCode ? { ...r, codigo: toCode } : r)));
+    setCodeLinks(prev => ({ ...prev, [fromCode]: toCode }));
+
+    if (!USE_LOCAL_DB && moved > 0) {
+      // A contagem compartilhada na nuvem também passa os bipes para a roda certa
+      adjustCloudReading(fromCode, -moved, 0);
+      adjustCloudReading(toCode, moved, alreadyThere + moved);
+    }
+
+    const saved = await saveCountingCodeLink(fromCode, toCode, target?.descricao);
+    const name = target?.descricao || toCode;
+    if (saved) {
+      toast.success(`${fromCode} agora conta como ${name}`, { duration: 3000, icon: '🔗' });
+    } else {
+      toast(`${fromCode} vinculado neste aparelho, mas não foi salvo na nuvem.`, { icon: '⚠️', duration: 4000 });
+    }
   };
 
   const undoLastReading = () => {
@@ -861,6 +900,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
           setSearchTerm={setSearchTerm}
           onRemoveGroup={removeReadingGroup}
           onEditQuantity={handleEditQuantity}
+          onLinkCode={setLinkingCode}
         />
 
         <QuantityEditModal
@@ -933,6 +973,17 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         onClose={() => setIsManualAddOpen(false)}
         stock={currentStock}
         onAdd={handleManualAdd}
+      />
+
+      {/* Vincular código não cadastrado a uma roda do estoque */}
+      <ManualAddModal
+        isOpen={!!linkingCode}
+        onClose={() => setLinkingCode(null)}
+        stock={currentStock}
+        mode="search"
+        title={`Qual roda é ${linkingCode ?? ''}?`}
+        subtitle="Escolha a roda do estoque; nas próximas vezes esse código já conta como ela"
+        onAdd={(codigo) => { if (linkingCode) void linkCode(linkingCode, codigo); }}
       />
 
       {/* Modal de Exportação */}

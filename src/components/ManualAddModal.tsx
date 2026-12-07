@@ -11,9 +11,12 @@ interface ManualAddModalProps {
     stock: StockItem[];
     onAdd: (codigo: string, quantity: number) => void;
     mode?: 'add' | 'search';
+    /** Título e subtítulo próprios (ex.: vincular um código não cadastrado). */
+    title?: string;
+    subtitle?: string;
 }
 
-export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: ManualAddModalProps) {
+export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add', title, subtitle }: ManualAddModalProps) {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
     const [quantity, setQuantity] = useState(1);
@@ -114,9 +117,9 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add' }: 
                             </div>
                             <div>
                                 <h2 className="text-2xl short:text-xl font-black text-slate-800 dark:text-slate-100 leading-tight">
-                                    {mode === 'search' ? 'Busca de Roda' : 'Adição Manual'}
+                                    {title ?? (mode === 'search' ? 'Busca de Roda' : 'Adição Manual')}
                                 </h2>
-                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Encontre pelo nome ou código</p>
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{subtitle ?? 'Encontre pelo nome ou código'}</p>
                             </div>
                         </div>
                         <button

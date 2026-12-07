@@ -1992,3 +1992,69 @@ export async function deleteCloudRomaneio(id: string, updatedListSnapshot?: any[
     return sqlSuccess || mirrorSuccess;
 }
 
+
+// ---------------------------------------------------------------------------
+// Contagem: vínculo de código lido -> roda do estoque.
+// Ex.: a roda chega com o código A1010, mas no nosso estoque ela é a B2121.
+// Fica na nuvem (vale para todos os aparelhos) com cópia local para funcionar offline.
+// Tabela: supabase/contagem_codigo_vinculos.sql
+// ---------------------------------------------------------------------------
+const COUNT_CODE_LINKS_CACHE_KEY = '@MK_COUNT_CODE_LINKS';
+
+export type CountingCodeLinks = Record<string, string>;
+
+export function getCachedCountingCodeLinks(): CountingCodeLinks {
+  try {
+    return JSON.parse(localStorage.getItem(COUNT_CODE_LINKS_CACHE_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function cacheCountingCodeLinks(links: CountingCodeLinks) {
+  try { localStorage.setItem(COUNT_CODE_LINKS_CACHE_KEY, JSON.stringify(links)); } catch { /* sem espaço */ }
+}
+
+export async function getCountingCodeLinks(): Promise<CountingCodeLinks> {
+  const cached = getCachedCountingCodeLinks();
+  if (USE_LOCAL_DB) return cached;
+  try {
+    const { data, error } = await supabase
+      .from('contagem_codigo_vinculos')
+      .select('codigo_lido, codigo_estoque')
+      .limit(5000);
+    if (error) throw error;
+    const links: CountingCodeLinks = {};
+    (data || []).forEach((row: { codigo_lido: string; codigo_estoque: string }) => {
+      links[row.codigo_lido] = row.codigo_estoque;
+    });
+    // vínculos feitos sem internet ainda não enviados continuam valendo
+    const merged = { ...cached, ...links };
+    cacheCountingCodeLinks(merged);
+    return merged;
+  } catch (err) {
+    console.warn('Vínculos da contagem indisponíveis na nuvem (usando cópia local):', err);
+    return cached;
+  }
+}
+
+/** Salva o vínculo; devolve false se não conseguiu gravar na nuvem (a cópia local fica salva mesmo assim). */
+export async function saveCountingCodeLink(codigoLido: string, codigoEstoque: string, descricaoEstoque?: string): Promise<boolean> {
+  cacheCountingCodeLinks({ ...getCachedCountingCodeLinks(), [codigoLido]: codigoEstoque });
+  if (USE_LOCAL_DB) return true;
+  try {
+    const { error } = await supabase
+      .from('contagem_codigo_vinculos')
+      .upsert({
+        codigo_lido: codigoLido,
+        codigo_estoque: codigoEstoque,
+        descricao_estoque: descricaoEstoque || null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'codigo_lido' });
+    if (error) throw error;
+    return true;
+  } catch (err) {
+    console.error('Erro ao salvar vínculo da contagem:', err);
+    return false;
+  }
+}

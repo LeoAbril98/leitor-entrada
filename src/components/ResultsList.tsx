@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, History, Package, MapPin, Hash, Barcode, X, Box, Trash2, Plus, Minus, Pencil } from 'lucide-react';
+import { Search, History, Package, MapPin, Hash, Barcode, X, Box, Trash2, Plus, Minus, Pencil, Link2 } from 'lucide-react';
 import { cn } from '../utils';
 import { isDoubleBox } from '../utils/volumeRules';
 import { GroupedReading } from '../types';
@@ -12,9 +12,11 @@ interface ResultsListProps {
     setSearchTerm: (term: string) => void;
     onRemoveGroup: (codigo: string) => void;
     onEditQuantity: (codigo: string, currentQty: number, promptUser?: boolean) => void;
+    /** Código não cadastrado: abre a busca para dizer qual roda ele é (vínculo salvo para as próximas). */
+    onLinkCode?: (codigo: string) => void;
 }
 
-export function ResultsList({ groupedData, searchTerm, setSearchTerm, onRemoveGroup, onEditQuantity }: ResultsListProps) {
+export function ResultsList({ groupedData, searchTerm, setSearchTerm, onRemoveGroup, onEditQuantity, onLinkCode }: ResultsListProps) {
     return (
         <>
             <div className="flex items-center justify-between mb-4 px-2">
@@ -104,6 +106,16 @@ export function ResultsList({ groupedData, searchTerm, setSearchTerm, onRemoveGr
                                                     <span className="font-medium">{item.local}</span>
                                                 </div>
                                             </div>
+                                            {!item.found && onLinkCode && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onLinkCode(item.codigo)}
+                                                    className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-black uppercase tracking-wide shadow-sm active:scale-95 hover:bg-red-700 transition-all"
+                                                >
+                                                    <Link2 className="w-3.5 h-3.5" />
+                                                    Vincular a uma roda
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 

@@ -59,6 +59,21 @@ export const FlagSP: React.FC<{ className?: string }> = ({ className = "w-5 h-3.
     </svg>
 );
 
+// Bandeira do Estado do Rio Grande do Sul (RS), simplificada como as demais:
+// faixa diagonal vermelha entre verde (alto à esquerda) e amarelo (baixo à direita).
+export const FlagRS: React.FC<{ className?: string }> = ({ className = "w-5 h-3.5" }) => (
+    <svg className={cn("rounded-[3px] shadow-xs overflow-hidden shrink-0 select-none", className)} viewBox="0 0 20 14" fill="none">
+        <rect width="20" height="14" fill="#E52222" />
+        {/* Triângulo verde superior esquerdo */}
+        <polygon points="0,0 14,0 0,9.8" fill="#009B3A" />
+        {/* Triângulo amarelo inferior direito */}
+        <polygon points="20,4.2 20,14 6,14" fill="#FEDF00" />
+        {/* Brasão simplificado */}
+        <circle cx="10" cy="7" r="1.5" fill="#FFFFFF" />
+        <circle cx="10" cy="7" r="0.9" fill="#E52222" />
+    </svg>
+);
+
 // Bandeira do Brasil (para opção Todos)
 export const FlagBR: React.FC<{ className?: string }> = ({ className = "w-5 h-3.5" }) => (
     <svg className={cn("rounded-[3px] shadow-xs overflow-hidden shrink-0 select-none", className)} viewBox="0 0 20 14" fill="none">

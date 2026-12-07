@@ -1,6 +1,10 @@
 import React, { forwardRef } from 'react';
+import { RotateCcw, Sparkles, PackagePlus } from 'lucide-react';
 import { GroupedReading, Origin } from '../types';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
+import { MkrLogo } from './MkrLogo';
+import { FlagSC, FlagRS } from './StateFlags';
+import { FlagCM } from './FlagCM';
 
 // Imagem da contagem pensada para o celular/WhatsApp: cards grandes, quantidade em destaque.
 // Paleta da empresa: branco, cinza, preto e vermelho.
@@ -14,14 +18,60 @@ const GRAY_TEXT = '#6b7280';
 const GRAY_LINE = '#e5e7eb';
 const GRAY_BG = '#f3f4f6';
 
-const ORIGIN_LABEL: Record<string, string> = {
-  'DEVOLUÇÃO': 'Devolução',
-  'SC': 'SC · Santa Catarina',
-  'RS': 'RS · Rio Grande do Sul',
-  'CM': 'CM · Campinas',
-  'POLIMENTO': 'Polimento',
-  'AVULSA': 'Entrada Avulsa',
+type FlagComponent = React.FC<{ className?: string }>;
+type IconComponent = React.FC<{ size?: number; strokeWidth?: number; color?: string }>;
+
+// De onde vieram as rodas: estados/filiais mostram a bandeira; as demais origens, um ícone.
+const ORIGIN_INFO: Record<string, { code?: string; name: string; flag?: FlagComponent; icon?: IconComponent }> = {
+  'SC': { code: 'SC', name: 'Santa Catarina', flag: FlagSC },
+  'RS': { code: 'RS', name: 'Rio Grande do Sul', flag: FlagRS },
+  'CM': { code: 'CM', name: 'Campinas', flag: FlagCM },
+  'DEVOLUÇÃO': { name: 'Devolução', icon: RotateCcw },
+  'POLIMENTO': { name: 'Polimento', icon: Sparkles },
+  'AVULSA': { name: 'Entrada Avulsa', icon: PackagePlus },
 };
+
+/** Bloco "Origem" do cabeçalho: bandeira (ou ícone) + nome em destaque. */
+function OriginBadge({ origin, client }: { origin: Origin | null; client?: string }) {
+  if (!origin) return null;
+  const info = ORIGIN_INFO[origin] ?? { name: origin };
+  const Flag = info.flag;
+  const Icon = info.icon;
+  return (
+    <div style={{
+      marginTop: '14px', display: 'flex', alignItems: 'center', gap: '14px',
+      backgroundColor: '#1d1d1d', border: '1px solid #2e2e2e', borderRadius: '16px', padding: '12px 16px',
+    }}>
+      {Flag ? (
+        <div style={{
+          width: '60px', height: '42px', flexShrink: 0, borderRadius: '7px', overflow: 'hidden',
+          border: '2px solid #ffffff', boxShadow: '0 2px 6px rgba(0,0,0,0.45)', display: 'flex',
+        }}>
+          <Flag className="w-full h-full rounded-none shadow-none" />
+        </div>
+      ) : Icon ? (
+        <div style={{
+          width: '46px', height: '46px', flexShrink: 0, borderRadius: '12px', backgroundColor: RED,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <Icon size={26} strokeWidth={2.4} color="#ffffff" />
+        </div>
+      ) : null}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: '11px', fontWeight: 800, letterSpacing: '0.18em', color: '#9ca3af', textTransform: 'uppercase' }}>
+          Origem
+        </div>
+        <div style={{ fontSize: '24px', fontWeight: 900, lineHeight: 1.1, color: '#ffffff', marginTop: '2px', whiteSpace: 'nowrap' }}>
+          {info.name}
+          {info.code ? <span style={{ fontWeight: 800, color: RED, marginLeft: '8px', fontSize: '18px' }}>{info.code}</span> : null}
+        </div>
+        {client ? (
+          <div style={{ fontSize: '14px', fontWeight: 600, color: '#d1d5db', marginTop: '3px' }}>{client}</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 /** Ordena juntando o mesmo modelo e, dentro dele, aro menor primeiro. */
 export function sortForWhatsapp(items: GroupedReading[]): GroupedReading[] {
@@ -56,7 +106,6 @@ interface ExportCardsProps {
 
 export const ExportCards = forwardRef<HTMLDivElement, ExportCardsProps>(
   ({ groupedData, origin, client, personLabel, totalUnique, totalReadings, totalVolumes, page, totalPages, stockBefore }, ref) => {
-    const originLabel = ORIGIN_LABEL[origin ?? ''] ?? origin ?? '';
     const now = new Date();
     const rawDate = now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
     const dateLabel = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
@@ -78,19 +127,16 @@ export const ExportCards = forwardRef<HTMLDivElement, ExportCardsProps>(
         {/* Cabeçalho preto com detalhe vermelho */}
         <div style={{ backgroundColor: BLACK, color: '#ffffff', padding: '22px 26px 18px', borderBottom: `5px solid ${RED}` }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontSize: '30px', fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.05 }}>
+            <div style={{ fontSize: '30px', fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.05, whiteSpace: 'nowrap' }}>
               Chegou hoje
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 900, letterSpacing: '0.18em' }}>MKR</div>
+            <MkrLogo height={30} color="#ffffff" />
           </div>
-          <div style={{ marginTop: '8px', fontSize: '18px', fontWeight: 800 }}>
-            {originLabel}
-            {personLabel && client ? <span style={{ fontWeight: 600, color: '#d1d5db' }}> · {client}</span> : null}
-          </div>
-          <div style={{ marginTop: '4px', fontSize: '14px', fontWeight: 600, color: '#9ca3af' }}>
+          <div style={{ marginTop: '6px', fontSize: '14px', fontWeight: 600, color: '#9ca3af' }}>
             {dateLabel}
             {totalPages && totalPages > 1 ? ` · parte ${page} de ${totalPages}` : ''}
           </div>
+          <OriginBadge origin={origin} client={personLabel && client ? client : undefined} />
         </div>
 
         {/* Cards */}
@@ -148,7 +194,7 @@ export const ExportCards = forwardRef<HTMLDivElement, ExportCardsProps>(
                     </>
                   )}
                   {hasStock && (
-                    <div style={{ fontSize: '14px', fontWeight: 600, color: GRAY_TEXT, marginTop: '6px' }}>
+                    <div style={{ fontSize: '14px', fontWeight: 600, color: GRAY_TEXT, marginTop: '6px', whiteSpace: 'nowrap' }}>
                       Estoque agora: <span style={{ fontWeight: 900, color: BLACK }}>{stockNow}</span>
                     </div>
                   )}
@@ -158,7 +204,7 @@ export const ExportCards = forwardRef<HTMLDivElement, ExportCardsProps>(
                   flexShrink: 0, minWidth: '76px', textAlign: 'center', backgroundColor: GRAY_BG,
                   borderRadius: '14px', padding: '8px 10px',
                 }}>
-                  <div style={{ fontSize: '12px', fontWeight: 800, color: GRAY_TEXT, marginBottom: '2px' }}>chegou</div>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: GRAY_TEXT, marginBottom: '2px', whiteSpace: 'nowrap' }}>chegou</div>
                   <div style={{ fontSize: '40px', fontWeight: 900, lineHeight: 1, color: BLACK }}>{item.quantidade}</div>
                 </div>
               </div>
@@ -171,11 +217,13 @@ export const ExportCards = forwardRef<HTMLDivElement, ExportCardsProps>(
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           padding: '14px 26px 18px', backgroundColor: GRAY_BG, borderTop: `1px solid ${GRAY_LINE}`,
         }}>
-          <div style={{ fontSize: '18px', fontWeight: 900, color: BLACK }}>
+          {/* nowrap: o dom-to-image copia larguras calculadas e o texto pode sair 1px mais largo,
+              quebrando a linha e ficando cortado (acontecia com "1 roda · 1 modelo"). */}
+          <div style={{ fontSize: '18px', fontWeight: 900, color: BLACK, whiteSpace: 'nowrap' }}>
             {totalReadings} {totalReadings === 1 ? 'roda' : 'rodas'}
             <span style={{ fontWeight: 600, color: GRAY_TEXT }}> · {totalUnique} {totalUnique === 1 ? 'modelo' : 'modelos'}</span>
           </div>
-          <div style={{ fontSize: '12px', fontWeight: 600, color: '#9ca3af', textAlign: 'right' }}>
+          <div style={{ fontSize: '12px', fontWeight: 600, color: '#9ca3af', textAlign: 'right', whiteSpace: 'nowrap', marginLeft: '12px' }}>
             {totalVolumes} {totalVolumes === 1 ? 'caixa' : 'caixas'} · {timeLabel}
           </div>
         </div>

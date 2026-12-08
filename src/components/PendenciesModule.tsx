@@ -1179,26 +1179,22 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
             <Toaster position="top-center" />
 
             <header className="flex-none bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm transition-colors z-20">
-                <div className="w-full max-w-[98%] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-4">
+                <div className="w-full max-w-[98%] mx-auto px-3 lg:px-4 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                         <button
                             onClick={onBackToMenu}
                             className="p-1.5 shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shadow-sm font-bold flex items-center justify-center gap-2"
                         >
                             <ArrowLeft className="w-4 h-4" />
-                            <span className="hidden sm:inline text-sm">Menu</span>
+                            <span className="hidden xl:inline text-sm">Menu</span>
                         </button>
                         <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 whitespace-nowrap">
                             <ClipboardList className="text-amber-500 w-5 h-5" /> Pendências
                             {USE_LOCAL_DB ? (
                                 <span className="px-1.5 py-0.5 text-[9px] bg-emerald-500 text-white rounded-md uppercase tracking-wider font-black shadow-sm animate-pulse">Local CSV</span>
-                            ) : (
-                                <span id="tour-cloud" className="px-1.5 py-0.5 text-[10px] bg-blue-600 text-white rounded-md uppercase tracking-widest font-black shadow-lg flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 bg-blue-200 rounded-full animate-ping"></span>
-                                    Supabase Cloud
-                                </span>
-                            )}
+                            ) : null}
                             <button
+                                id="tour-cloud"
                                 type="button"
                                 onClick={openLocalPendenciesReport}
                                 className={cn("px-1.5 py-0.5 text-[10px] rounded-md uppercase tracking-widest font-black shadow-sm border flex items-center gap-1 hover:brightness-95 transition", syncStatus.className)}
@@ -1208,8 +1204,8 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                             </button>
                         </h1>
                         <div className="hidden md:block h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
-                        <div id="tour-summary" className="flex flex-col">
-                            <p className="hidden lg:block text-[10px] uppercase tracking-wider font-bold text-slate-400 dark:text-slate-500">
+                        <div id="tour-summary" className="hidden md:flex flex-col whitespace-nowrap">
+                            <p className="hidden 2xl:block text-[10px] uppercase tracking-wider font-bold text-slate-400 dark:text-slate-500">
                                 {isLoading ? "Carregando..." : `${filteredStock.length} / ${stock.length} Rodas`}
                                 {USE_LOCAL_DB ? (
                                     importedFileName && <span className="ml-2 text-amber-600 dark:text-amber-400 text-[9px] lowercase italic">({importedFileName})</span>
@@ -1218,7 +1214,7 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                 )}
                             </p>
                             {lastUploadDate && (
-                                <p className="hidden lg:block text-[9px] font-medium text-slate-400 dark:text-slate-500">
+                                <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
                                     Planilha: {new Date(lastUploadDate).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                                 </p>
                             )}
@@ -1226,8 +1222,8 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                     </div>
 
                     {!isLoading && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <div id="tour-search" className="relative w-48 lg:w-64">
+                        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
+                            <div id="tour-search" className="relative w-44 lg:w-52 xl:w-64">
                                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
                                 <input
                                     type="text"
@@ -1242,7 +1238,7 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                 id="tour-filters"
                                 onClick={() => setShowFilters(!showFilters)}
                                 className={cn(
-                                    "px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1.5",
+                                    "shrink-0 whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1.5",
                                     showFilters ? "bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-700" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
                                 )}
                             >
@@ -1252,7 +1248,7 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                             <button
                                 onClick={() => setShowOnlyPending(!showOnlyPending)}
                                 className={cn(
-                                    "px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all border flex items-center gap-1.5 shadow-sm",
+                                    "shrink-0 whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all border flex items-center gap-1.5 shadow-sm",
                                     showOnlyPending
                                         ? "bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-700"
                                         : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1265,7 +1261,7 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                 onClick={handleManualSync}
                                 disabled={isSyncingPedidos}
                                 className={cn(
-                                    "px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all border flex items-center gap-1.5 shadow-sm",
+                                    "shrink-0 whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all border flex items-center gap-1.5 shadow-sm",
                                     pendingSyncCount > 0
                                         ? "bg-blue-600 text-white border-blue-700 hover:bg-blue-700"
                                         : "bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800",
@@ -1273,28 +1269,28 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                 )}
                             >
                                 <RefreshCw className={cn("w-3.5 h-3.5", isSyncingPedidos && "animate-spin")} />
-                                Sincronizar
+                                <span className="hidden xl:inline">Sincronizar</span>
                             </button>
 
                             <button
                                 onClick={openLocalPendenciesReport}
-                                className="px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all border flex items-center gap-1.5 shadow-sm bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-lg transition-all border flex items-center gap-1.5 shadow-sm bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
                             >
                                 <HardDrive className="w-3.5 h-3.5 text-amber-500" />
-                                Pendências locais
+                                <span className="hidden xl:inline">Pendências locais</span>
                             </button>
 
                             {isAdmin && (
                                 <button
                                     onClick={handleExport}
-                                    className="px-2.5 py-1.5 text-xs font-black rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-1.5 shadow-sm"
+                                    className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-xs font-black rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-1.5 shadow-sm"
                                 >
                                     <Upload className="w-3.5 h-3.5 rotate-180" /> Exportar
                                 </button>
                             )}
 
                             {(filterLinha || filterAro || filterFuracao || filterModelo || filterAcabamento || searchQuery) && (
-                                <button onClick={() => { setFilterLinha(""); setFilterAro(""); setFilterFuracao(""); setFilterModelo(""); setFilterAcabamento(""); setSearchQuery(""); }} className="px-2.5 py-1.5 text-[10px] uppercase tracking-tighter font-black text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors border border-red-200 dark:border-red-900/40">
+                                <button onClick={() => { setFilterLinha(""); setFilterAro(""); setFilterFuracao(""); setFilterModelo(""); setFilterAcabamento(""); setSearchQuery(""); }} className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[10px] uppercase tracking-tighter font-black text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors border border-red-200 dark:border-red-900/40">
                                     Limpar
                                 </button>
                             )}
@@ -1303,13 +1299,13 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                 </div>
             </header>
 
-            <main className="flex-1 flex flex-col w-full max-w-[98%] mx-auto px-2 sm:px-4 py-3 overflow-hidden">
+            <main className="flex-1 flex flex-col w-full max-w-[98%] mx-auto px-2 sm:px-3 py-2 overflow-hidden">
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="flex-1 flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden"
                 >
-                    <div className="flex-none px-4 py-2 border-b border-slate-200 dark:border-slate-800">
+                    <div className={cn("flex-none border-b border-slate-200 dark:border-slate-800", showFilters ? "px-4 py-2" : "hidden")}>
                         {showFilters && (
                             <div className="flex flex-wrap items-center gap-2 py-1">
                                 <select value={filterLinha} onChange={e => setFilterLinha(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-amber-500/50 cursor-pointer shadow-sm">
@@ -1490,9 +1486,9 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                         <table className="w-full text-[15px] text-left whitespace-nowrap border-separate border-spacing-0">
                             <thead className="sticky top-[-2px] z-30 text-xs font-black uppercase bg-white dark:bg-slate-900 shadow-sm">
                                 {/* Linha 1: Cabeçalhos de Grupo */}
-                                <tr className="h-10">
-                                    <th rowSpan={2} className="sticky top-[-2px] left-0 z-50 px-4 py-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-w-[100px] text-slate-400 align-middle">FOTO</th>
-                                    <th rowSpan={2} className="sticky top-[-2px] left-[100px] z-50 px-4 py-0 border-b border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-w-[300px] lg:min-w-[400px] shadow-[4px_0_8px_-4px_rgba(0,0,0,0.1)] text-slate-400 align-middle">IDENTIFICAÇÃO DO PRODUTO</th>
+                                <tr className="h-8">
+                                    <th rowSpan={2} className="sticky top-[-2px] left-0 z-50 px-3 py-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-w-[72px] text-slate-400 align-middle">FOTO</th>
+                                    <th rowSpan={2} className="sticky top-[-2px] left-[72px] z-50 px-4 py-0 border-b border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-w-[300px] lg:min-w-[400px] shadow-[4px_0_8px_-4px_rgba(0,0,0,0.1)] text-slate-400 align-middle">IDENTIFICAÇÃO DO PRODUTO</th>
                                     <th rowSpan={2} className="sticky top-[-2px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-right min-w-[80px] text-slate-400 align-middle bg-white dark:bg-slate-900">PREÇO</th>
 
                                     <th colSpan={3} className="sticky top-[-2px] px-2 py-0 border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-100 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-300 tracking-[0.2em] align-middle">MK - PARANÁ</th>
@@ -1501,22 +1497,22 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                     <th colSpan={3} className="sticky top-[-2px] px-2 py-0 border-slate-200 dark:border-slate-700 text-center bg-rose-100 dark:bg-rose-900 text-rose-800 dark:text-rose-300 tracking-[0.2em] align-middle">OLIMPO</th>
                                 </tr>
                                 {/* Linha 2: Cabeçalhos Individuais */}
-                                <tr className="h-8">
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-100 dark:bg-indigo-900 z-30">EST.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-100 dark:bg-indigo-900 z-30">PEND.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-200 dark:bg-indigo-800 z-30">PEDIDO</th>
+                                <tr className="h-7">
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-100 dark:bg-indigo-900 z-30">EST.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-100 dark:bg-indigo-900 z-30">PEND.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-indigo-200 dark:bg-indigo-800 z-30">PEDIDO</th>
 
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-emerald-100 dark:bg-emerald-900 z-30">EST.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-emerald-100 dark:bg-emerald-900 z-30">PEND.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-emerald-200 dark:bg-emerald-800 z-30">PEDIDO</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-emerald-100 dark:bg-emerald-900 z-30">EST.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-emerald-100 dark:bg-emerald-900 z-30">PEND.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-emerald-200 dark:bg-emerald-800 z-30">PEDIDO</th>
 
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-amber-100 dark:bg-amber-900 z-30">EST.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-amber-100 dark:bg-amber-900 z-30">PEND.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-amber-200 dark:bg-amber-800 z-30">PEDIDO</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-amber-100 dark:bg-amber-900 z-30">EST.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-amber-100 dark:bg-amber-900 z-30">PEND.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-amber-200 dark:bg-amber-800 z-30">PEDIDO</th>
 
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-rose-100 dark:bg-rose-900 z-30">EST.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-rose-100 dark:bg-rose-900 z-30">PEND.</th>
-                                    <th className="sticky top-[38px] px-2 py-0 border-b border-slate-200 dark:border-slate-700 text-center bg-rose-200 dark:bg-rose-800 z-30">PEDIDO</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-rose-100 dark:bg-rose-900 z-30">EST.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center bg-rose-100 dark:bg-rose-900 z-30">PEND.</th>
+                                    <th className="sticky top-[30px] px-2 py-0 border-b border-slate-200 dark:border-slate-700 text-center bg-rose-200 dark:bg-rose-800 z-30">PEDIDO</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-medium">
@@ -1531,14 +1527,14 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
 
                                     return (
                                         <tr key={item.codigo} className="hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors group">
-                                            <td className={cn("sticky left-0 z-10 px-4 py-3 min-w-[100px]", bgNormal)}>
+                                            <td className={cn("sticky left-0 z-10 px-3 py-1.5 min-w-[72px]", bgNormal)}>
                                                 <img
                                                     src={photoUrl}
                                                     alt={`Foto ${modelCode}`}
-                                                    className="w-16 h-16 rounded-md object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
+                                                    className="w-12 h-12 rounded-md object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
                                                 />
                                             </td>
-                                            <td className={cn("sticky left-[100px] px-4 py-3 min-w-[300px] lg:min-w-[400px] border-r border-slate-200 dark:border-slate-700/50 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.1)]", bgNormal, tagMenuOpen?.toString().includes(item.codigo) ? "z-50" : "z-[5]")}>
+                                            <td className={cn("sticky left-[72px] px-4 py-1.5 min-w-[300px] lg:min-w-[400px] border-r border-slate-200 dark:border-slate-700/50 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.1)]", bgNormal, tagMenuOpen?.toString().includes(item.codigo) ? "z-50" : "z-[5]")}>
                                                 <div className="flex flex-col gap-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
                                                         <span className="text-slate-700 dark:text-slate-200 font-bold text-base">
@@ -1727,57 +1723,57 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className={cn("px-2 py-3 text-right text-slate-500", bgNormal)}>
+                                            <td className={cn("px-2 py-1.5 text-right text-slate-500", bgNormal)}>
                                                 {item.preco ? item.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-'}
                                             </td>
 
                                             {/* MK */}
-                                            <td className={cn("px-2 py-3 text-center font-bold text-slate-500 text-base", "bg-indigo-50/20 dark:bg-indigo-900/5")}>{item.est_mk || 0}</td>
-                                            <td className={cn("px-2 py-3 text-center text-slate-400 text-base", "bg-indigo-50/20 dark:bg-indigo-900/5")}>{item.pend_mk || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center font-bold text-slate-500 text-base", "bg-indigo-50/20 dark:bg-indigo-900/5")}>{item.est_mk || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center text-slate-400 text-base", "bg-indigo-50/20 dark:bg-indigo-900/5")}>{item.pend_mk || 0}</td>
                                             <td
-                                                className={cn("px-2 py-3 text-center cursor-pointer hover:bg-indigo-100/50 dark:hover:bg-indigo-800/20 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-indigo-100/30 dark:bg-indigo-800/10")}
+                                                className={cn("px-2 py-1.5 text-center cursor-pointer hover:bg-indigo-100/50 dark:hover:bg-indigo-800/20 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-indigo-100/30 dark:bg-indigo-800/10")}
                                                 onClick={() => openModal(item, 'MK')}
                                             >
-                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1.5 shadow-sm group-hover:border-indigo-400 group-hover:ring-1 group-hover:ring-indigo-400/50 transition-all">
+                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1 shadow-sm group-hover:border-indigo-400 group-hover:ring-1 group-hover:ring-indigo-400/50 transition-all">
                                                     <span className="text-xl">{pendencies[item.codigo]?.MK || 0}</span>
                                                     <Pencil className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-indigo-500 transition-colors" />
                                                 </div>
                                             </td>
 
                                             {/* MOLERI */}
-                                            <td className={cn("px-2 py-3 text-center font-bold text-slate-500 text-base", "bg-emerald-50/20 dark:bg-emerald-900/5")}>{item.est_moleri || 0}</td>
-                                            <td className={cn("px-2 py-3 text-center text-slate-400 text-base", "bg-emerald-50/20 dark:bg-emerald-900/5")}>{item.pend_moleri || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center font-bold text-slate-500 text-base", "bg-emerald-50/20 dark:bg-emerald-900/5")}>{item.est_moleri || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center text-slate-400 text-base", "bg-emerald-50/20 dark:bg-emerald-900/5")}>{item.pend_moleri || 0}</td>
                                             <td
-                                                className={cn("px-2 py-3 text-center cursor-pointer hover:bg-emerald-100/50 dark:hover:bg-emerald-800/20 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-emerald-100/30 dark:bg-emerald-800/10")}
+                                                className={cn("px-2 py-1.5 text-center cursor-pointer hover:bg-emerald-100/50 dark:hover:bg-emerald-800/20 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-emerald-100/30 dark:bg-emerald-800/10")}
                                                 onClick={() => openModal(item, 'MOLERI')}
                                             >
-                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1.5 shadow-sm group-hover:border-emerald-400 group-hover:ring-1 group-hover:ring-emerald-400/50 transition-all">
+                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1 shadow-sm group-hover:border-emerald-400 group-hover:ring-1 group-hover:ring-emerald-400/50 transition-all">
                                                     <span className="text-xl">{pendencies[item.codigo]?.MOLERI || 0}</span>
                                                     <Pencil className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-emerald-500 transition-colors" />
                                                 </div>
                                             </td>
 
                                             {/* CM */}
-                                            <td className={cn("px-2 py-3 text-center font-bold text-slate-500 text-base", "bg-amber-50/20 dark:bg-amber-900/5")}>{item.est_cm || 0}</td>
-                                            <td className={cn("px-2 py-3 text-center text-slate-400 text-base", "bg-amber-50/20 dark:bg-amber-900/5")}>{item.pend_cm || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center font-bold text-slate-500 text-base", "bg-amber-50/20 dark:bg-amber-900/5")}>{item.est_cm || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center text-slate-400 text-base", "bg-amber-50/20 dark:bg-amber-900/5")}>{item.pend_cm || 0}</td>
                                             <td
-                                                className={cn("px-2 py-3 text-center cursor-pointer hover:bg-amber-100/50 dark:hover:bg-amber-900/30 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-amber-100/30 dark:bg-amber-900/10")}
+                                                className={cn("px-2 py-1.5 text-center cursor-pointer hover:bg-amber-100/50 dark:hover:bg-amber-900/30 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-amber-100/30 dark:bg-amber-900/10")}
                                                 onClick={() => openModal(item, 'CM')}
                                             >
-                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1.5 shadow-sm group-hover:border-amber-400 group-hover:ring-1 group-hover:ring-amber-400/50 transition-all">
+                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1 shadow-sm group-hover:border-amber-400 group-hover:ring-1 group-hover:ring-amber-400/50 transition-all">
                                                     <span className="text-xl">{pendencies[item.codigo]?.CM || 0}</span>
                                                     <Pencil className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-amber-500 transition-colors" />
                                                 </div>
                                             </td>
 
                                             {/* OLIMPO */}
-                                            <td className={cn("px-2 py-3 text-center font-bold text-slate-500 text-base", "bg-rose-50/20 dark:bg-rose-900/5")}>{item.est_olimpo || 0}</td>
-                                            <td className={cn("px-2 py-3 text-center text-slate-400 text-base", "bg-rose-50/20 dark:bg-rose-900/5")}>{item.pend_olimpo || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center font-bold text-slate-500 text-base", "bg-rose-50/20 dark:bg-rose-900/5")}>{item.est_olimpo || 0}</td>
+                                            <td className={cn("px-2 py-1.5 text-center text-slate-400 text-base", "bg-rose-50/20 dark:bg-rose-900/5")}>{item.pend_olimpo || 0}</td>
                                             <td
-                                                className={cn("px-2 py-3 text-center cursor-pointer hover:bg-rose-100/50 dark:hover:bg-rose-900/30 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-rose-100/30 dark:bg-rose-900/10")}
+                                                className={cn("px-2 py-1.5 text-center cursor-pointer hover:bg-rose-100/50 dark:hover:bg-rose-900/30 transition-colors border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400 group", "bg-rose-100/30 dark:bg-rose-900/10")}
                                                 onClick={() => openModal(item, 'OLIMPO')}
                                             >
-                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1.5 shadow-sm group-hover:border-rose-400 group-hover:ring-1 group-hover:ring-rose-400/50 transition-all">
+                                                <div className="flex items-center justify-center gap-1 mx-auto w-16 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-lg py-1 shadow-sm group-hover:border-rose-400 group-hover:ring-1 group-hover:ring-rose-400/50 transition-all">
                                                     <span className="text-xl">{pendencies[item.codigo]?.OLIMPO || 0}</span>
                                                     <Pencil className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 group-hover:text-rose-500 transition-colors" />
                                                 </div>

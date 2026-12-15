@@ -17,10 +17,11 @@ const HistoryModule = lazy(() => import('./components/HistoryModule').then(m => 
 const RomaneioModule = lazy(() => import('./components/RomaneioModule').then(m => ({ default: m.RomaneioModule })));
 const SCLoadOrderModule = lazy(() => import('./components/SCLoadOrderModule').then(m => ({ default: m.SCLoadOrderModule })));
 const AdminRomaneioPanel = lazy(() => import('./components/AdminRomaneioPanel').then(m => ({ default: m.AdminRomaneioPanel })));
+const AdminPricesPanel = lazy(() => import('./components/AdminPricesPanel').then(m => ({ default: m.AdminPricesPanel })));
 const StockModule = lazy(() => import('./components/StockModule').then(m => ({ default: m.StockModule })));
 const LabelsModule = lazy(() => import('./components/LabelsModule').then(m => ({ default: m.LabelsModule })));
 
-type AppMode = 'menu' | 'stock' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio';
+type AppMode = 'menu' | 'stock' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio' | 'admin-prices';
 
 // Endereço de cada tela. Todos com um único nível para continuar funcionando com base './'.
 const ROUTES: Record<AppMode, string> = {
@@ -43,6 +44,7 @@ const ROUTES: Record<AppMode, string> = {
   'admin-settings': '/admin-ajustes',
   'admin-complete': '/pendencia-completa',
   'admin-romaneio': '/admin-romaneio',
+  'admin-prices': '/admin-precos',
 };
 
 // Endereços antigos que continuam aceitos.
@@ -55,7 +57,7 @@ const ROUTE_ALIASES: Record<string, AppMode> = {
 // Telas admin que, abertas direto pelo endereço, pedem a senha.
 // '/pendencia-completa' continua com acesso direto, como já era, e libera o painel
 // (antes o "voltar" dela já levava ao painel admin sem senha).
-const PROTECTED_ADMIN: AppMode[] = ['admin-dashboard', 'admin-management', 'admin-panel', 'admin-settings', 'admin-romaneio'];
+const PROTECTED_ADMIN: AppMode[] = ['admin-dashboard', 'admin-management', 'admin-panel', 'admin-settings', 'admin-romaneio', 'admin-prices'];
 const ADMIN_UNLOCK_KEY = '@MK_ADMIN_UNLOCKED';
 const HISTORY_BACK_KEY = '@MK_ADMIN_HISTORY_BACK';
 
@@ -75,17 +77,15 @@ const modeFromPath = (path: string): AppMode | null => {
 
 const isAdminUnlocked = () => sessionStorage.getItem(ADMIN_UNLOCK_KEY) === '1';
 
-// Link de consulta para quem é de fora: quem abre /consulta fica preso no Estoque
-// naquele aparelho (fica salvo). Só a senha admin libera o resto do app de novo.
-// Não é segurança de verdade (não há login): só esconde as outras áreas.
-const STOCK_ONLY_KEY = '@MK_STOCK_ONLY';
+// Link de consulta para mandar a quem é de fora: abre só o Estoque, sem o botão de menu.
+// Não trava o aparelho: abrir outro endereço do app continua funcionando.
 const STOCK_ONLY_PATH = '/consulta';
-if (normalizePath(window.location.pathname) === STOCK_ONLY_PATH) localStorage.setItem(STOCK_ONLY_KEY, '1');
-const isStockOnly = () => localStorage.getItem(STOCK_ONLY_KEY) === '1';
+// Versão anterior prendia o aparelho no Estoque; solta quem ficou preso.
+localStorage.removeItem('@MK_STOCK_ONLY');
+const isStockOnly = () => normalizePath(window.location.pathname) === STOCK_ONLY_PATH;
 const routeOf = (mode: AppMode) => (mode === 'stock' && isStockOnly() ? STOCK_ONLY_PATH : ROUTES[mode]);
 
 const guard = (mode: AppMode): AppMode => {
-  if (isStockOnly()) return mode === 'admin-login' ? mode : 'stock';
   if (mode === 'admin-complete') sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
   return PROTECTED_ADMIN.includes(mode) && !isAdminUnlocked() ? 'admin-login' : mode;
 };
@@ -207,11 +207,10 @@ export default function App() {
         return (
           <AdminLogin
             onLogin={() => {
-              localStorage.removeItem(STOCK_ONLY_KEY);
               sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
               navigate('admin-dashboard', { replace: true });
             }}
-            onBack={() => (isStockOnly() ? navigate('stock', { replace: true }) : backToMenu())}
+            onBack={backToMenu}
           />
         );
       case 'admin-dashboard':
@@ -222,6 +221,7 @@ export default function App() {
               if (mod === 'settings') navigate('admin-settings');
               if (mod === 'complete') navigate('admin-complete');
               if (mod === 'romaneio') navigate('admin-romaneio');
+              if (mod === 'prices') navigate('admin-prices');
             }}
             onLogout={() => {
               sessionStorage.removeItem(ADMIN_UNLOCK_KEY);
@@ -229,6 +229,8 @@ export default function App() {
             }}
           />
         );
+      case 'admin-prices':
+        return <AdminPricesPanel onBack={() => goBack('admin-dashboard')} />;
       case 'admin-romaneio':
         return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} />;
       case 'romaneio':

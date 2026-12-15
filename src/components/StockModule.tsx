@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
-import { getInventoryWithStateStock } from '../lib/supabase';
+import { getInventoryWithStateStock, getItemPrices } from '../lib/supabase';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineOf, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
@@ -18,6 +18,7 @@ const STATES: { id: StockState; label: string; Flag: React.FC<{ className?: stri
 ];
 
 const fmt = (n: number) => n.toLocaleString('pt-BR');
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const toggle = (list: string[], value: string) =>
     list.includes(value) ? list.filter(v => v !== value) : [...list, value];
@@ -63,10 +64,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     useEffect(() => {
         let cancelled = false;
         setError(false);
-        getInventoryWithStateStock()
-            .then(res => {
+        Promise.all([getInventoryWithStateStock(), getItemPrices()])
+            .then(([res, manual]) => {
                 if (cancelled) return;
-                setWheels(buildStockWheels(res.inventory, { PR: res.prMap, SC: res.scMap, SP: res.cmMap }));
+                setWheels(buildStockWheels(res.inventory, { PR: res.prMap, SC: res.scMap, SP: res.cmMap }, manual.prices));
             })
             .catch(() => { if (!cancelled) setError(true); });
         return () => { cancelled = true; };
@@ -743,7 +744,7 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; chi
     </button>
 );
 
-const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = ({ wheel, className }) => {
+export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = ({ wheel, className }) => {
     const photo = useMemo(() => getWheelPhotoDetails(wheel.descricao, wheel.codigo), [wheel]);
     const [failed, setFailed] = useState(false);
     // Pneu sem foto cadastrada (ou que não carregou): desenho de pneu.
@@ -823,6 +824,12 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
             <p className="mt-0.5 text-[12.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
                 {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
             </p>
+            {w.preco && (
+                <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
+                    <span className="text-[15px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{brl(w.preco.jogo)}<span className="text-[10px] font-bold text-emerald-700/70 dark:text-emerald-400/70 ml-0.5">jogo</span></span>
+                    <span className="text-[11px] font-bold text-slate-400 tabular-nums">{brl(w.preco.unit)} un</span>
+                </p>
+            )}
 
             <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
                 {STATES.map(({ id, Flag }) => {

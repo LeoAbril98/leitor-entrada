@@ -1,9 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { LayoutGrid, LogOut, Settings2, Clock, CheckCircle2, Truck, FileSpreadsheet, Plus } from 'lucide-react';
+import { LayoutGrid, LogOut, Settings2, Clock, CheckCircle2, Truck, FileSpreadsheet, Plus, CircleDollarSign } from 'lucide-react';
 
 interface AdminDashboardProps {
-    onSelectModule: (module: 'pendencies' | 'complete' | 'settings' | 'romaneio') => void;
+    onSelectModule: (module: 'pendencies' | 'complete' | 'settings' | 'romaneio' | 'prices') => void;
     onLogout: () => void;
 }
 
@@ -36,7 +36,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onSelectModule, 
                     </button>
                 </header>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
                     {/* Option 1: Romaneio de Carga (NOVO) */}
                     <motion.button
                         whileHover={{ y: -6 }}
@@ -138,6 +138,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onSelectModule, 
 
                         <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
                             <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 text-xs font-black uppercase tracking-wider">
+                                Acessar Módulo
+                            </div>
+                        </div>
+                    </motion.button>
+
+                    {/* Option 4: Preços do Estoque */}
+                    <motion.button
+                        whileHover={{ y: -6 }}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.15 }}
+                        onClick={() => onSelectModule('prices')}
+                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-emerald-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
+                    >
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 blur-[50px] -mr-16 -mt-16" />
+                        <div>
+                            <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
+                                <CircleDollarSign className="w-8 h-8" />
+                            </div>
+                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                                Preços
+                            </h2>
+                            <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
+                                Colocar ou corrigir o preço das rodas e pneus que aparecem no Estoque.
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
+                            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs font-black uppercase tracking-wider">
                                 Acessar Módulo
                             </div>
                         </div>

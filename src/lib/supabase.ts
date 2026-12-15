@@ -1007,6 +1007,42 @@ export async function saveItemCosts(costsMap: Record<string, number>) {
 }
 
 
+/**
+ * Preços colocados à mão no admin (tabela item_precos, ver supabase/item_precos.sql).
+ * available=false quando a tabela ainda não foi criada ou não respondeu.
+ */
+export type ItemPrice = { unit: number; jogo: number };
+
+export async function getItemPrices(): Promise<{ prices: Record<string, ItemPrice>; available: boolean }> {
+  const prices: Record<string, ItemPrice> = {};
+  try {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('item_precos')
+        .select('codigo, preco_unit, preco_jogo').order('codigo').range(from, from + 999);
+      if (error) throw error;
+      (data || []).forEach(row => {
+        prices[String(row.codigo).trim()] = { unit: Number(row.preco_unit) || 0, jogo: Number(row.preco_jogo) || 0 };
+      });
+      if (!data || data.length < 1000) break;
+    }
+    return { prices, available: true };
+  } catch (err) {
+    console.warn('Preços manuais indisponíveis (rodou supabase/item_precos.sql?):', err);
+    return { prices, available: false };
+  }
+}
+
+/** Grava o preço de um código; price=null apaga e volta a valer o do PDF. */
+export async function saveItemPrice(codigo: string, price: ItemPrice | null) {
+  const query = price
+    ? supabase.from('item_precos').upsert(
+        { codigo, preco_unit: price.unit, preco_jogo: price.jogo, updated_at: new Date().toISOString() },
+        { onConflict: 'codigo' })
+    : supabase.from('item_precos').delete().eq('codigo', codigo);
+  const { error } = await query;
+  if (error) throw error;
+}
+
 export interface PendenciaExportCodeMapping {
   codigo_base: string;
   codigo_original: string;

@@ -1,4 +1,5 @@
 import { StockItem } from '../types';
+import precos from '../data/precos.json';
 import { extractAcabamento, extractAro, extractET, extractFuracao, extractMedida, extractModel } from './wheelVariations';
 
 export type StockState = 'PR' | 'SC' | 'SP';
@@ -15,6 +16,8 @@ export interface StockWheel {
     furacao: string;      // como aparece: '4X100/108'
     furacaoKeys: string[]; // ['4X100', '4X108'] para o filtro
     pneu: string;         // pneus: '175/80'
+    preco?: { unit: number; jogo: number }; // admin (item_precos) ou PDF "Estoque réplicas"
+    precoManual?: boolean;
     acabamento: string;
     qty: Record<StockState, number>;
     total: number;
@@ -35,7 +38,8 @@ export function splitFuracao(furacao: string): string[] {
 
 export function buildStockWheels(
     inventory: StockItem[],
-    maps: Record<StockState, Map<string, number>>
+    maps: Record<StockState, Map<string, number>>,
+    manualPrices: Record<string, { unit: number; jogo: number }> = {}
 ): StockWheel[] {
     const wheels: StockWheel[] = [];
     for (const item of inventory) {
@@ -80,6 +84,13 @@ export function buildStockWheels(
             total,
             search,
         });
+    }
+    // Preço do admin vale por cima do importado do PDF.
+    for (const w of wheels) {
+        const manual = manualPrices[w.codigo];
+        const p = (precos as unknown as Record<string, [number, number]>)[w.codigo];
+        if (manual) { w.preco = manual; w.precoManual = true; }
+        else if (p) w.preco = { unit: p[0], jogo: p[1] };
     }
     return wheels.sort(compareWheels);
 }

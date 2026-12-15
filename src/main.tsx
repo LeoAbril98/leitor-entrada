@@ -1,6 +1,5 @@
-import {StrictMode} from 'react';
+import {StrictMode, Suspense, lazy} from 'react';
 import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 
@@ -120,8 +119,14 @@ const updateSW = registerSW({
   }
 });
 
+// VITE_APP_MODE=estoque gera o site separado só do Estoque. O valor é fixado no build,
+// então o código do outro lado nem entra no pacote publicado.
+const Root = lazy(() => import.meta.env.VITE_APP_MODE === 'estoque' ? import('./StockSite.tsx') : import('./App.tsx'));
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Suspense fallback={null}>
+      <Root />
+    </Suspense>
   </StrictMode>,
 );

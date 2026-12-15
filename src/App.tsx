@@ -77,15 +77,21 @@ const modeFromPath = (path: string): AppMode | null => {
 
 const isAdminUnlocked = () => sessionStorage.getItem(ADMIN_UNLOCK_KEY) === '1';
 
-// Link de consulta para mandar a quem é de fora: abre só o Estoque, sem o botão de menu.
-// Não trava o aparelho: abrir outro endereço do app continua funcionando.
+// Link de consulta para quem é de fora: a aba aberta por /consulta fica presa no Estoque
+// (sem menu; outro endereço digitado nessa aba volta para o Estoque).
+// A trava vale só para aquela aba (sessionStorage): abrir o app pelo endereço normal,
+// em outra aba ou depois de fechar, funciona inteiro. A senha admin também solta a aba.
+// Não é segurança de verdade (não há login): só esconde as outras áreas.
 const STOCK_ONLY_PATH = '/consulta';
-// Versão anterior prendia o aparelho no Estoque; solta quem ficou preso.
-localStorage.removeItem('@MK_STOCK_ONLY');
-const isStockOnly = () => normalizePath(window.location.pathname) === STOCK_ONLY_PATH;
+const STOCK_ONLY_KEY = '@MK_STOCK_ONLY';
+// Versão anterior prendia o aparelho inteiro; solta quem ficou preso.
+localStorage.removeItem(STOCK_ONLY_KEY);
+if (normalizePath(window.location.pathname) === STOCK_ONLY_PATH) sessionStorage.setItem(STOCK_ONLY_KEY, '1');
+const isStockOnly = () => sessionStorage.getItem(STOCK_ONLY_KEY) === '1';
 const routeOf = (mode: AppMode) => (mode === 'stock' && isStockOnly() ? STOCK_ONLY_PATH : ROUTES[mode]);
 
 const guard = (mode: AppMode): AppMode => {
+  if (isStockOnly()) return mode === 'admin-login' ? mode : 'stock';
   if (mode === 'admin-complete') sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
   return PROTECTED_ADMIN.includes(mode) && !isAdminUnlocked() ? 'admin-login' : mode;
 };
@@ -207,10 +213,11 @@ export default function App() {
         return (
           <AdminLogin
             onLogin={() => {
+              sessionStorage.removeItem(STOCK_ONLY_KEY);
               sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
               navigate('admin-dashboard', { replace: true });
             }}
-            onBack={backToMenu}
+            onBack={() => (isStockOnly() ? navigate('stock', { replace: true }) : backToMenu())}
           />
         );
       case 'admin-dashboard':

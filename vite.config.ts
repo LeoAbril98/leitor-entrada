@@ -9,6 +9,8 @@ import { createRomaneioEmailHandler } from './server/romaneioEmail.js';
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   validatePublicSupabaseEnv(env);
+  // Site separado só do Estoque (segundo projeto no Vercel com VITE_APP_MODE=estoque)
+  const stockSite = env.VITE_APP_MODE === 'estoque';
   return {
     base: './',
     plugins: [
@@ -19,6 +21,13 @@ export default defineConfig(({mode}) => {
           server.middlewares.use('/api/romaneio-email', (req, res) => { void handler(req, res); });
         }
       },
+      {
+        name: 'stock-site-html',
+        transformIndexHtml: (html: string) => stockSite
+          ? html.replace(/<title>[^<]*<\/title>/, '<title>MKR Rodas · Estoque</title>')
+              .replace(/(apple-mobile-web-app-title" content=")[^"]*/, '$1MKR Estoque')
+          : html,
+      },
       react(), 
       tailwindcss(),
       VitePWA({
@@ -28,9 +37,9 @@ export default defineConfig(({mode}) => {
           cleanupOutdatedCaches: true,
         },
         manifest: {
-          name: 'Leitor Contagem',
-          short_name: 'Leitor',
-          description: 'App para controle de contagens e volumes',
+          name: stockSite ? 'MKR Rodas · Estoque' : 'Leitor Contagem',
+          short_name: stockSite ? 'MKR Estoque' : 'Leitor',
+          description: stockSite ? 'Estoque de rodas e pneus MKR por filial' : 'App para controle de contagens e volumes',
           theme_color: '#ffffff',
           background_color: '#ffffff',
           display: 'standalone',

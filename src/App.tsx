@@ -17,13 +17,15 @@ const HistoryModule = lazy(() => import('./components/HistoryModule').then(m => 
 const RomaneioModule = lazy(() => import('./components/RomaneioModule').then(m => ({ default: m.RomaneioModule })));
 const SCLoadOrderModule = lazy(() => import('./components/SCLoadOrderModule').then(m => ({ default: m.SCLoadOrderModule })));
 const AdminRomaneioPanel = lazy(() => import('./components/AdminRomaneioPanel').then(m => ({ default: m.AdminRomaneioPanel })));
+const StockModule = lazy(() => import('./components/StockModule').then(m => ({ default: m.StockModule })));
 const LabelsModule = lazy(() => import('./components/LabelsModule').then(m => ({ default: m.LabelsModule })));
 
-type AppMode = 'menu' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio';
+type AppMode = 'menu' | 'stock' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio';
 
 // Endereço de cada tela. Todos com um único nível para continuar funcionando com base './'.
 const ROUTES: Record<AppMode, string> = {
   'menu': '/',
+  'stock': '/estoque',
   'counting': '/contagem',
   'locator': '/localizador',
   'pendencies': '/pendencias',
@@ -67,12 +69,23 @@ const normalizePath = (path: string) => {
 const modeFromPath = (path: string): AppMode | null => {
   const normalized = normalizePath(path);
   const found = (Object.keys(ROUTES) as AppMode[]).find(m => ROUTES[m] === normalized);
+  if (normalized === STOCK_ONLY_PATH) return 'stock';
   return found ?? ROUTE_ALIASES[normalized] ?? null;
 };
 
 const isAdminUnlocked = () => sessionStorage.getItem(ADMIN_UNLOCK_KEY) === '1';
 
+// Link de consulta para quem é de fora: quem abre /consulta fica preso no Estoque
+// naquele aparelho (fica salvo). Só a senha admin libera o resto do app de novo.
+// Não é segurança de verdade (não há login): só esconde as outras áreas.
+const STOCK_ONLY_KEY = '@MK_STOCK_ONLY';
+const STOCK_ONLY_PATH = '/consulta';
+if (normalizePath(window.location.pathname) === STOCK_ONLY_PATH) localStorage.setItem(STOCK_ONLY_KEY, '1');
+const isStockOnly = () => localStorage.getItem(STOCK_ONLY_KEY) === '1';
+const routeOf = (mode: AppMode) => (mode === 'stock' && isStockOnly() ? STOCK_ONLY_PATH : ROUTES[mode]);
+
 const guard = (mode: AppMode): AppMode => {
+  if (isStockOnly()) return mode === 'admin-login' ? mode : 'stock';
   if (mode === 'admin-complete') sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
   return PROTECTED_ADMIN.includes(mode) && !isAdminUnlocked() ? 'admin-login' : mode;
 };
@@ -107,7 +120,7 @@ export default function App() {
       mode: target,
       prev: opts.replace ? current?.prev ?? null : current?.mode ?? null,
     };
-    const url = ROUTES[target] + window.location.search;
+    const url = routeOf(target) + window.location.search;
     if (opts.replace) window.history.replaceState(state, '', url);
     else window.history.pushState(state, '', url);
     setMode(target);
@@ -129,14 +142,14 @@ export default function App() {
     window.history.replaceState(
       { mode, prev: current?.prev ?? null } satisfies HistoryState,
       '',
-      ROUTES[mode] + window.location.search
+      routeOf(mode) + window.location.search
     );
 
     const onPopState = () => {
       const st = readState();
       const next = guard(st?.mode ?? modeFromPath(window.location.pathname) ?? 'menu');
       if (next !== st?.mode) {
-        window.history.replaceState({ mode: next, prev: st?.prev ?? null } satisfies HistoryState, '', ROUTES[next]);
+        window.history.replaceState({ mode: next, prev: st?.prev ?? null } satisfies HistoryState, '', routeOf(next));
       }
       setMode(next);
     };
@@ -194,10 +207,11 @@ export default function App() {
         return (
           <AdminLogin
             onLogin={() => {
+              localStorage.removeItem(STOCK_ONLY_KEY);
               sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
               navigate('admin-dashboard', { replace: true });
             }}
-            onBack={backToMenu}
+            onBack={() => (isStockOnly() ? navigate('stock', { replace: true }) : backToMenu())}
           />
         );
       case 'admin-dashboard':
@@ -219,6 +233,8 @@ export default function App() {
         return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} />;
       case 'romaneio':
         return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} />;
+      case 'stock':
+        return <StockModule onBackToMenu={backToMenu} standalone={isStockOnly()} />;
       case 'labels':
         return <LabelsModule onBackToMenu={backToMenu} />;
       case 'admin-management':

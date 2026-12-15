@@ -64,3 +64,21 @@
 }
 
 
+
+/* Faixas roláveis na horizontal sem barra visível (chips de filtro) */
+.no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Carregamento do Estoque: brilho passando nos cartões e barra indo e voltando */
+.shimmer {
+  background: linear-gradient(90deg, rgb(241 245 249) 0%, rgb(226 232 240) 40%, rgb(241 245 249) 80%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+.dark .shimmer {
+  background: linear-gradient(90deg, rgb(30 41 59) 0%, rgb(51 65 85) 40%, rgb(30 41 59) 80%);
+  background-size: 200% 100%;
+}
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.stock-progress { animation: stock-progress 1.4s ease-in-out infinite; }
+@keyframes stock-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }

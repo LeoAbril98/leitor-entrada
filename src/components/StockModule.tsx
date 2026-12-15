@@ -1,0 +1,850 @@
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { getInventoryWithStateStock } from '../lib/supabase';
+import { getWheelPhotoDetails } from '../utils/photoUtils';
+import { buildStockWheels, LINE_FILTERS, lineOf, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
+import { FlagPR, FlagSC, FlagSP } from './StateFlags';
+import { cn } from '../utils';
+import toast, { Toaster } from 'react-hot-toast';
+
+const PAGE = 40;
+const MAX_SHARE = 10;
+
+const STATES: { id: StockState; label: string; Flag: React.FC<{ className?: string }> }[] = [
+    { id: 'PR', label: 'PR', Flag: FlagPR },
+    { id: 'SC', label: 'SC', Flag: FlagSC },
+    { id: 'SP', label: 'SP', Flag: FlagSP },
+];
+
+const fmt = (n: number) => n.toLocaleString('pt-BR');
+
+const toggle = (list: string[], value: string) =>
+    list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+
+// Fica com os chips mais usados primeiro, mas aro em ordem numérica.
+const countBy = (wheels: StockWheel[], pick: (w: StockWheel) => string[]) => {
+    const counts = new Map<string, number>();
+    wheels.forEach(w => pick(w).forEach(k => k && counts.set(k, (counts.get(k) || 0) + 1)));
+    return counts;
+};
+
+interface Props { onBackToMenu: () => void; standalone?: boolean }
+
+export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false }) => {
+    const [wheels, setWheels] = useState<StockWheel[] | null>(null);
+    const [error, setError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    const [query, setQuery] = useState('');
+    const [chipAros, setChipAros] = useState<string[]>([]);
+    const [chipFuras, setChipFuras] = useState<string[]>([]);
+    const [state, setState] = useState<StockState | 'ALL'>('ALL');
+    const [showZero, setShowZero] = useState(false);
+    const [limit, setLimit] = useState(PAGE);
+    const [zoom, setZoom] = useState<StockWheel | null>(null);
+    const [lines, setLines] = useState<string[]>([]);
+    const [ets, setEts] = useState<string[]>([]);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [kind, setKind] = useState<StockKind>('roda');
+    const [showTop, setShowTop] = useState(false);
+    const [compact, setCompact] = useState(false);
+    const [headerH, setHeaderH] = useState(0);
+    const headerRef = useRef<HTMLElement>(null);
+    const compactRef = useRef(false);
+
+    // Seleção de várias rodas para mandar juntas no WhatsApp
+    const [selecting, setSelecting] = useState(false);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [withQty, setWithQty] = useState(false);
+    const [, setReadyTick] = useState(0);
+    const files = useRef(new Map<string, File | null | undefined>());
+    const sentinel = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        setError(false);
+        getInventoryWithStateStock()
+            .then(res => {
+                if (cancelled) return;
+                setWheels(buildStockWheels(res.inventory, { PR: res.prMap, SC: res.scMap, SP: res.cmMap }));
+            })
+            .catch(() => { if (!cancelled) setError(true); });
+        return () => { cancelled = true; };
+    }, [attempt]);
+
+    const deferredQuery = useDeferredValue(query);
+    const parsed = useMemo(() => parseStockQuery(deferredQuery), [deferredQuery]);
+
+    // Base: o que tem saldo (no estado escolhido), antes dos filtros de busca.
+    const base = useMemo(() => (wheels || []).filter(w => {
+        if (w.kind !== kind) return false;
+        if (showZero) return true;
+        return state === 'ALL' ? w.total > 0 : w.qty[state] > 0;
+    }), [wheels, kind, state, showZero]);
+
+    // Busca + aro + furação; os filtros do painel (linha, acabamento, ET) vêm depois.
+    const searched = useMemo(
+        () => base.filter(w => matchesStockQuery(w, parsed, chipAros, chipFuras)),
+        [base, parsed, chipAros, chipFuras]
+    );
+    const byLine = useMemo(() => lines.length ? searched.filter(w => lines.includes(lineOf(w))) : searched, [searched, lines]);
+    const results = useMemo(() => ets.length ? byLine.filter(w => ets.includes(w.et)) : byLine, [byLine, ets]);
+
+    // Opções do painel: só o que existe com os filtros anteriores, mais usadas primeiro.
+    const lineOptions = useMemo(() => {
+        const counts = countBy(searched, w => [lineOf(w)]);
+        return LINE_FILTERS.filter(l => counts.has(l) || lines.includes(l)).map(l => [l, counts.get(l) || 0] as const);
+    }, [searched, lines]);
+    const etOptions = useMemo(() => {
+        const counts = countBy(byLine, w => [w.et]);
+        ets.forEach(e => counts.has(e) || counts.set(e, 0));
+        return [...counts.entries()].sort((a, b) => Number(a[0]) - Number(b[0]));
+    }, [byLine, ets]);
+
+    const panelCount = lines.length + ets.length + (showZero ? 1 : 0);
+
+    const aroChips = useMemo(() => {
+        const counts = countBy(base, w => [w.aro]);
+        return [...counts.keys()].sort((a, b) => Number(a) - Number(b));
+    }, [base]);
+
+    // Furações que existem nos aros escolhidos (ou todas).
+    const furaChips = useMemo(() => {
+        const aros = [...parsed.aros, ...chipAros];
+        const scope = aros.length ? base.filter(w => aros.includes(w.aro)) : base;
+        const counts = countBy(scope, w => kind === 'pneu' ? [w.pneu] : w.furacaoKeys);
+        [...(kind === 'pneu' ? parsed.pneus : parsed.furacoes), ...chipFuras].forEach(f => counts.has(f) || counts.set(f, 0));
+        if (kind === 'pneu') return [...counts.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+        // Ordem numérica: 3x112, 4x98, 4x100, 4x108… 5x100, 5x114…
+        const num = (f: string) => f.split('X').map(Number);
+        return [...counts.keys()].sort((a, b) => num(a)[0] - num(b)[0] || num(a)[1] - num(b)[1]);
+    }, [base, parsed, chipAros, chipFuras, kind]);
+
+    const activeAros = new Set([...parsed.aros, ...chipAros]);
+    const activeFuras = new Set([...(kind === 'pneu' ? parsed.pneus : parsed.furacoes), ...chipFuras]);
+    const hasFilters = query.trim() !== '' || chipAros.length > 0 || chipFuras.length > 0 || panelCount > 0;
+
+    // Chip ativo que veio do texto: clicar tira do texto.
+    const removeTokens = (test: (token: ReturnType<typeof parseStockQuery>) => boolean) =>
+        setQuery(q => q.split(/\s+/).filter(t => t && !test(parseStockQuery(t))).join(' '));
+
+    const onAro = (aro: string) => {
+        if (parsed.aros.includes(aro)) removeTokens(t => t.aros.includes(aro));
+        else setChipAros(list => toggle(list, aro));
+    };
+    const onFura = (fura: string) => {
+        if (kind === 'pneu' && parsed.pneus.includes(fura)) removeTokens(t => t.pneus.includes(fura));
+        else if (kind === 'roda' && parsed.furacoes.includes(fura)) removeTokens(t => t.furacoes.includes(fura));
+        else setChipFuras(list => toggle(list, fura));
+    };
+
+    const clearPanel = () => { setLines([]); setEts([]); setShowZero(false); };
+    const clearAll = () => { setQuery(''); setChipAros([]); setChipFuras([]); clearPanel(); };
+    const switchKind = (next: StockKind) => {
+        if (next === kind) return;
+        clearAll();
+        setKind(next);
+        window.scrollTo({ top: 0 });
+    };
+
+    // Rolando para baixo some a faixa de aro/furação; rolando para cima ela volta.
+    useEffect(() => {
+        let last = window.scrollY;
+        const onScroll = () => {
+            const y = window.scrollY;
+            setShowTop(y > 700);
+            let next = compactRef.current;
+            if (y < 120) next = false;
+            else if (y > last + 6) next = true;
+            else if (y < last - 6) next = false;
+            if (Math.abs(y - last) > 6 || y < 120) last = y;
+            if (next !== compactRef.current) { compactRef.current = next; setCompact(next); }
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
+
+    // O cabeçalho é fixo; o espaço reservado acompanha a altura dele aberto,
+    // para a lista não pular quando a faixa some.
+    useLayoutEffect(() => {
+        const el = headerRef.current;
+        if (!el) return;
+        const measure = () => { if (!compactRef.current) setHeaderH(el.offsetHeight); };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
+    const byCode = useMemo(() => new Map((wheels || []).map(w => [w.codigo, w])), [wheels]);
+
+    const toggleSelect = useCallback((w: StockWheel) => {
+        setSelected(list => {
+            if (list.includes(w.codigo)) return list.filter(c => c !== w.codigo);
+            if (list.length >= MAX_SHARE) { toast.error(`Máximo de ${MAX_SHARE} rodas por envio`); return list; }
+            // Já baixa a foto agora: o celular só abre o compartilhar se for logo após o toque.
+            if (!files.current.has(w.codigo)) {
+                files.current.set(w.codigo, undefined);
+                photoFile(w).then(f => { files.current.set(w.codigo, f); setReadyTick(t => t + 1); });
+            }
+            return [...list, w.codigo];
+        });
+    }, []);
+
+    const exitSelecting = () => { setSelecting(false); setSelected([]); };
+    const preparing = selected.some(c => files.current.get(c) === undefined);
+
+    const sendSelected = async () => {
+        if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return; }
+        const items = selected.map(c => byCode.get(c)).filter((w): w is StockWheel => !!w);
+        const text = items.map(w => `• ${wheelLine(w)}${withQty ? ` — ${STATES.map(s => `${s.id} ${fmt(w.qty[s.id])}`).join(' · ')}` : ''}`).join('\n');
+        const photos = items.map(w => files.current.get(w.codigo)).filter((f): f is File => !!f);
+        try {
+            if (photos.length && navigator.canShare?.({ files: photos })) {
+                await navigator.share({ files: photos, text });
+            } else if (navigator.share) {
+                await navigator.share({ text });
+            } else {
+                await navigator.clipboard.writeText(text);
+                toast.success('Lista copiada: cole na conversa');
+                return;
+            }
+            exitSelecting();
+        } catch (err) {
+            if ((err as Error)?.name !== 'AbortError') toast.error('Não foi possível compartilhar');
+        }
+    };
+
+    // Volta ao topo da lista e recomeça a paginação quando o filtro muda.
+    useEffect(() => { setLimit(PAGE); }, [parsed, chipAros, chipFuras, state, showZero, lines, ets, kind]);
+
+    useEffect(() => {
+        const el = sentinel.current;
+        if (!el) return;
+        const io = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting) setLimit(l => l + PAGE);
+        }, { rootMargin: '600px' });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [results.length, limit]);
+
+    const visible = results.slice(0, limit);
+
+    return (
+        <div className="min-h-screen bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors pb-10">
+            <Toaster position="top-center" />
+            {/* HEADER + FILTROS (fixos no topo) */}
+            <header ref={headerRef} className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 fixed top-0 inset-x-0 z-20 shadow-sm">
+                <div className="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            {standalone ? (
+                                <img src="/logo 2.svg" alt="MKR Rodas" className="h-8 w-auto max-w-[84px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen" />
+                            ) : (
+                            <button
+                                onClick={onBackToMenu}
+                                className="p-2 shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-bold flex items-center gap-2 shadow-sm"
+                                aria-label="Voltar ao menu"
+                            >
+                                <ArrowLeft className="w-5 h-5" />
+                                <span className="hidden sm:inline text-sm">Menu</span>
+                            </button>
+                            )}
+                            <h1 className="hidden sm:flex text-lg font-black text-slate-800 dark:text-slate-100 items-center gap-2">
+                                <span className="p-1.5 bg-cyan-50 dark:bg-cyan-950/60 rounded-lg text-cyan-600 dark:text-cyan-400 border border-cyan-200/60 dark:border-cyan-800/60">
+                                    <Boxes className="w-4 h-4" />
+                                </span>
+                                Estoque
+                            </h1>
+                        </div>
+                        <div className="flex-1 flex justify-center min-w-0">
+                            <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800" role="tablist">
+                                {(['roda', 'pneu'] as const).map(k => (
+                                    <button
+                                        key={k}
+                                        role="tab"
+                                        aria-selected={kind === k}
+                                        onClick={() => switchKind(k)}
+                                        className={cn(
+                                            'h-9 px-4 rounded-xl text-sm font-black transition-all',
+                                            kind === k ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                        )}
+                                    >
+                                        {k === 'roda' ? 'Rodas' : 'Pneus'}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <button
+                            onClick={() => setFiltersOpen(true)}
+                            className={cn(
+                                'relative h-10 min-w-10 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-bold border transition-colors shrink-0',
+                                panelCount > 0
+                                    ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25'
+                                    : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-600 dark:text-slate-300'
+                            )}
+                            aria-label="Abrir filtros"
+                        >
+                            <SlidersHorizontal className="w-4.5 h-4.5" />
+                            <span className="hidden sm:inline">Filtros</span>
+                            {panelCount > 0 && (
+                                <span className="min-w-5 h-5 px-1 rounded-full bg-white text-cyan-700 text-[11px] font-black flex items-center justify-center">{panelCount}</span>
+                            )}
+                        </button>
+                    </div>
+
+                    {/* Busca */}
+                    <div className="relative mt-3">
+                        <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        <input
+                            value={query}
+                            onChange={e => setQuery(e.target.value)}
+                            placeholder={kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
+                            inputMode="search"
+                            enterKeyHint="search"
+                            autoCapitalize="characters"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            className="w-full h-12 pl-11 pr-11 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-cyan-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-base font-semibold placeholder:font-medium placeholder:text-slate-400 transition-colors"
+                        />
+                        {hasFilters && (
+                            <button
+                                onClick={clearAll}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                aria-label="Limpar busca e filtros"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Aro e furação: somem ao rolar para baixo */}
+                    <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-out', compact ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')} aria-hidden={compact}>
+                    <div className="overflow-hidden min-h-0">
+                    <ChipRow label="Aro">
+                        {aroChips.map(aro => (
+                            <Chip key={aro} active={activeAros.has(aro)} onClick={() => onAro(aro)}>{aro}"</Chip>
+                        ))}
+                    </ChipRow>
+
+                    {/* Furação */}
+                    <ChipRow label={kind === 'pneu' ? 'Medida' : 'Furação'}>
+                        {furaChips.map(f => (
+                            <Chip key={f} active={activeFuras.has(f)} onClick={() => onFura(f)} mono>{f.toLowerCase()}</Chip>
+                        ))}
+                    </ChipRow>
+                    </div>
+                    </div>
+
+                    {/* Estado */}
+                    <div className="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar -mx-4 px-4">
+                        <div className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
+                            {(['ALL', ...STATES.map(s => s.id)] as const).map(id => {
+                                const s = STATES.find(x => x.id === id);
+                                return (
+                                    <button
+                                        key={id}
+                                        onClick={() => setState(id)}
+                                        className={cn(
+                                            'h-8 px-3 rounded-[10px] text-xs font-bold flex items-center gap-1.5 transition-colors',
+                                            state === id ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                        )}
+                                    >
+                                        {s && <s.Flag className="w-4 h-3" />}
+                                        {s ? s.label : 'Todos'}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {hasFilters && (
+                            <button
+                                onClick={clearAll}
+                                className="ml-auto h-9 pl-2.5 pr-3 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/50 active:scale-95 transition-transform"
+                            >
+                                <FilterX className="w-4 h-4" /> Limpar filtros
+                            </button>
+                        )}
+                    </div>
+                </div>
+                {panelCount > 0 && (
+                    <div className="max-w-5xl mx-auto px-4 pb-2.5 -mt-0.5 flex gap-1.5 overflow-x-auto no-scrollbar">
+                        {lines.map(l => <ActiveTag key={`l${l}`} onRemove={() => setLines(x => toggle(x, l))}>{lineLabel(l)}</ActiveTag>)}
+                        {ets.map(e => <ActiveTag key={`e${e}`} onRemove={() => setEts(x => toggle(x, e))}>{`ET ${e}`}</ActiveTag>)}
+                        {showZero && <ActiveTag onRemove={() => setShowZero(false)}>Com zerados</ActiveTag>}
+                    </div>
+                )}
+            </header>
+
+            <div style={{ height: headerH }} aria-hidden />
+
+            {/* LISTA */}
+            <main className={cn('max-w-5xl mx-auto px-3 sm:px-4 pt-3', selecting && 'pb-24')}>
+                {!wheels && !error && <StockLoading />}
+
+                {error && (
+                    <div className="mt-10 flex flex-col items-center text-center gap-3 text-slate-500">
+                        <CircleSlash className="w-10 h-10 text-slate-300" />
+                        <p className="text-sm font-semibold">Não foi possível carregar o estoque.</p>
+                        <button onClick={() => setAttempt(a => a + 1)} className="h-10 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-bold flex items-center gap-2">
+                            <RefreshCw className="w-4 h-4" /> Tentar de novo
+                        </button>
+                    </div>
+                )}
+
+                {wheels && results.length === 0 && (
+                    <div className="mt-12 flex flex-col items-center text-center gap-2 text-slate-500 px-6">
+                        <Search className="w-10 h-10 text-slate-300 dark:text-slate-700" />
+                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Nenhuma roda encontrada</p>
+                        <p className="text-xs">Tente outro aro ou furação{!showZero && ', ou mostre os zerados'}.</p>
+                        {hasFilters && (
+                            <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-cyan-600 text-white text-xs font-bold">Limpar filtros</button>
+                        )}
+                    </div>
+                )}
+
+                <div className="grid gap-2.5 md:grid-cols-2">
+                    {visible.map(w => (
+                        <WheelCard
+                            key={w.codigo}
+                            wheel={w}
+                            focus={state}
+                            onPhoto={setZoom}
+                            selecting={selecting}
+                            selected={selecting && selected.includes(w.codigo)}
+                            onToggle={toggleSelect}
+                        />
+                    ))}
+                </div>
+
+                {limit < results.length && <div ref={sentinel} className="h-16" />}
+            </main>
+
+            {/* BOTÕES FLUTUANTES: voltar ao topo + selecionar para enviar */}
+            <div className={cn('fixed right-4 z-30 flex items-center gap-2 transition-all', selecting ? 'bottom-[calc(6.5rem+env(safe-area-inset-bottom))]' : 'bottom-[max(1.25rem,env(safe-area-inset-bottom))]')}>
+                <AnimatePresence>
+                    {showTop && (
+                        <motion.button
+                            initial={{ opacity: 0, y: 16, scale: 0.9 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 16, scale: 0.9 }}
+                            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                            className="w-12 h-12 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xl shadow-slate-900/25 flex items-center justify-center active:scale-90 transition-transform"
+                            aria-label="Voltar ao topo"
+                        >
+                            <ArrowUp className="w-5 h-5 stroke-[2.5]" />
+                        </motion.button>
+                    )}
+                </AnimatePresence>
+                {wheels && !selecting && (
+                    <button
+                        onClick={() => setSelecting(true)}
+                        className="h-12 pl-3.5 pr-4 rounded-2xl bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 flex items-center gap-2 text-sm font-black active:scale-90 transition-transform"
+                        aria-label="Selecionar rodas para enviar"
+                    >
+                        <Share2 className="w-5 h-5" /> Enviar
+                    </button>
+                )}
+            </div>
+
+            {/* BARRA DE SELEÇÃO */}
+            <AnimatePresence>
+                {selecting && (
+                    <motion.div
+                        initial={{ y: '100%' }}
+                        animate={{ y: 0 }}
+                        exit={{ y: '100%' }}
+                        transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+                        className="fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                    >
+                        <div className="max-w-5xl mx-auto px-4 pt-3 flex flex-col gap-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm font-black text-slate-800 dark:text-slate-100">
+                                    {selected.length === 0 ? 'Toque nas rodas para escolher' : `${selected.length} ${selected.length === 1 ? 'selecionada' : 'selecionadas'}`}
+                                </p>
+                                <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                                    <input type="checkbox" checked={withQty} onChange={e => setWithQty(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                                    Mandar estoque
+                                </label>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={exitSelecting} className="h-12 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300">
+                                    Cancelar
+                                </button>
+                                <button
+                                    onClick={sendSelected}
+                                    disabled={selected.length === 0 || preparing}
+                                    className="flex-1 h-12 rounded-2xl bg-emerald-600 disabled:bg-emerald-600/40 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 active:scale-95 transition-transform"
+                                >
+                                    {preparing ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparando fotos…</> : <><Share2 className="w-4 h-4" /> Enviar no WhatsApp</>}
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* PAINEL DE FILTROS */}
+            <AnimatePresence>
+                {filtersOpen && (
+                    <>
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setFiltersOpen(false)}
+                            className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm"
+                        />
+                        <motion.div
+                            initial={{ y: '100%' }}
+                            animate={{ y: 0 }}
+                            exit={{ y: '100%' }}
+                            transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+                            className="fixed z-50 inset-x-0 bottom-0 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[520px] max-h-[85dvh] flex flex-col bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl"
+                            role="dialog"
+                            aria-label="Filtros do estoque"
+                        >
+                            <div className="pt-2.5 flex justify-center"><span className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700" /></div>
+                            <div className="px-5 pt-2 pb-3 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                                <h2 className="text-base font-black flex items-center gap-2">
+                                    <SlidersHorizontal className="w-4.5 h-4.5 text-cyan-600" /> Filtros
+                                </h2>
+                                <button onClick={() => setFiltersOpen(false)} className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Fechar filtros">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 overscroll-contain">
+                                {kind === 'roda' && <>
+                                <FilterSection title="Linha">
+                                    {lineOptions.map(([l, n]) => (
+                                        <Chip key={l} active={lines.includes(l)} onClick={() => setLines(x => toggle(x, l))}>
+                                            {lineLabel(l)} <Count n={n} active={lines.includes(l)} />
+                                        </Chip>
+                                    ))}
+                                </FilterSection>
+
+                                <FilterSection title="ET (offset)">
+                                    {etOptions.map(([e, n]) => (
+                                        <Chip key={e} active={ets.includes(e)} onClick={() => setEts(x => toggle(x, e))} mono>
+                                            {e ? `ET ${e}` : 'Sem ET'} <Count n={n} active={ets.includes(e)} />
+                                        </Chip>
+                                    ))}
+                                </FilterSection>
+
+                                </>}
+                                <FilterSection title="Estoque">
+                                    <button
+                                        onClick={() => setShowZero(v => !v)}
+                                        className={cn(
+                                            'h-9 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors',
+                                            showZero
+                                                ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-transparent'
+                                                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                        )}
+                                    >
+                                        {showZero ? 'Mostrando zerados' : 'Mostrar zerados'}
+                                    </button>
+                                </FilterSection>
+                            </div>
+
+                            <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 flex gap-2">
+                                <button onClick={clearPanel} className="h-12 px-5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300">
+                                    Limpar
+                                </button>
+                                <button onClick={() => { setFiltersOpen(false); window.scrollTo({ top: 0 }); }} className="flex-1 h-12 rounded-2xl bg-cyan-600 text-white text-sm font-black shadow-lg shadow-cyan-600/25">
+                                    Ver {fmt(results.length)} {results.length === 1 ? 'roda' : 'rodas'}
+                                </button>
+                            </div>
+                        </motion.div>
+                    </>
+                )}
+            </AnimatePresence>
+
+            {/* FOTO AMPLIADA */}
+            <AnimatePresence>
+                {zoom && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setZoom(null)}
+                        className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-6"
+                    >
+                        <motion.div
+                            initial={{ scale: 0.92 }}
+                            animate={{ scale: 1 }}
+                            exit={{ scale: 0.92 }}
+                            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-[28px] p-5 shadow-2xl"
+                            onClick={e => e.stopPropagation()}
+                        >
+                            <WheelPhoto wheel={zoom} className="w-full aspect-square" />
+                            <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug">{zoom.descricao}</p>
+                            <p className="text-xs font-mono text-slate-400 mt-0.5">{zoom.codigo}</p>
+                            <p className="mt-2 text-[11px] text-slate-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
+                            <div className="mt-3 flex gap-2">
+                                <button onClick={() => setZoom(null)} className="h-11 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200">Fechar</button>
+                                <button onClick={() => sharePhoto(zoom)} className="flex-1 h-11 rounded-xl bg-emerald-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 active:scale-95 transition-transform">
+                                    <Share2 className="w-4 h-4" /> Compartilhar
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+};
+
+/**
+ * Manda a foto (como arquivo, não link) para o WhatsApp ou outro app pelo menu de compartilhar do celular.
+ * Sem esse menu (computador), copia a imagem para colar na conversa.
+ */
+const wheelLine = (w: StockWheel) => w.kind === 'pneu'
+    ? `PNEU ${w.medida} ${w.acabamento}`.trim()
+    : [w.model, w.medida || `${w.aro}"`, w.furacao, w.et && `ET${w.et}`, w.acabamento].filter(Boolean).join(' ');
+
+/** Baixa a foto da roda como arquivo; null se não tiver foto ou falhar. */
+async function photoFile(w: StockWheel): Promise<File | null> {
+    const photo = getWheelPhotoDetails(w.descricao, w.codigo);
+    if (photo.isPlaceholder) return null;
+    try {
+        const blob = await fetch(photo.url, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error(); return r.blob(); });
+        const ext = blob.type.split('/')[1] || 'jpg';
+        return new File([blob], `${w.codigo}.${ext}`, { type: blob.type });
+    } catch {
+        return null;
+    }
+}
+
+// Compartilhar e copiar só existem em site https. Aberto pelo IP do computador (http://192.168…) não funciona.
+const INSECURE_MSG = 'Compartilhar só funciona no site publicado (https). Pelo endereço de teste do computador o celular bloqueia.';
+
+async function sharePhoto(w: StockWheel) {
+    if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return; }
+    const file = await photoFile(w);
+    if (!file) { toast.error('Essa roda não tem foto'); return; }
+    try {
+        if (navigator.canShare?.({ files: [file] })) {
+            await navigator.share({ files: [file], text: wheelLine(w) });
+            return;
+        }
+        // Área de transferência só aceita PNG
+        const png = file.type === 'image/png' ? file : await toPng(file);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        toast.success('Foto copiada: cole na conversa');
+    } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') toast.error('Não foi possível compartilhar a foto');
+    }
+}
+
+async function toPng(blob: Blob): Promise<Blob> {
+    const bmp = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bmp.width; canvas.height = bmp.height;
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0);
+    return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error()), 'image/png'));
+}
+
+const LOADING_STEPS = ['Buscando rodas e pneus', 'Somando estoque do PR', 'Conferindo SC e SP', 'Separando por linha'];
+
+/** Carregamento: roda girando, etapas que se alternam e cartões “fantasma” com brilho passando. */
+const StockLoading: React.FC = () => {
+    const [step, setStep] = useState(0);
+    useEffect(() => {
+        const t = window.setInterval(() => setStep(s => (s + 1) % LOADING_STEPS.length), 1400);
+        return () => window.clearInterval(t);
+    }, []);
+    return (
+        <div role="status" aria-live="polite">
+            <div className="flex flex-col items-center pt-6 pb-7">
+                <div className="relative w-20 h-20">
+                    <span className="absolute inset-0 rounded-full bg-cyan-400/20 animate-ping" />
+                    <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-cyan-400 to-sky-600 shadow-xl shadow-cyan-500/30 flex items-center justify-center">
+                        <Disc3 className="w-11 h-11 text-white animate-spin [animation-duration:1.2s]" strokeWidth={1.6} />
+                    </div>
+                </div>
+                <AnimatePresence mode="wait">
+                    <motion.p
+                        key={step}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.25 }}
+                        className="mt-4 text-sm font-bold text-slate-600 dark:text-slate-300"
+                    >
+                        {LOADING_STEPS[step]}…
+                    </motion.p>
+                </AnimatePresence>
+                <div className="mt-2.5 w-40 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-cyan-400 to-sky-600 stock-progress" />
+                </div>
+            </div>
+            <div className="grid gap-2.5 md:grid-cols-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="bg-white dark:bg-slate-900 rounded-[22px] p-3 border border-slate-100 dark:border-slate-800 flex gap-3" style={{ opacity: 1 - i * 0.13 }}>
+                        <div className="w-[100px] h-[100px] rounded-2xl shimmer shrink-0" />
+                        <div className="flex-1 flex flex-col">
+                            <div className="h-4 w-16 rounded-md shimmer" />
+                            <div className="h-3 w-4/5 rounded-md shimmer mt-2" />
+                            <div className="mt-auto grid grid-cols-3 gap-1.5">
+                                {[0, 1, 2].map(j => <div key={j} className="h-11 rounded-xl shimmer" />)}
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+const lineLabel = (l: string) => l === 'POLIDAS' ? 'Polidas' : l === 'OUTRAS' ? 'Outras marcas' : `Linha ${l}`;
+
+const FilterSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+    <section>
+        <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-2">{title}</h3>
+        <div className="flex flex-wrap gap-1.5">{children}</div>
+    </section>
+);
+
+const Count: React.FC<{ n: number; active: boolean }> = ({ n, active }) => (
+    <span className={cn('ml-1 text-[11px] font-semibold tabular-nums', active ? 'text-white/75' : 'text-slate-400')}>{n}</span>
+);
+
+const ActiveTag: React.FC<{ onRemove: () => void; children: React.ReactNode }> = ({ onRemove, children }) => (
+    <button
+        onClick={onRemove}
+        className="h-7 pl-2.5 pr-1.5 rounded-full bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 text-[12px] font-bold whitespace-nowrap flex items-center gap-1 shrink-0"
+    >
+        {children}<X className="w-3.5 h-3.5" />
+    </button>
+);
+
+const ChipRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => React.Children.count(children) === 0 ? null : (
+    <div className="flex items-center gap-2 mt-2">
+        <span className="text-[10px] font-black uppercase tracking-wide text-slate-400 w-[52px] shrink-0">{label}</span>
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mr-4 pr-4 py-0.5">{children}</div>
+    </div>
+);
+
+const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; children: React.ReactNode }> = ({ active, onClick, mono, children }) => (
+    <button
+        onClick={onClick}
+        aria-pressed={active}
+        className={cn(
+            'h-8 px-3 rounded-full text-[13px] font-bold whitespace-nowrap border transition-all active:scale-95 shrink-0',
+            mono && 'font-mono text-[12px]',
+            active
+                ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+        )}
+    >
+        {children}
+    </button>
+);
+
+const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = ({ wheel, className }) => {
+    const photo = useMemo(() => getWheelPhotoDetails(wheel.descricao, wheel.codigo), [wheel]);
+    const [failed, setFailed] = useState(false);
+    // Pneu sem foto cadastrada (ou que não carregou): desenho de pneu.
+    if (wheel.kind === 'pneu' && (photo.isPlaceholder || failed)) {
+        return (
+            <div className={cn('rounded-2xl bg-gradient-to-b from-slate-700 to-slate-900 flex items-center justify-center overflow-hidden', className)}>
+                <div className="w-[72%] aspect-square rounded-full border-[10px] border-slate-950 bg-slate-600 flex items-center justify-center shadow-inner">
+                    <CircleDot className="w-1/2 h-1/2 text-slate-300" strokeWidth={1.5} />
+                </div>
+            </div>
+        );
+    }
+    const empty = photo.isPlaceholder || failed;
+    return (
+        <div className={cn('rounded-2xl bg-gradient-to-b from-slate-50 to-slate-200/70 dark:from-slate-800 dark:to-slate-950 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center overflow-hidden', className)}>
+            {empty ? (
+                <div className="flex flex-col items-center text-slate-300 dark:text-slate-600">
+                    <Disc3 className="w-1/3 h-1/3 min-w-8 min-h-8" strokeWidth={1.4} />
+                    <span className="text-[9px] font-bold uppercase tracking-wider mt-1">Sem foto</span>
+                </div>
+            ) : (
+                <img
+                    src={photo.url}
+                    alt={wheel.descricao}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setFailed(true)}
+                    draggable
+                    style={{ WebkitTouchCallout: 'default', WebkitUserDrag: 'element' } as React.CSSProperties}
+                    className="w-full h-full object-contain p-1.5 drop-shadow-md select-auto"
+                />
+            )}
+        </div>
+    );
+};
+
+interface WheelCardProps {
+    wheel: StockWheel;
+    focus: StockState | 'ALL';
+    onPhoto: (w: StockWheel) => void;
+    selecting: boolean;
+    selected: boolean;
+    onToggle: (w: StockWheel) => void;
+}
+
+const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPhoto, selecting, selected, onToggle }) => (
+    <article
+        onClick={selecting ? () => onToggle(w) : undefined}
+        className={cn(
+            'relative bg-white dark:bg-slate-900 rounded-[22px] p-3 border shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] flex gap-3 transition-all',
+            selecting && 'cursor-pointer select-none active:scale-[0.98]',
+            selected ? 'border-emerald-500 ring-2 ring-emerald-500/40' : 'border-slate-100 dark:border-slate-800'
+        )}
+    >
+        {/* div e não button: dentro de botão o iPad/iPhone não deixa segurar e arrastar a foto */}
+        <div
+            role="button"
+            tabIndex={0}
+            onClick={selecting ? undefined : () => onPhoto(w)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (selecting) onToggle(w); else onPhoto(w); } }}
+            className="shrink-0 relative"
+            aria-label={selecting ? `Selecionar ${w.descricao}` : `Ampliar foto de ${w.descricao}`}
+        >
+            <WheelPhoto wheel={w} className="w-[100px] h-[100px] sm:w-[108px] sm:h-[108px]" />
+            {selecting && (
+                <span className={cn(
+                    'absolute top-1.5 left-1.5 w-7 h-7 rounded-full border-2 flex items-center justify-center shadow-md transition-colors',
+                    selected ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white/90 dark:bg-slate-900/90 border-slate-300 dark:border-slate-600 text-transparent'
+                )}>
+                    <Check className="w-4 h-4 stroke-[3]" />
+                </span>
+            )}
+        </div>
+
+        <div className="flex-1 min-w-0 flex flex-col">
+            <h2 className="text-[17px] font-black tracking-tight text-slate-900 dark:text-white leading-tight truncate">{w.model}</h2>
+            <p className="mt-0.5 text-[12.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
+                {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
+            </p>
+
+            <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
+                {STATES.map(({ id, Flag }) => {
+                    const n = w.qty[id];
+                    return (
+                        <div
+                            key={id}
+                            className={cn(
+                                'h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-colors',
+                                focus === id ? 'border-cyan-400 dark:border-cyan-700' : 'border-transparent',
+                                n > 0 ? 'bg-slate-50 dark:bg-slate-800/70' : 'bg-slate-50/50 dark:bg-slate-800/30 opacity-45'
+                            )}
+                            title={`${id}: ${fmt(n)} un`}
+                        >
+                            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-slate-400">
+                                <Flag className="w-3.5 h-2.5" />{id}
+                            </span>
+                            <span className="text-[15px] font-black tabular-nums leading-none text-slate-800 dark:text-slate-100">{fmt(n)}</span>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    </article>
+));

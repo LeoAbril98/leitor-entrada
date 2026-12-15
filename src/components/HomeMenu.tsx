@@ -20,7 +20,8 @@ import {
     Sparkles,
     Truck,
     ListTodo,
-    Tag
+    Tag,
+    Boxes
 } from 'lucide-react';
 import { Toaster } from 'react-hot-toast';
 import { getLastUpdate, clearLocalInventoryCache } from '../lib/supabase';
@@ -29,7 +30,7 @@ import { getExportImageStyle, setExportImageStyle, ExportImageStyle } from '../u
 import { getDoubleBoxRules, saveDoubleBoxRules, resetDoubleBoxRules, DEFAULT_DOUBLE_BOX_RULES } from '../utils/volumeRules';
 
 interface HomeMenuProps {
-    onSelectMode: (mode: 'counting' | 'locator' | 'pendencies' | 'update-wheels' | 'conference' | 'admin-login' | 'romaneio' | 'labels') => void;
+    onSelectMode: (mode: 'counting' | 'locator' | 'pendencies' | 'update-wheels' | 'conference' | 'admin-login' | 'romaneio' | 'labels' | 'stock') => void;
 }
 
 export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
@@ -196,10 +197,29 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                             </p>
                         </div>
 
-                        {/* 5. Módulo: Área Expedição (Unifica Conferência e Sincronizar Locais) */}
+                        {/* 5. Módulo: Estoque (PR, SC e SP com foto) */}
+                        <div
+                            onClick={() => onSelectMode('stock')}
+                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
+                        >
+                            <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/25 shrink-0">
+                                <Boxes className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+                            </div>
+                            <div className="flex-1 text-left min-w-0">
+                                <h3 className="font-bold text-slate-900 dark:text-white text-[14px] sm:text-[15px] md:text-[16px] tracking-tight leading-tight">
+                                    Estoque
+                                </h3>
+                                <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 leading-none mt-1 truncate font-medium">
+                                    PR, SC e SP por aro e furação
+                                </p>
+                            </div>
+                            <ChevronRight className="text-slate-300 dark:text-slate-600 w-5 h-5 shrink-0" />
+                        </div>
+
+                        {/* 6. Módulo: Área Expedição (Unifica Conferência e Sincronizar Locais) */}
                         <div
                             onClick={() => setActiveModal('expedicao')}
-                            className="col-span-2 md:col-span-2 md:col-start-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
+                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
                         >
                             <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
                                 <Truck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />

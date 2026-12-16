@@ -115,6 +115,50 @@ function mapData(data: any[]) {
   })
 }
 
+/** Busca a tabela inteira pedindo 4 páginas de 1000 de uma vez (em vez de uma por vez). */
+async function fetchAllPages<T>(table: string, columns: string, orderBy: string): Promise<T[]> {
+  const PAGE = 1000, BATCH = 4;
+  const rows: T[] = [];
+  for (let first = 0; ; first += BATCH) {
+    const pages = await Promise.all(Array.from({ length: BATCH }, (_, i) =>
+      supabase.from(table).select(columns).order(orderBy)
+        .range((first + i) * PAGE, (first + i + 1) * PAGE - 1)));
+    for (const { data, error } of pages) {
+      if (error) throw error;
+      rows.push(...((data || []) as T[]));
+    }
+    if ((pages[BATCH - 1].data?.length ?? 0) < PAGE) return rows;
+  }
+}
+
+export interface StockSnapshotRow { codigo: string; descricao: string; PR: number; SC: number; SP: number }
+
+/**
+ * Leitura rápida para a página de Estoque: só as colunas usadas e as três filiais em paralelo.
+ * PR = saldo da Localização (inventario_itens), SC e SP = estoque do romaneio.
+ */
+export async function getStockSnapshot(): Promise<{ rows: StockSnapshotRow[]; updatedAt: string | null }> {
+  type Row = { codigo: string; descricao?: string; quantidade: number; atualizado_em?: string };
+  const [pr, sc, sp, prDate] = await Promise.all([
+    fetchAllPages<Row>('inventario_itens', 'codigo, descricao, quantidade', 'id'),
+    fetchAllPages<Row>('romaneio_estoque_sc', 'codigo, quantidade, atualizado_em', 'codigo').catch(() => [] as Row[]),
+    fetchAllPages<Row>('romaneio_estoque_cm', 'codigo, quantidade, atualizado_em', 'codigo').catch(() => [] as Row[]),
+    supabase.from('inventarios').select('criado_em').order('criado_em', { ascending: false }).limit(1)
+      .then(({ data }) => data?.[0]?.criado_em as string | undefined, () => undefined),
+  ]);
+  // Data de cada filial = a atualização mais recente dela; o aviso usa a mais antiga das três.
+  const latest = (rows: Row[]) => rows.reduce<number>((m, r) => Math.max(m, Date.parse(r.atualizado_em || '') || 0), 0);
+  const dates = [Date.parse(prDate || '') || 0, latest(sc), latest(sp)].filter(Boolean);
+  const updatedAt = dates.length ? new Date(Math.min(...dates)).toISOString() : null;
+  const toMap = (rows: Row[]) => new Map(rows.map(r => [String(r.codigo || '').trim().toUpperCase(), Number(r.quantidade) || 0]));
+  const scMap = toMap(sc), spMap = toMap(sp);
+  const rows = pr.map(r => {
+    const code = String(r.codigo || '').trim().toUpperCase();
+    return { codigo: r.codigo, descricao: r.descricao || '', PR: Number(r.quantidade) || 0, SC: scMap.get(code) ?? 0, SP: spMap.get(code) ?? 0 };
+  });
+  return { rows, updatedAt };
+}
+
 /**
  * Busca inventário mapeando estoques separados para Paraná (PR) e Santa Catarina (SC)
  */
@@ -1029,6 +1073,17 @@ export async function getItemPrices(): Promise<{ prices: Record<string, ItemPric
   } catch (err) {
     console.warn('Preços manuais indisponíveis (rodou supabase/item_precos.sql?):', err);
     return { prices, available: false };
+  }
+}
+
+/** Grava vários preços de uma vez (envio do CSV do sistema na tela Preços). */
+export async function saveItemPricesBulk(items: { codigo: string; unit: number; jogo: number }[]) {
+  const now = new Date().toISOString();
+  for (let i = 0; i < items.length; i += 500) {
+    const { error } = await supabase.from('item_precos').upsert(
+      items.slice(i, i + 500).map(p => ({ codigo: p.codigo, preco_unit: p.unit, preco_jogo: p.jogo, updated_at: now })),
+      { onConflict: 'codigo' });
+    if (error) throw error;
   }
 }
 

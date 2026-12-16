@@ -1,12 +1,60 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
-import { getInventoryWithStateStock, getItemPrices } from '../lib/supabase';
+import { getItemPrices, getStockSnapshot, ItemPrice, StockSnapshotRow } from '../lib/supabase';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineOf, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import toast, { Toaster } from 'react-hot-toast';
+
+// Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
+const STOCK_CACHE_KEY = '@MK_STOCK_CACHE_v1';
+type StockCache = { at: number; rows: StockSnapshotRow[]; prices: Record<string, ItemPrice>; updatedAt?: string | null };
+
+function readStockCache(): StockCache | null {
+    try {
+        const c = JSON.parse(localStorage.getItem(STOCK_CACHE_KEY) || 'null') as StockCache | null;
+        return c && Array.isArray(c.rows) && c.rows.length ? c : null;
+    } catch { return null; }
+}
+
+function writeStockCache(rows: StockSnapshotRow[], prices: Record<string, ItemPrice>, updatedAt: string | null) {
+    try { localStorage.setItem(STOCK_CACHE_KEY, JSON.stringify({ at: Date.now(), rows, prices, updatedAt })); }
+    catch { /* sem espaço: só não guarda */ }
+}
+
+export function wheelsFromSnapshot(rows: StockSnapshotRow[], prices: Record<string, ItemPrice>) {
+    const map = (k: StockState) => new Map(rows.map(r => [String(r.codigo || '').trim().toUpperCase(), r[k]]));
+    const wheels = buildStockWheels(rows as any, { PR: map('PR'), SC: map('SC'), SP: map('SP') }, prices);
+    indexTires(wheels);
+    return wheels;
+}
+
+// Pneu sem foto usa a de outro com o mesmo desenho de banda (ex.: 96H e 98H N729 WL):
+// tira o índice de carga/velocidade do começo e os hífens para comparar.
+const tireGroups = new Map<string, StockWheel[]>();
+const tireKey = (w: StockWheel) => w.acabamento.replace(/^\d{2,3}[A-Z]{1,2}\b[\s-]*/, '').replace(/-/g, '').trim();
+function indexTires(wheels: StockWheel[]) {
+    tireGroups.clear();
+    for (const w of wheels) {
+        if (w.kind !== 'pneu') continue;
+        const k = tireKey(w);
+        if (k) tireGroups.set(k, [...(tireGroups.get(k) || []), w]);
+    }
+}
+// Só para mostrar na lista (com a etiqueta "ilustrativa"): a foto pode ter outra medida impressa,
+// então não vai no WhatsApp.
+function photoOf(w: StockWheel): ReturnType<typeof getWheelPhotoDetails> & { borrowed?: boolean } {
+    const photo = getWheelPhotoDetails(w.descricao, w.codigo);
+    if (w.kind !== 'pneu' || !photo.isPlaceholder) return photo;
+    for (const peer of tireGroups.get(tireKey(w)) || []) {
+        if (peer.codigo === w.codigo) continue;
+        const other = getWheelPhotoDetails(peer.descricao, peer.codigo);
+        if (!other.isPlaceholder) return { ...other, borrowed: true };
+    }
+    return photo;
+}
 
 const PAGE = 40;
 const MAX_SHARE = 10;
@@ -35,6 +83,7 @@ interface Props { onBackToMenu: () => void; standalone?: boolean }
 export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false }) => {
     const [wheels, setWheels] = useState<StockWheel[] | null>(null);
     const [error, setError] = useState(false);
+    const [updatedAt, setUpdatedAt] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [query, setQuery] = useState('');
     const [chipAros, setChipAros] = useState<string[]>([]);
@@ -49,6 +98,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const [kind, setKind] = useState<StockKind>('roda');
     const [showTop, setShowTop] = useState(false);
     const [compact, setCompact] = useState(false);
+    // Palavras da aba: roda (feminino) ou pneu (masculino)
+    const noun = kind === 'pneu'
+        ? { one: 'pneu', many: 'pneus', none: 'Nenhum pneu encontrado', hint: 'Tente outro aro ou medida', sel: 'selecionado', sels: 'selecionados' }
+        : { one: 'roda', many: 'rodas', none: 'Nenhuma roda encontrada', hint: 'Tente outro aro ou furação', sel: 'selecionada', sels: 'selecionadas' };
     const [headerH, setHeaderH] = useState(0);
     const headerRef = useRef<HTMLElement>(null);
     const compactRef = useRef(false);
@@ -56,7 +109,6 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     // Seleção de várias rodas para mandar juntas no WhatsApp
     const [selecting, setSelecting] = useState(false);
     const [selected, setSelected] = useState<string[]>([]);
-    const [withQty, setWithQty] = useState(false);
     const [, setReadyTick] = useState(0);
     const files = useRef(new Map<string, File | null | undefined>());
     const sentinel = useRef<HTMLDivElement>(null);
@@ -64,12 +116,21 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     useEffect(() => {
         let cancelled = false;
         setError(false);
-        Promise.all([getInventoryWithStateStock(), getItemPrices()])
-            .then(([res, manual]) => {
+        // Mostra na hora a última lista guardada no aparelho e troca pela nova quando chegar.
+        const cached = readStockCache();
+        if (cached) { setWheels(wheelsFromSnapshot(cached.rows, cached.prices)); setUpdatedAt(cached.updatedAt ?? null); }
+        Promise.all([getStockSnapshot(), getItemPrices()])
+            .then(([snap, manual]) => {
                 if (cancelled) return;
-                setWheels(buildStockWheels(res.inventory, { PR: res.prMap, SC: res.scMap, SP: res.cmMap }, manual.prices));
+                setWheels(wheelsFromSnapshot(snap.rows, manual.prices));
+                setUpdatedAt(snap.updatedAt);
+                writeStockCache(snap.rows, manual.prices, snap.updatedAt);
             })
-            .catch(() => { if (!cancelled) setError(true); });
+            .catch(() => {
+                if (cancelled) return;
+                if (cached) toast.error(`Sem conexão: mostrando o estoque de ${new Date(cached.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { id: 'stock-offline' });
+                else setError(true);
+            });
         return () => { cancelled = true; };
     }, [attempt]);
 
@@ -182,7 +243,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const toggleSelect = useCallback((w: StockWheel) => {
         setSelected(list => {
             if (list.includes(w.codigo)) return list.filter(c => c !== w.codigo);
-            if (list.length >= MAX_SHARE) { toast.error(`Máximo de ${MAX_SHARE} rodas por envio`); return list; }
+            if (list.length >= MAX_SHARE) { toast.error(`Máximo de ${MAX_SHARE} fotos por envio`); return list; }
             // Já baixa a foto agora: o celular só abre o compartilhar se for logo após o toque.
             if (!files.current.has(w.codigo)) {
                 files.current.set(w.codigo, undefined);
@@ -194,15 +255,17 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
 
     const exitSelecting = () => { setSelecting(false); setSelected([]); };
     const preparing = selected.some(c => files.current.get(c) === undefined);
+    const selectedPhotos = selected.filter(c => files.current.get(c)).length;
 
     const sendSelected = async () => {
         if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return; }
         const items = selected.map(c => byCode.get(c)).filter((w): w is StockWheel => !!w);
-        const text = items.map(w => `• ${wheelLine(w)}${withQty ? ` — ${STATES.map(s => `${s.id} ${fmt(w.qty[s.id])}`).join(' · ')}` : ''}`).join('\n');
+        // Só as fotos, sem texto junto. O texto da lista só vai quando nenhuma roda tem foto.
+        const text = items.map(w => `• ${wheelLine(w)}`).join('\n');
         const photos = items.map(w => files.current.get(w.codigo)).filter((f): f is File => !!f);
         try {
             if (photos.length && navigator.canShare?.({ files: photos })) {
-                await navigator.share({ files: photos, text });
+                await navigator.share({ files: photos });
             } else if (navigator.share) {
                 await navigator.share({ text });
             } else {
@@ -320,7 +383,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         )}
                     </div>
 
-                    {/* Aro e furação: somem ao rolar para baixo */}
+                    {/* Aro, furação e filial: somem ao rolar para baixo */}
                     <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-out', compact ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')} aria-hidden={compact}>
                     <div className="overflow-hidden min-h-0">
                     <ChipRow label="Aro">
@@ -335,8 +398,6 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             <Chip key={f} active={activeFuras.has(f)} onClick={() => onFura(f)} mono>{f.toLowerCase()}</Chip>
                         ))}
                     </ChipRow>
-                    </div>
-                    </div>
 
                     {/* Estado */}
                     <div className="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar -mx-4 px-4">
@@ -363,9 +424,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                 onClick={clearAll}
                                 className="ml-auto h-9 pl-2.5 pr-3 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/50 active:scale-95 transition-transform"
                             >
-                                <FilterX className="w-4 h-4" /> Limpar filtros
+                                <FilterX className="w-4 h-4" />
+                                <span className="sm:hidden">Limpar</span>
+                                <span className="hidden sm:inline">Limpar filtros</span>
                             </button>
                         )}
+                    </div>
+                    </div>
                     </div>
                 </div>
                 {panelCount > 0 && (
@@ -380,8 +445,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
             <div style={{ height: headerH }} aria-hidden />
 
             {/* LISTA */}
-            <main className={cn('max-w-5xl mx-auto px-3 sm:px-4 pt-3', selecting && 'pb-24')}>
+            <main className={cn('max-w-5xl mx-auto px-3 sm:px-4 pt-3', selecting ? 'pb-56' : 'pb-24')}>
                 {!wheels && !error && <StockLoading />}
+
+                {wheels && updatedAt && <UpdatedNotice at={updatedAt} />}
 
                 {error && (
                     <div className="mt-10 flex flex-col items-center text-center gap-3 text-slate-500">
@@ -396,8 +463,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                 {wheels && results.length === 0 && (
                     <div className="mt-12 flex flex-col items-center text-center gap-2 text-slate-500 px-6">
                         <Search className="w-10 h-10 text-slate-300 dark:text-slate-700" />
-                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Nenhuma roda encontrada</p>
-                        <p className="text-xs">Tente outro aro ou furação{!showZero && ', ou mostre os zerados'}.</p>
+                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{noun.none}</p>
+                        <p className="text-xs">{noun.hint}{!showZero && ', ou mostre os zerados'}.</p>
                         {hasFilters && (
                             <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-cyan-600 text-white text-xs font-bold">Limpar filtros</button>
                         )}
@@ -422,7 +489,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
             </main>
 
             {/* BOTÕES FLUTUANTES: voltar ao topo + selecionar para enviar */}
-            <div className={cn('fixed right-4 z-30 flex items-center gap-2 transition-all', selecting ? 'bottom-[calc(6.5rem+env(safe-area-inset-bottom))]' : 'bottom-[max(1.25rem,env(safe-area-inset-bottom))]')}>
+            <div className={cn('fixed right-4 z-30 flex items-center gap-2 transition-all', selecting ? (selected.length ? 'bottom-[calc(11.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(6.5rem+env(safe-area-inset-bottom))]') : 'bottom-[max(1.25rem,env(safe-area-inset-bottom))]')}>
                 <AnimatePresence>
                     {showTop && (
                         <motion.button
@@ -441,7 +508,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                     <button
                         onClick={() => setSelecting(true)}
                         className="h-12 pl-3.5 pr-4 rounded-2xl bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 flex items-center gap-2 text-sm font-black active:scale-90 transition-transform"
-                        aria-label="Selecionar rodas para enviar"
+                        aria-label={`Selecionar ${noun.many} para enviar`}
                     >
                         <Share2 className="w-5 h-5" /> Enviar
                     </button>
@@ -459,15 +526,37 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         className="fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                     >
                         <div className="max-w-5xl mx-auto px-4 pt-3 flex flex-col gap-2.5">
-                            <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-baseline justify-between gap-3">
                                 <p className="text-sm font-black text-slate-800 dark:text-slate-100">
-                                    {selected.length === 0 ? 'Toque nas rodas para escolher' : `${selected.length} ${selected.length === 1 ? 'selecionada' : 'selecionadas'}`}
+                                    {selected.length === 0 ? `Toque nos ${kind === 'pneu' ? 'pneus' : 'cartões'} para escolher` : `${selected.length} ${selected.length === 1 ? 'item' : 'itens'} · máx. ${MAX_SHARE}`}
                                 </p>
-                                <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
-                                    <input type="checkbox" checked={withQty} onChange={e => setWithQty(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
-                                    Mandar estoque
-                                </label>
+                                {selected.length > 0 && (
+                                    <p className="text-[11px] font-bold text-slate-400 shrink-0">
+                                        Vai: {selectedPhotos} {selectedPhotos === 1 ? 'foto' : 'fotos'}, sem texto
+                                    </p>
+                                )}
                             </div>
+                            {/* Prévia: as fotos que vão no WhatsApp, na ordem; toque para tirar */}
+                            {selected.length > 0 && (
+                                <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-0.5">
+                                    {selected.map(c => byCode.get(c)).filter((w): w is StockWheel => !!w).map(w => (
+                                        <button
+                                            key={w.codigo}
+                                            onClick={() => toggleSelect(w)}
+                                            className="relative shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                                            aria-label={`Tirar ${w.descricao}`}
+                                        >
+                                            <WheelPhoto wheel={w} className="w-full h-full" />
+                                            {files.current.get(w.codigo) === null && (
+                                                <span className="absolute inset-x-0 bottom-0 bg-amber-500/90 text-white text-[8px] font-black text-center leading-3 py-px">SEM FOTO</span>
+                                            )}
+                                            <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/70 text-white flex items-center justify-center">
+                                                <X className="w-2.5 h-2.5 stroke-[3]" />
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             <div className="flex gap-2">
                                 <button onClick={exitSelecting} className="h-12 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300">
                                     Cancelar
@@ -554,7 +643,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                     Limpar
                                 </button>
                                 <button onClick={() => { setFiltersOpen(false); window.scrollTo({ top: 0 }); }} className="flex-1 h-12 rounded-2xl bg-cyan-600 text-white text-sm font-black shadow-lg shadow-cyan-600/25">
-                                    Ver {fmt(results.length)} {results.length === 1 ? 'roda' : 'rodas'}
+                                    Ver {fmt(results.length)} {results.length === 1 ? noun.one : noun.many}
                                 </button>
                             </div>
                         </motion.div>
@@ -601,13 +690,17 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
  * Manda a foto (como arquivo, não link) para o WhatsApp ou outro app pelo menu de compartilhar do celular.
  * Sem esse menu (computador), copia a imagem para colar na conversa.
  */
+// Nome do modelo como deve aparecer (o sistema grava sem acento)
+const MODEL_NAMES: Record<string, string> = { GAUCHA: 'GAÚCHA' };
+const modelName = (model: string) => MODEL_NAMES[model] ?? model;
+
 const wheelLine = (w: StockWheel) => w.kind === 'pneu'
     ? `PNEU ${w.medida} ${w.acabamento}`.trim()
-    : [w.model, w.medida || `${w.aro}"`, w.furacao, w.et && `ET${w.et}`, w.acabamento].filter(Boolean).join(' ');
+    : [modelName(w.model), w.medida || `${w.aro}"`, w.furacao, w.et && `ET${w.et}`, w.acabamento].filter(Boolean).join(' ');
 
 /** Baixa a foto da roda como arquivo; null se não tiver foto ou falhar. */
 async function photoFile(w: StockWheel): Promise<File | null> {
-    const photo = getWheelPhotoDetails(w.descricao, w.codigo);
+    const photo = getWheelPhotoDetails(w.descricao, w.codigo); // nunca a emprestada
     if (photo.isPlaceholder) return null;
     try {
         const blob = await fetch(photo.url, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error(); return r.blob(); });
@@ -624,10 +717,10 @@ const INSECURE_MSG = 'Compartilhar só funciona no site publicado (https). Pelo 
 async function sharePhoto(w: StockWheel) {
     if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return; }
     const file = await photoFile(w);
-    if (!file) { toast.error('Essa roda não tem foto'); return; }
+    if (!file) { toast.error(w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto'); return; }
     try {
         if (navigator.canShare?.({ files: [file] })) {
-            await navigator.share({ files: [file], text: wheelLine(w) });
+            await navigator.share({ files: [file] });
             return;
         }
         // Área de transferência só aceita PNG
@@ -646,6 +739,26 @@ async function toPng(blob: Blob): Promise<Blob> {
     canvas.getContext('2d')!.drawImage(bmp, 0, 0);
     return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error()), 'image/png'));
 }
+
+/** Aviso de quando o estoque foi atualizado; fica amarelo se passou de 2 dias. */
+const UpdatedNotice: React.FC<{ at: string }> = ({ at }) => {
+    const d = new Date(at);
+    if (Number.isNaN(d.getTime())) return null;
+    const old = Date.now() - d.getTime() > 2 * 24 * 3600 * 1000;
+    const today = d.toDateString() === new Date().toDateString();
+    const when = today
+        ? `hoje às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+        : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    return (
+        <p className={cn(
+            'mb-2.5 mx-1 text-[11px] font-bold flex items-center gap-1.5',
+            old ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+        )}>
+            <RefreshCw className="w-3 h-3" />
+            Estoque atualizado {when}{old && ' · pode estar desatualizado'}
+        </p>
+    );
+};
 
 const LOADING_STEPS = ['Buscando rodas e pneus', 'Somando estoque do PR', 'Conferindo SC e SP', 'Separando por linha'];
 
@@ -745,7 +858,7 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; chi
 );
 
 export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = ({ wheel, className }) => {
-    const photo = useMemo(() => getWheelPhotoDetails(wheel.descricao, wheel.codigo), [wheel]);
+    const photo = useMemo(() => photoOf(wheel), [wheel]);
     const [failed, setFailed] = useState(false);
     // Pneu sem foto cadastrada (ou que não carregou): desenho de pneu.
     if (wheel.kind === 'pneu' && (photo.isPlaceholder || failed)) {
@@ -759,7 +872,10 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
     }
     const empty = photo.isPlaceholder || failed;
     return (
-        <div className={cn('rounded-2xl bg-gradient-to-b from-slate-50 to-slate-200/70 dark:from-slate-800 dark:to-slate-950 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center overflow-hidden', className)}>
+        <div className={cn('relative rounded-2xl bg-gradient-to-b from-slate-50 to-slate-200/70 dark:from-slate-800 dark:to-slate-950 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center overflow-hidden', className)}>
+            {photo.borrowed && !empty && (
+                <span className="absolute inset-x-0 bottom-0 z-10 bg-slate-900/75 text-white text-[8px] font-black uppercase tracking-wider text-center py-0.5 pointer-events-none">Ilustrativa</span>
+            )}
             {empty ? (
                 <div className="flex flex-col items-center text-slate-300 dark:text-slate-600">
                     <Disc3 className="w-1/3 h-1/3 min-w-8 min-h-8" strokeWidth={1.4} />
@@ -820,13 +936,13 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
-            <h2 className="text-[17px] font-black tracking-tight text-slate-900 dark:text-white leading-tight truncate">{w.model}</h2>
+            <h2 className="text-[17px] font-black tracking-tight text-slate-900 dark:text-white leading-tight truncate">{modelName(w.model)}</h2>
             <p className="mt-0.5 text-[12.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
                 {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
             </p>
             {w.preco && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
-                    <span className="text-[15px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{brl(w.preco.jogo)}<span className="text-[10px] font-bold text-emerald-700/70 dark:text-emerald-400/70 ml-0.5">jogo</span></span>
+                    <span className="text-[15px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{brl(w.preco.jogo)}<span className="text-[10px] font-bold text-emerald-700/70 dark:text-emerald-400/70 ml-0.5">jogo (4 un)</span></span>
                     <span className="text-[11px] font-bold text-slate-400 tabular-nums">{brl(w.preco.unit)} un</span>
                 </p>
             )}

@@ -1,9 +1,9 @@
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Check, CircleDollarSign, Loader2, RotateCcw, Search, X } from 'lucide-react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowLeft, Check, CircleDollarSign, FileUp, Loader2, RotateCcw, Search, X } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
-import { getInventoryWithStateStock, getItemPrices, ItemPrice, saveItemPrice } from '../lib/supabase';
-import { buildStockWheels, matchesStockQuery, parseStockQuery, StockKind, StockWheel } from '../utils/stockSearch';
-import { WheelPhoto } from './StockModule';
+import { getItemPrices, getStockSnapshot, ItemPrice, saveItemPrice, saveItemPricesBulk } from '../lib/supabase';
+import { matchesStockQuery, parseStockQuery, StockKind, StockWheel } from '../utils/stockSearch';
+import { WheelPhoto, wheelsFromSnapshot } from './StockModule';
 import { cn } from '../utils';
 
 const PAGE = 60;
@@ -19,6 +19,21 @@ function parseMoney(text: string): number | null {
 }
 
 type View = 'sem' | 'todas';
+
+/** Lê o relatório RGM568 exportado em CSV (separador ";", texto Latin-1): Produto, Preco, PrecoJogo. */
+function parsePriceCsv(text: string) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    const header = (lines[0] || '').split(';').map(h => h.trim().toLowerCase());
+    const [iCode, iUnit, iJogo] = ['produto', 'preco', 'precojogo'].map(n => header.indexOf(n));
+    if (iCode < 0 || iUnit < 0) return null;
+    return lines.slice(1).flatMap(line => {
+        const cells = line.split(';');
+        const codigo = cells[iCode]?.trim().toUpperCase();
+        const unit = parseMoney(cells[iUnit] || '');
+        if (!codigo || unit === null) return [];
+        return [{ codigo, unit, jogo: (iJogo >= 0 ? parseMoney(cells[iJogo] || '') : null) ?? Math.round(unit * 400) / 100 }];
+    });
+}
 
 /**
  * Admin: colocar preço nas rodas e pneus que ficaram sem preço do PDF,
@@ -36,11 +51,11 @@ export const AdminPricesPanel: React.FC<{ onBack: () => void }> = ({ onBack }) =
     const deferred = useDeferredValue(query);
 
     const load = async () => {
-        const [inv, prices] = await Promise.all([getInventoryWithStateStock(), getItemPrices()]);
+        const [snap, prices] = await Promise.all([getStockSnapshot(), getItemPrices()]);
         setManual(prices.prices);
         setAvailable(prices.available);
         // Sem os manuais aqui: assim o cartão sabe qual é o preço do PDF por baixo.
-        setWheels(buildStockWheels(inv.inventory, { PR: inv.prMap, SC: inv.scMap, SP: inv.cmMap }));
+        setWheels(wheelsFromSnapshot(snap.rows, {}));
     };
     useEffect(() => { void load(); }, []);
 
@@ -53,6 +68,38 @@ export const AdminPricesPanel: React.FC<{ onBack: () => void }> = ({ onBack }) =
     ), [scoped, view, manual, parsed]);
 
     useEffect(() => { setLimit(PAGE); }, [kind, view, onlyStock, parsed]);
+
+    // Envio do CSV do sistema: grava só o que mudou em relação ao preço que já vale.
+    const fileInput = useRef<HTMLInputElement>(null);
+    const [importing, setImporting] = useState(false);
+    const importCsv = async (file: File) => {
+        if (!available) { toast.error('Falta criar a tabela de preços no Supabase'); return; }
+        setImporting(true);
+        try {
+            const rows = parsePriceCsv(new TextDecoder('iso-8859-1').decode(await file.arrayBuffer()));
+            if (!rows) { toast.error('Esse arquivo não parece o relatório de preços (faltam as colunas Produto e Preco)'); return; }
+            const byCode = new Map<string, StockWheel>((wheels || []).map(w => [w.codigo.toUpperCase(), w]));
+            let same = 0, unknown = 0;
+            const changes = rows.filter(r => {
+                const w = byCode.get(r.codigo);
+                if (!w) { unknown++; return false; }
+                const current = manual[w.codigo] ?? w.preco;
+                if (current && Math.abs(current.unit - r.unit) < 0.01 && Math.abs(current.jogo - r.jogo) < 0.01) { same++; return false; }
+                return true;
+            }).map(r => ({ ...r, codigo: byCode.get(r.codigo)!.codigo }));
+            if (changes.length) await saveItemPricesBulk(changes);
+            setManual(m => ({ ...m, ...Object.fromEntries(changes.map(c => [c.codigo, { unit: c.unit, jogo: c.jogo }])) }));
+            toast.success(
+                `${changes.length} ${changes.length === 1 ? 'preço atualizado' : 'preços atualizados'} · ${same} iguais` +
+                (unknown ? ` · ${unknown} códigos fora do estoque` : ''),
+                { duration: 6000 });
+        } catch {
+            toast.error('Não foi possível gravar os preços');
+        } finally {
+            setImporting(false);
+            if (fileInput.current) fileInput.current.value = '';
+        }
+    };
 
     const save = async (w: StockWheel, unit: number | null) => {
         const price = unit === null ? null : { unit, jogo: Math.round(unit * 4 * 100) / 100 };
@@ -123,6 +170,16 @@ export const AdminPricesPanel: React.FC<{ onBack: () => void }> = ({ onBack }) =
                             <input type="checkbox" checked={onlyStock} onChange={e => setOnlyStock(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
                             Só com estoque
                         </label>
+                        <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void importCsv(f); }} />
+                        <button
+                            onClick={() => fileInput.current?.click()}
+                            disabled={!wheels || importing}
+                            className="ml-auto h-8 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                            title="Relatório RGM568 exportado em CSV"
+                        >
+                            {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+                            Enviar CSV
+                        </button>
                     </div>
                 </div>
             </header>

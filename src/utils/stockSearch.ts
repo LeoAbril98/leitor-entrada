@@ -27,6 +27,11 @@ export interface StockWheel {
 const normalize = (text: string) =>
     text.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
+// Descrição de pneu vem cortada do sistema ("LETRAS BRAN"): completa o que dá para ler.
+const fixTireText = (text: string) => text
+    .replace(/\bLETRAS?\s+BRAN[A-Z]*\b\.?/g, 'LETRAS BRANCAS')
+    .replace(/\s+/g, ' ').trim();
+
 // '5X114,3' e '5X114.3' viram '5X114', para quem digita só 5x114.
 const furacaoKey = (furos: string, pcd: string) => `${furos}X${pcd.split(/[.,]/)[0]}`;
 
@@ -55,11 +60,12 @@ export function buildStockWheels(
 
         const tire = parseTire(descricao);
         if (tire) {
+            const acabamento = fixTireText(tire.rest);
             wheels.push({
                 kind: 'pneu', codigo: item.codigo, descricao,
                 model: `${tire.size} R${tire.aro}`,
                 aro: tire.aro, medida: `${tire.size} R${tire.aro}`, et: '', furacao: '', furacaoKeys: [],
-                pneu: tire.size, acabamento: tire.rest, qty, total, search,
+                pneu: tire.size, acabamento, qty, total, search: `${search} ${normalize(acabamento)}`,
             });
             continue;
         }

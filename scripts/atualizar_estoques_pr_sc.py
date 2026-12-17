@@ -168,7 +168,12 @@ def parse_xml_items(xml_path: Path):
     if detail is None:
         return (empresa, filial, equipe, depositos_xml, items)
 
-    for rec in detail.findall("record"):
+    records = detail.findall("record")
+    # Relatorio RGM961: uma linha por deposito (ALMOX, DEF, CONS) e coluna de reservados.
+    if any(rec.find("det-deposito") is not None for rec in records):
+        return (empresa, filial, equipe, "RGM961", parse_rgm961_records(records))
+
+    for rec in records:
         codigo_el = rec.find("det-produto")
         if codigo_el is None or not _get_text(codigo_el):
             continue 
@@ -185,6 +190,62 @@ def parse_xml_items(xml_path: Path):
         )
 
     return (empresa, filial, equipe, depositos_xml, items)
+
+# Deposito do RGM961 -> campo enviado ao Supabase (supabase/estoque_detalhes.sql).
+# ALMOX = rodas boas (quantidade, ja inclui as reservadas); DEF = com defeito; CONS = consignado.
+DEPOSITOS_RGM961 = {"ALMOX": "quantidade", "DEF": "defeito", "CONS": "consignado"}
+CAMPOS_DETALHE = ("reservado", "defeito", "consignado")
+
+
+def parse_rgm961_records(records):
+    """Linhas do RGM961 viram itens com quantidade, reservado, defeito e consignado.
+    O custo do relatorio e ignorado: nunca vai para o Supabase."""
+    items = []
+    ignorados = set()
+    for rec in records:
+        codigo = _get_text(rec.find("det-material-a"))
+        if not codigo:
+            continue
+        deposito = _get_text(rec.find("det-deposito")).upper()
+        campo = DEPOSITOS_RGM961.get(deposito)
+        if not campo:
+            ignorados.add(deposito or "(vazio)")
+            continue
+        qtd = parse_qty_br(_get_text(rec.find("det-quantidade")))
+        item = {
+            "codigo": codigo, "descricao": _get_text(rec.find("det-descricao")),
+            "quantidade": 0, "reservado": 0, "defeito": 0, "consignado": 0,
+            "local": _get_text(rec.find("det-prateleira")),
+        }
+        item[campo] = qtd
+        if campo == "quantidade":
+            item["reservado"] = parse_qty_br(_get_text(rec.find("det-reservados")))
+        items.append(item)
+    if ignorados:
+        print(f"⚠️ Depositos ignorados no RGM961: {', '.join(sorted(ignorados))}", flush=True)
+    return items
+
+
+def somar_por_codigo(items, origem):
+    """Junta as linhas do mesmo codigo (o RGM961 traz uma por deposito)."""
+    por_codigo = {}
+    for item in items:
+        codigo = item["codigo"].strip().upper()
+        if not codigo:
+            raise RuntimeError(f"Codigo {origem} vazio. Estoque anterior preservado.")
+        campos = ("quantidade",) + tuple(c for c in CAMPOS_DETALHE if c in item)
+        for campo in campos:
+            if item[campo] < 0:
+                raise RuntimeError(f"Quantidade {origem} negativa para {codigo}. Revise o XML.")
+        atual = por_codigo.get(codigo)
+        if atual is None:
+            por_codigo[codigo] = {**item, "codigo": codigo}
+            continue
+        for campo in campos:
+            atual[campo] = atual.get(campo, 0) + item[campo]
+        if not atual.get("local") and item.get("local"):
+            atual["local"] = item["local"]
+    return list(por_codigo.values())
 
 # =========================
 # 3) ENVIAR SUPABASE
@@ -261,16 +322,17 @@ def enviar_para_supabase(meta, items):
     print("🧹 Limpando itens antigos de inventario_itens...", flush=True)
     _sb_delete_all_itens()
 
-    # Prepara os novos itens vinculados ao mesmo ID
+    # Prepara os novos itens vinculados ao mesmo ID (uma linha por codigo)
     rows = [
         {
             "inventario_id": inv_id,
             "codigo": it["codigo"],
             "descricao": it["descricao"],
             "quantidade": it["quantidade"],
-            "local": it["local"],
+            "local": it.get("local", ""),
+            **{c: it[c] for c in CAMPOS_DETALHE if c in it},
         }
-        for it in items
+        for it in (somar_por_codigo(items, "PR") if any(c in it for it in items for c in CAMPOS_DETALHE) else items)
     ]
 
     # Insere os itens novos em lotes
@@ -310,21 +372,15 @@ def pipeline_atualizar(grupo_ini="050", grupo_fin="051", situacao="A", deposito=
 def preparar_itens_filial(items, arquivo_origem, origem):
     if not items:
         raise RuntimeError(f"XML {origem} sem itens. Estoque anterior preservado.")
-    por_codigo = {}
-    for item in items:
-        codigo = item["codigo"].strip().upper()
-        if not codigo:
-            raise RuntimeError(f"Codigo {origem} vazio. Estoque anterior preservado.")
-        quantidade = item["quantidade"]
-        if quantidade < 0:
-            raise RuntimeError(f"Quantidade {origem} negativa para {codigo}. Revise o XML.")
-        if codigo not in por_codigo:
-            por_codigo[codigo] = {
-                "codigo": codigo, "descricao": item["descricao"],
-                "quantidade": 0, "arquivo_origem": arquivo_origem,
-            }
-        por_codigo[codigo]["quantidade"] += quantidade
-    return list(por_codigo.values())
+    detalhe = [c for c in CAMPOS_DETALHE if any(c in it for it in items)]
+    return [
+        {
+            "codigo": it["codigo"], "descricao": it["descricao"],
+            "quantidade": it["quantidade"], "arquivo_origem": arquivo_origem,
+            **{c: it.get(c, 0) for c in detalhe},
+        }
+        for it in somar_por_codigo(items, origem)
+    ]
 
 
 def preparar_itens_sc(items, arquivo_origem):
@@ -358,8 +414,9 @@ def enviar_estoque_filial(items, xml_path, origem):
 
     # Somente depois do envio, zere itens ausentes do novo relatorio.
     ausentes = sorted(anteriores - {row["codigo"] for row in rows})
+    detalhe = {c: 0 for c in CAMPOS_DETALHE if rows and c in rows[0]}
     zeros = [
-        {"codigo": codigo, "quantidade": 0, "arquivo_origem": Path(xml_path).name}
+        {"codigo": codigo, "quantidade": 0, "arquivo_origem": Path(xml_path).name, **detalhe}
         for codigo in ausentes
     ]
     for batch in _chunks(zeros, BATCH_SIZE):

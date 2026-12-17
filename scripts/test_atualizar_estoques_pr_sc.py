@@ -24,6 +24,49 @@ with patch.dict(sys.modules, {
 
 
 class StockTests(unittest.TestCase):
+    def test_rgm961_separa_deposito_reservados_e_ignora_custo(self):
+        import tempfile
+        rec = lambda cod, dep, qtd, res='': (
+            f'<record><det-material-a><![CDATA[{cod}]]></det-material-a>'
+            f'<det-descricao><![CDATA[Roda {cod}]]></det-descricao>'
+            f'<det-reservados><![CDATA[{res}]]></det-reservados>'
+            f'<det-deposito><![CDATA[{dep}]]></det-deposito>'
+            f'<det-quantidade><![CDATA[  {qtd},000]]></det-quantidade>'
+            f'<det-prateleira><![CDATA[C2]]></det-prateleira>'
+            f'<det-custo-unitario><![CDATA[89,19]]></det-custo-unitario></record>')
+        xml = ('<?xml version="1.0" encoding="ISO-8859-1" ?><relatorio><header>'
+               '<cab-empresa><![CDATA[MK]]></cab-empresa><cab-filial><![CDATA[PR]]></cab-filial></header><detail>'
+               + rec('C9', 'ALMOX', 26) + rec('C9', 'DEF', 1)
+               + rec('E55', 'ALMOX', 3, '2,000') + rec('E56', 'ALMOX', 21) + rec('E56', 'CONS', 2)
+               + rec('X1', 'OUTRO', 5) + '</detail></relatorio>')
+        with tempfile.NamedTemporaryFile('w', suffix='.xml', delete=False, encoding='latin-1') as f:
+            f.write(xml)
+        _, _, _, formato, items = robot.parse_xml_items(Path(f.name))
+        self.assertEqual(formato, 'RGM961')
+        rows = {r['codigo']: r for r in robot.preparar_itens_filial(items, 'r.xml', 'SC')}
+        self.assertEqual(set(rows), {'C9', 'E55', 'E56'})
+        self.assertEqual((rows['C9']['quantidade'], rows['C9']['defeito']), (26, 1))
+        self.assertEqual((rows['E55']['quantidade'], rows['E55']['reservado']), (3, 2))
+        self.assertEqual((rows['E56']['quantidade'], rows['E56']['consignado']), (21, 2))
+        self.assertFalse(any('custo' in k for r in rows.values() for k in r))
+
+    def test_rgm961_pr_uma_linha_por_codigo(self):
+        items = [
+            {'codigo': 'C9', 'descricao': 'R', 'quantidade': 26, 'reservado': 0, 'defeito': 0, 'consignado': 0, 'local': 'C2'},
+            {'codigo': 'C9', 'descricao': 'R', 'quantidade': 0, 'reservado': 0, 'defeito': 1, 'consignado': 0, 'local': ''},
+        ]
+        get = Mock(status_code=200)
+        get.json.return_value = [{'id': 7}]
+        with patch.object(robot, '_sb_headers', return_value={}), \
+             patch.object(robot.requests, 'get', create=True, return_value=get), \
+             patch.object(robot.requests, 'patch', create=True), \
+             patch.object(robot, '_sb_delete_all_itens'), \
+             patch.object(robot, '_sb_upsert_batch') as upsert:
+            robot.enviar_para_supabase(('MK', 'PR', '', 'ALMOX'), items)
+        rows = upsert.call_args[0][1]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['quantidade'], rows[0]['defeito'], rows[0]['local']), (26, 1, 'C2'))
+
     def test_normaliza_e_soma_codigos(self):
         rows = robot.preparar_itens_sc([
             {'codigo': ' ab ', 'descricao': 'Roda', 'quantidade': 2},

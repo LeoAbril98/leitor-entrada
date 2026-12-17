@@ -1020,7 +1020,7 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
                         <div
                             key={id}
                             className={cn(
-                                'h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 border transition-colors',
+                                'h-14 rounded-xl flex flex-col items-center justify-center gap-1 border transition-colors',
                                 focus === id ? 'border-mkr-400 dark:border-mkr-700' : 'border-transparent',
                                 n > 0 ? 'bg-zinc-100 dark:bg-zinc-800/80' : 'bg-zinc-50/50 dark:bg-zinc-800/30 opacity-50'
                             )}
@@ -1029,7 +1029,7 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
                             <span className="flex items-center gap-1 text-[11px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                                 <Flag className="w-4.5 h-3.5" />{id}
                             </span>
-                            <span className="text-[24px] font-black tabular-nums leading-none text-zinc-900 dark:text-white">{fmt(n)}</span>
+                            <span className="text-[20px] font-black tabular-nums leading-none text-zinc-900 dark:text-white">{fmt(n)}</span>
                         </div>
                     );
                 })}

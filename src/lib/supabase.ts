@@ -1126,6 +1126,32 @@ export async function getPriceTable(): Promise<PriceTable | null> {
   return data ? { titulo: data.titulo, secoes: (data.secoes || []) as PriceSection[] } : null;
 }
 
+/** Ficha técnica da roda (supabase/rodas_ficha.sql). aro '' = vale para todos os aros do modelo. */
+export interface WheelSpec {
+  modelo: string; aro: string; furacao: string;
+  cubo: number | null; cubo_tipo: 'especifico' | 'anel' | null; aneis: string | null;
+  carga_kg: number | null; assentamento: 'conico' | 'esferico' | 'plano' | null; obs: string | null;
+}
+
+export async function getWheelSpecs(): Promise<WheelSpec[]> {
+  const { data, error } = await supabase.from('rodas_ficha')
+    .select('modelo, aro, furacao, cubo, cubo_tipo, aneis, carga_kg, assentamento, obs').limit(5000);
+  if (error) throw error;
+  return (data || []).map(r => ({ ...r, cubo: r.cubo == null ? null : Number(r.cubo) })) as WheelSpec[];
+}
+
+export async function saveWheelSpec(spec: WheelSpec) {
+  const { error } = await supabase.from('rodas_ficha')
+    .upsert({ ...spec, updated_at: new Date().toISOString() }, { onConflict: 'modelo,aro,furacao' });
+  if (error) throw error;
+}
+
+export async function deleteWheelSpec(spec: Pick<WheelSpec, 'modelo' | 'aro' | 'furacao'>) {
+  const { error } = await supabase.from('rodas_ficha').delete()
+    .eq('modelo', spec.modelo).eq('aro', spec.aro).eq('furacao', spec.furacao);
+  if (error) throw error;
+}
+
 /** Grava vários preços de uma vez (envio do CSV do sistema na tela Preços). */
 export async function saveItemPricesBulk(items: { codigo: string; unit: number; jogo: number }[]) {
   const now = new Date().toISOString();

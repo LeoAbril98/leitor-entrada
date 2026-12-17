@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { getItemPrices, getStockSnapshot, ItemPrice, StockSnapshotRow } from '../lib/supabase';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
@@ -98,6 +98,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [kind, setKind] = useState<StockKind>('roda');
     const [prices, setPrices] = useState(false);
+    // Modo escuro: mesma escolha do app (localStorage 'theme'); sem escolha, segue o celular.
+    const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+    const toggleDark = () => setDark(d => {
+        const next = !d;
+        document.documentElement.classList.toggle('dark', next);
+        localStorage.setItem('theme', next ? 'dark' : 'light');
+        return next;
+    });
     const [showTop, setShowTop] = useState(false);
     const [compact, setCompact] = useState(false);
     // Palavras da aba: roda (feminino) ou pneu (masculino)
@@ -298,10 +306,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const visible = results.slice(0, limit);
 
     return (
-        <div className="min-h-screen bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors pb-10">
+        <div className="min-h-screen bg-[#F2F2F3] dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 transition-colors pb-10">
             <Toaster position="top-center" />
             {/* HEADER + FILTROS (fixos no topo) */}
-            <header ref={headerRef} className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 fixed top-0 inset-x-0 z-20 shadow-sm">
+            <header ref={headerRef} className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 fixed top-0 inset-x-0 z-20 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
@@ -310,22 +318,22 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             ) : (
                             <button
                                 onClick={onBackToMenu}
-                                className="p-2 shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-bold flex items-center gap-2 shadow-sm"
+                                className="p-2 shrink-0 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors font-bold flex items-center gap-2 shadow-sm"
                                 aria-label="Voltar ao menu"
                             >
                                 <ArrowLeft className="w-5 h-5" />
                                 <span className="hidden sm:inline text-sm">Menu</span>
                             </button>
                             )}
-                            <h1 className="hidden sm:flex text-lg font-black text-slate-800 dark:text-slate-100 items-center gap-2">
-                                <span className="p-1.5 bg-cyan-50 dark:bg-cyan-950/60 rounded-lg text-cyan-600 dark:text-cyan-400 border border-cyan-200/60 dark:border-cyan-800/60">
+                            <h1 className="hidden sm:flex text-lg font-black text-zinc-800 dark:text-zinc-100 items-center gap-2">
+                                <span className="p-1.5 bg-mkr-50 dark:bg-mkr-950/60 rounded-lg text-mkr-600 dark:text-mkr-400 border border-mkr-200/60 dark:border-mkr-800/60">
                                     <Boxes className="w-4 h-4" />
                                 </span>
                                 Estoque
                             </h1>
                         </div>
                         <div className="flex-1 flex justify-center min-w-0">
-                            <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800" role="tablist">
+                            <div className="flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800" role="tablist">
                                 {(['roda', 'pneu'] as const).map(k => (
                                     <button
                                         key={k}
@@ -334,7 +342,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                         onClick={() => switchKind(k)}
                                         className={cn(
                                             'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
-                                            !prices && kind === k ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                            !prices && kind === k ? 'bg-white dark:bg-zinc-900 text-mkr-700 dark:text-mkr-300 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
                                         )}
                                     >
                                         {k === 'roda' ? 'Rodas' : 'Pneus'}
@@ -346,35 +354,44 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                     onClick={() => { if (!prices) { exitSelecting(); clearAll(); setPrices(true); window.scrollTo({ top: 0 }); } }}
                                     className={cn(
                                         'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
-                                        prices ? 'bg-white dark:bg-slate-900 text-[#C62828] dark:text-red-400 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                        prices ? 'bg-white dark:bg-zinc-900 text-mkr-600 dark:text-red-400 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
                                     )}
                                 >
                                     Preços
                                 </button>
                             </div>
                         </div>
+                        {prices ? (
+                        <button
+                            onClick={toggleDark}
+                            className="h-10 w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
+                            aria-label={dark ? 'Usar modo claro' : 'Usar modo escuro'}
+                        >
+                            {dark ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
+                        </button>
+                        ) : (
                         <button
                             onClick={() => setFiltersOpen(true)}
                             className={cn(
-                                prices && 'invisible',
                                 'relative h-10 min-w-10 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-bold border transition-colors shrink-0',
                                 panelCount > 0
-                                    ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25'
-                                    : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-600 dark:text-slate-300'
+                                    ? 'bg-mkr-600 border-mkr-600 text-white shadow-md shadow-mkr-600/25'
+                                    : 'bg-zinc-100 dark:bg-zinc-800 border-transparent text-zinc-600 dark:text-zinc-300'
                             )}
                             aria-label="Abrir filtros"
                         >
                             <SlidersHorizontal className="w-4.5 h-4.5" />
                             <span className="hidden sm:inline">Filtros</span>
                             {panelCount > 0 && (
-                                <span className="min-w-5 h-5 px-1 rounded-full bg-white text-cyan-700 text-[11px] font-black flex items-center justify-center">{panelCount}</span>
+                                <span className="min-w-5 h-5 px-1 rounded-full bg-white text-mkr-700 text-[11px] font-black flex items-center justify-center">{panelCount}</span>
                             )}
                         </button>
+                        )}
                     </div>
 
                     {/* Busca */}
                     <div className="relative mt-3">
-                        <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -tranzinc-y-1/2 text-zinc-400 pointer-events-none" />
                         <input
                             value={query}
                             onChange={e => setQuery(e.target.value)}
@@ -385,12 +402,12 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             autoCorrect="off"
                             spellCheck={false}
                             onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                            className="w-full h-12 pl-11 pr-11 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-cyan-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-base font-semibold placeholder:font-medium placeholder:text-slate-400 transition-colors"
+                            className="w-full h-12 pl-11 pr-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-transparent focus:border-mkr-500 focus:bg-white dark:focus:bg-zinc-900 outline-none text-base font-semibold placeholder:font-medium placeholder:text-zinc-400 transition-colors"
                         />
                         {hasFilters && (
                             <button
                                 onClick={clearAll}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                className="absolute right-2 top-1/2 -tranzinc-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700"
                                 aria-label="Limpar busca e filtros"
                             >
                                 <X className="w-4 h-4" />
@@ -416,7 +433,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
 
                     {/* Estado */}
                     <div className="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar -mx-4 px-4">
-                        <div className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
+                        <div className="flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 shrink-0">
                             {(['ALL', ...STATES.map(s => s.id)] as const).map(id => {
                                 const s = STATES.find(x => x.id === id);
                                 return (
@@ -425,7 +442,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                         onClick={() => setState(id)}
                                         className={cn(
                                             'h-8 px-3 rounded-[10px] text-xs font-bold flex items-center gap-1.5 transition-colors',
-                                            state === id ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                            state === id ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
                                         )}
                                     >
                                         {s && <s.Flag className="w-4 h-3" />}
@@ -472,22 +489,22 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                 {wheels && updatedAt && <UpdatedNotice at={updatedAt} />}
 
                 {error && (
-                    <div className="mt-10 flex flex-col items-center text-center gap-3 text-slate-500">
-                        <CircleSlash className="w-10 h-10 text-slate-300" />
+                    <div className="mt-10 flex flex-col items-center text-center gap-3 text-zinc-500">
+                        <CircleSlash className="w-10 h-10 text-zinc-300" />
                         <p className="text-sm font-semibold">Não foi possível carregar o estoque.</p>
-                        <button onClick={() => setAttempt(a => a + 1)} className="h-10 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-bold flex items-center gap-2">
+                        <button onClick={() => setAttempt(a => a + 1)} className="h-10 px-4 rounded-xl bg-zinc-900 dark:bg-zinc-800 text-white text-sm font-bold flex items-center gap-2">
                             <RefreshCw className="w-4 h-4" /> Tentar de novo
                         </button>
                     </div>
                 )}
 
                 {wheels && results.length === 0 && (
-                    <div className="mt-12 flex flex-col items-center text-center gap-2 text-slate-500 px-6">
-                        <Search className="w-10 h-10 text-slate-300 dark:text-slate-700" />
-                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{noun.none}</p>
+                    <div className="mt-12 flex flex-col items-center text-center gap-2 text-zinc-500 px-6">
+                        <Search className="w-10 h-10 text-zinc-300 dark:text-zinc-700" />
+                        <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{noun.none}</p>
                         <p className="text-xs">{noun.hint}{!showZero && ', ou mostre os zerados'}.</p>
                         {hasFilters && (
-                            <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-cyan-600 text-white text-xs font-bold">Limpar filtros</button>
+                            <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-mkr-600 text-white text-xs font-bold">Limpar filtros</button>
                         )}
                     </div>
                 )}
@@ -518,7 +535,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: 16, scale: 0.9 }}
                             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                            className="w-12 h-12 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xl shadow-slate-900/25 flex items-center justify-center active:scale-90 transition-transform"
+                            className="w-12 h-12 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 shadow-xl shadow-zinc-900/25 flex items-center justify-center active:scale-90 transition-transform"
                             aria-label="Voltar ao topo"
                         >
                             <ArrowUp className="w-5 h-5 stroke-[2.5]" />
@@ -528,7 +545,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                 {wheels && !selecting && !prices && (
                     <button
                         onClick={() => setSelecting(true)}
-                        className="h-12 pl-3.5 pr-4 rounded-2xl bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 flex items-center gap-2 text-sm font-black active:scale-90 transition-transform"
+                        className="h-12 pl-3.5 pr-4 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white shadow-xl shadow-zinc-900/30 flex items-center gap-2 text-sm font-black active:scale-90 transition-transform"
                         aria-label={`Selecionar ${noun.many} para enviar`}
                     >
                         <Share2 className="w-5 h-5" /> Enviar
@@ -544,15 +561,15 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         animate={{ y: 0 }}
                         exit={{ y: '100%' }}
                         transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-                        className="fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                        className="fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                     >
                         <div className="max-w-5xl mx-auto px-4 pt-3 flex flex-col gap-2.5">
                             <div className="flex items-baseline justify-between gap-3">
-                                <p className="text-sm font-black text-slate-800 dark:text-slate-100">
+                                <p className="text-sm font-black text-zinc-800 dark:text-zinc-100">
                                     {selected.length === 0 ? `Toque nos ${kind === 'pneu' ? 'pneus' : 'cartões'} para escolher` : `${selected.length} ${selected.length === 1 ? 'item' : 'itens'} · máx. ${MAX_SHARE}`}
                                 </p>
                                 {selected.length > 0 && (
-                                    <p className="text-[11px] font-bold text-slate-400 shrink-0">
+                                    <p className="text-[11px] font-bold text-zinc-400 shrink-0">
                                         Vai: {selectedPhotos} {selectedPhotos === 1 ? 'foto' : 'fotos'}, sem texto
                                     </p>
                                 )}
@@ -564,14 +581,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                         <button
                                             key={w.codigo}
                                             onClick={() => toggleSelect(w)}
-                                            className="relative shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                                            className="relative shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700"
                                             aria-label={`Tirar ${w.descricao}`}
                                         >
                                             <WheelPhoto wheel={w} className="w-full h-full" />
                                             {files.current.get(w.codigo) === null && (
                                                 <span className="absolute inset-x-0 bottom-0 bg-amber-500/90 text-white text-[8px] font-black text-center leading-3 py-px">SEM FOTO</span>
                                             )}
-                                            <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/70 text-white flex items-center justify-center">
+                                            <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-zinc-900/70 text-white flex items-center justify-center">
                                                 <X className="w-2.5 h-2.5 stroke-[3]" />
                                             </span>
                                         </button>
@@ -579,13 +596,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                 </div>
                             )}
                             <div className="flex gap-2">
-                                <button onClick={exitSelecting} className="h-12 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300">
+                                <button onClick={exitSelecting} className="h-12 px-4 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">
                                     Cancelar
                                 </button>
                                 <button
                                     onClick={sendSelected}
                                     disabled={selected.length === 0 || preparing}
-                                    className="flex-1 h-12 rounded-2xl bg-emerald-600 disabled:bg-emerald-600/40 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 active:scale-95 transition-transform"
+                                    className="flex-1 h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 disabled:opacity-40 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform"
                                 >
                                     {preparing ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparando fotos…</> : <><Share2 className="w-4 h-4" /> Enviar no WhatsApp</>}
                                 </button>
@@ -604,23 +621,23 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             onClick={() => setFiltersOpen(false)}
-                            className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm"
+                            className="fixed inset-0 z-40 bg-zinc-950/50 backdrop-blur-sm"
                         />
                         <motion.div
                             initial={{ y: '100%' }}
                             animate={{ y: 0 }}
                             exit={{ y: '100%' }}
                             transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-                            className="fixed z-50 inset-x-0 bottom-0 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[520px] max-h-[85dvh] flex flex-col bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl"
+                            className="fixed z-50 inset-x-0 bottom-0 md:inset-x-auto md:left-1/2 md:-tranzinc-x-1/2 md:w-[520px] max-h-[85dvh] flex flex-col bg-white dark:bg-zinc-900 rounded-t-[28px] shadow-2xl"
                             role="dialog"
                             aria-label="Filtros do estoque"
                         >
-                            <div className="pt-2.5 flex justify-center"><span className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700" /></div>
-                            <div className="px-5 pt-2 pb-3 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
+                            <div className="pt-2.5 flex justify-center"><span className="w-10 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700" /></div>
+                            <div className="px-5 pt-2 pb-3 flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800">
                                 <h2 className="text-base font-black flex items-center gap-2">
-                                    <SlidersHorizontal className="w-4.5 h-4.5 text-cyan-600" /> Filtros
+                                    <SlidersHorizontal className="w-4.5 h-4.5 text-mkr-600" /> Filtros
                                 </h2>
-                                <button onClick={() => setFiltersOpen(false)} className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Fechar filtros">
+                                <button onClick={() => setFiltersOpen(false)} className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Fechar filtros">
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
@@ -650,20 +667,38 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                         className={cn(
                                             'h-9 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors',
                                             showZero
-                                                ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-transparent'
-                                                : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                                ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent'
+                                                : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
                                         )}
                                     >
                                         {showZero ? 'Mostrando zerados' : 'Mostrar zerados'}
                                     </button>
                                 </FilterSection>
+
+                                <FilterSection title="Aparência">
+                                    {([false, true] as const).map(d => (
+                                        <button
+                                            key={String(d)}
+                                            onClick={() => d !== dark && toggleDark()}
+                                            className={cn(
+                                                'h-9 px-3 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 transition-colors',
+                                                dark === d
+                                                    ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent'
+                                                    : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+                                            )}
+                                        >
+                                            {d ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                                            {d ? 'Escuro' : 'Claro'}
+                                        </button>
+                                    ))}
+                                </FilterSection>
                             </div>
 
-                            <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 flex gap-2">
-                                <button onClick={clearPanel} className="h-12 px-5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300">
+                            <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-zinc-100 dark:border-zinc-800 flex gap-2">
+                                <button onClick={clearPanel} className="h-12 px-5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">
                                     Limpar
                                 </button>
-                                <button onClick={() => { setFiltersOpen(false); window.scrollTo({ top: 0 }); }} className="flex-1 h-12 rounded-2xl bg-cyan-600 text-white text-sm font-black shadow-lg shadow-cyan-600/25">
+                                <button onClick={() => { setFiltersOpen(false); window.scrollTo({ top: 0 }); }} className="flex-1 h-12 rounded-2xl bg-mkr-600 text-white text-sm font-black shadow-lg shadow-mkr-600/25">
                                     Ver {fmt(results.length)} {results.length === 1 ? noun.one : noun.many}
                                 </button>
                             </div>
@@ -680,22 +715,22 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setZoom(null)}
-                        className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-6"
+                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-6"
                     >
                         <motion.div
                             initial={{ scale: 0.92 }}
                             animate={{ scale: 1 }}
                             exit={{ scale: 0.92 }}
-                            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-[28px] p-5 shadow-2xl"
+                            className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-[28px] p-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
                             <WheelPhoto wheel={zoom} className="w-full aspect-square" />
-                            <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug">{zoom.descricao}</p>
-                            <p className="text-xs font-mono text-slate-400 mt-0.5">{zoom.codigo}</p>
-                            <p className="mt-2 text-[11px] text-slate-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
+                            <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
+                            <p className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
+                            <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
                             <div className="mt-3 flex gap-2">
-                                <button onClick={() => setZoom(null)} className="h-11 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200">Fechar</button>
-                                <button onClick={() => sharePhoto(zoom)} className="flex-1 h-11 rounded-xl bg-emerald-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 active:scale-95 transition-transform">
+                                <button onClick={() => setZoom(null)} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-700 dark:text-zinc-200">Fechar</button>
+                                <button onClick={() => sharePhoto(zoom)} className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform">
                                     <Share2 className="w-4 h-4" /> Compartilhar
                                 </button>
                             </div>
@@ -770,7 +805,7 @@ const UpdatedNotice: React.FC<{ at: string }> = ({ at }) => {
     return (
         <p className={cn(
             'mb-2.5 mx-1 text-[11px] font-bold flex items-center gap-1.5',
-            old ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+            old ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500'
         )}>
             <RefreshCw className="w-3 h-3" />
             Estoque atualizado {when}{old && ' · pode estar desatualizado'}
@@ -791,8 +826,8 @@ const StockLoading: React.FC = () => {
         <div role="status" aria-live="polite">
             <div className="flex flex-col items-center pt-6 pb-7">
                 <div className="relative w-20 h-20">
-                    <span className="absolute inset-0 rounded-full bg-cyan-400/20 animate-ping" />
-                    <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-cyan-400 to-sky-600 shadow-xl shadow-cyan-500/30 flex items-center justify-center">
+                    <span className="absolute inset-0 rounded-full bg-mkr-400/20 animate-ping" />
+                    <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-mkr-500 to-zinc-800 shadow-xl shadow-mkr-500/30 flex items-center justify-center">
                         <Disc3 className="w-11 h-11 text-white animate-spin [animation-duration:1.2s]" strokeWidth={1.6} />
                     </div>
                 </div>
@@ -803,18 +838,18 @@ const StockLoading: React.FC = () => {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
                         transition={{ duration: 0.25 }}
-                        className="mt-4 text-sm font-bold text-slate-600 dark:text-slate-300"
+                        className="mt-4 text-sm font-bold text-zinc-600 dark:text-zinc-300"
                     >
                         {LOADING_STEPS[step]}…
                     </motion.p>
                 </AnimatePresence>
-                <div className="mt-2.5 w-40 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-cyan-400 to-sky-600 stock-progress" />
+                <div className="mt-2.5 w-40 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-mkr-500 to-zinc-800 stock-progress" />
                 </div>
             </div>
             <div className="grid gap-2.5 md:grid-cols-2">
                 {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="bg-white dark:bg-slate-900 rounded-[22px] p-3 border border-slate-100 dark:border-slate-800 flex gap-3" style={{ opacity: 1 - i * 0.13 }}>
+                    <div key={i} className="bg-white dark:bg-zinc-900 rounded-[22px] p-3 border border-zinc-100 dark:border-zinc-800 flex gap-3" style={{ opacity: 1 - i * 0.13 }}>
                         <div className="w-[100px] h-[100px] rounded-2xl shimmer shrink-0" />
                         <div className="flex-1 flex flex-col">
                             <div className="h-4 w-16 rounded-md shimmer" />
@@ -833,19 +868,19 @@ const StockLoading: React.FC = () => {
 
 const FilterSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
     <section>
-        <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-2">{title}</h3>
+        <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">{title}</h3>
         <div className="flex flex-wrap gap-1.5">{children}</div>
     </section>
 );
 
 const Count: React.FC<{ n: number; active: boolean }> = ({ n, active }) => (
-    <span className={cn('ml-1 text-[11px] font-semibold tabular-nums', active ? 'text-white/75' : 'text-slate-400')}>{n}</span>
+    <span className={cn('ml-1 text-[11px] font-semibold tabular-nums', active ? 'text-white/75' : 'text-zinc-400')}>{n}</span>
 );
 
 const ActiveTag: React.FC<{ onRemove: () => void; children: React.ReactNode }> = ({ onRemove, children }) => (
     <button
         onClick={onRemove}
-        className="h-7 pl-2.5 pr-1.5 rounded-full bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 text-[12px] font-bold whitespace-nowrap flex items-center gap-1 shrink-0"
+        className="h-7 pl-2.5 pr-1.5 rounded-full bg-mkr-50 dark:bg-mkr-950/60 border border-mkr-200 dark:border-mkr-800 text-mkr-700 dark:text-mkr-300 text-[12px] font-bold whitespace-nowrap flex items-center gap-1 shrink-0"
     >
         {children}<X className="w-3.5 h-3.5" />
     </button>
@@ -853,7 +888,7 @@ const ActiveTag: React.FC<{ onRemove: () => void; children: React.ReactNode }> =
 
 const ChipRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => React.Children.count(children) === 0 ? null : (
     <div className="flex items-center gap-2 mt-2">
-        <span className="text-[10px] font-black uppercase tracking-wide text-slate-400 w-[52px] shrink-0">{label}</span>
+        <span className="text-[10px] font-black uppercase tracking-wide text-zinc-400 w-[52px] shrink-0">{label}</span>
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mr-4 pr-4 py-0.5">{children}</div>
     </div>
 );
@@ -866,8 +901,8 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; chi
             'h-8 px-3 rounded-full text-[13px] font-bold whitespace-nowrap border transition-all active:scale-95 shrink-0',
             mono && 'font-mono text-[12px]',
             active
-                ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                ? 'bg-mkr-600 border-mkr-600 text-white shadow-md shadow-mkr-600/25'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300'
         )}
     >
         {children}
@@ -880,21 +915,21 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
     // Pneu sem foto cadastrada (ou que não carregou): desenho de pneu.
     if (wheel.kind === 'pneu' && (photo.isPlaceholder || failed)) {
         return (
-            <div className={cn('rounded-2xl bg-gradient-to-b from-slate-700 to-slate-900 flex items-center justify-center overflow-hidden', className)}>
-                <div className="w-[72%] aspect-square rounded-full border-[10px] border-slate-950 bg-slate-600 flex items-center justify-center shadow-inner">
-                    <CircleDot className="w-1/2 h-1/2 text-slate-300" strokeWidth={1.5} />
+            <div className={cn('rounded-2xl bg-gradient-to-b from-zinc-700 to-zinc-900 flex items-center justify-center overflow-hidden', className)}>
+                <div className="w-[72%] aspect-square rounded-full border-[10px] border-zinc-950 bg-zinc-600 flex items-center justify-center shadow-inner">
+                    <CircleDot className="w-1/2 h-1/2 text-zinc-300" strokeWidth={1.5} />
                 </div>
             </div>
         );
     }
     const empty = photo.isPlaceholder || failed;
     return (
-        <div className={cn('relative rounded-2xl bg-gradient-to-b from-slate-50 to-slate-200/70 dark:from-slate-800 dark:to-slate-950 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center overflow-hidden', className)}>
+        <div className={cn('relative rounded-2xl bg-gradient-to-b from-zinc-50 to-zinc-200/70 dark:from-zinc-800 dark:to-zinc-950 border border-zinc-200/70 dark:border-zinc-700/70 flex items-center justify-center overflow-hidden', className)}>
             {photo.borrowed && !empty && (
-                <span className="absolute inset-x-0 bottom-0 z-10 bg-slate-900/75 text-white text-[8px] font-black uppercase tracking-wider text-center py-0.5 pointer-events-none">Ilustrativa</span>
+                <span className="absolute inset-x-0 bottom-0 z-10 bg-zinc-900/75 text-white text-[8px] font-black uppercase tracking-wider text-center py-0.5 pointer-events-none">Ilustrativa</span>
             )}
             {empty ? (
-                <div className="flex flex-col items-center text-slate-300 dark:text-slate-600">
+                <div className="flex flex-col items-center text-zinc-300 dark:text-zinc-600">
                     <Disc3 className="w-1/3 h-1/3 min-w-8 min-h-8" strokeWidth={1.4} />
                     <span className="text-[9px] font-bold uppercase tracking-wider mt-1">Sem foto</span>
                 </div>
@@ -927,9 +962,9 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
     <article
         onClick={selecting ? () => onToggle(w) : undefined}
         className={cn(
-            'relative bg-white dark:bg-slate-900 rounded-[22px] p-3 border shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] flex gap-3 transition-all',
+            'relative bg-white dark:bg-zinc-900 rounded-[22px] p-3 border shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] flex gap-3 transition-all',
             selecting && 'cursor-pointer select-none active:scale-[0.98]',
-            selected ? 'border-emerald-500 ring-2 ring-emerald-500/40' : 'border-slate-100 dark:border-slate-800'
+            selected ? 'border-mkr-600 ring-2 ring-mkr-600/30' : 'border-zinc-100 dark:border-zinc-800'
         )}
     >
         {/* div e não button: dentro de botão o iPad/iPhone não deixa segurar e arrastar a foto */}
@@ -945,7 +980,7 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
             {selecting && (
                 <span className={cn(
                     'absolute top-1.5 left-1.5 w-7 h-7 rounded-full border-2 flex items-center justify-center shadow-md transition-colors',
-                    selected ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white/90 dark:bg-slate-900/90 border-slate-300 dark:border-slate-600 text-transparent'
+                    selected ? 'bg-mkr-600 border-mkr-600 text-white' : 'bg-white/90 dark:bg-zinc-900/90 border-zinc-300 dark:border-zinc-600 text-transparent'
                 )}>
                     <Check className="w-4 h-4 stroke-[3]" />
                 </span>
@@ -953,14 +988,14 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
-            <h2 className="text-[17px] font-black tracking-tight text-slate-900 dark:text-white leading-tight truncate">{modelName(w.model)}</h2>
-            <p className="mt-0.5 text-[12.5px] font-semibold text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
+            <h2 className="text-[17px] font-black tracking-tight text-zinc-900 dark:text-white leading-tight truncate">{modelName(w.model)}</h2>
+            <p className="mt-0.5 text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2">
                 {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
             </p>
             {w.preco && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
-                    <span className="text-[15px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{brl(w.preco.jogo)}<span className="text-[10px] font-bold text-emerald-700/70 dark:text-emerald-400/70 ml-0.5">jogo (4 un)</span></span>
-                    <span className="text-[11px] font-bold text-slate-400 tabular-nums">{brl(w.preco.unit)} un</span>
+                    <span className="text-[15px] font-black text-zinc-900 dark:text-white tabular-nums">{brl(w.preco.jogo)}<span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 ml-0.5">jogo (4 un)</span></span>
+                    <span className="text-[11px] font-bold text-zinc-400 tabular-nums">{brl(w.preco.unit)} un</span>
                 </p>
             )}
 
@@ -972,15 +1007,15 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
                             key={id}
                             className={cn(
                                 'h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-colors',
-                                focus === id ? 'border-cyan-400 dark:border-cyan-700' : 'border-transparent',
-                                n > 0 ? 'bg-slate-50 dark:bg-slate-800/70' : 'bg-slate-50/50 dark:bg-slate-800/30 opacity-45'
+                                focus === id ? 'border-mkr-400 dark:border-mkr-700' : 'border-transparent',
+                                n > 0 ? 'bg-zinc-50 dark:bg-zinc-800/70' : 'bg-zinc-50/50 dark:bg-zinc-800/30 opacity-45'
                             )}
                             title={`${id}: ${fmt(n)} un`}
                         >
-                            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-slate-400">
+                            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-zinc-400">
                                 <Flag className="w-3.5 h-2.5" />{id}
                             </span>
-                            <span className="text-[15px] font-black tabular-nums leading-none text-slate-800 dark:text-slate-100">{fmt(n)}</span>
+                            <span className="text-[15px] font-black tabular-nums leading-none text-zinc-800 dark:text-zinc-100">{fmt(n)}</span>
                         </div>
                     );
                 })}

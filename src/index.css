@@ -4,6 +4,19 @@
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Vermelho da logo MKR */
+  --color-mkr-50: #fdf0f0;
+  --color-mkr-100: #fbdcdc;
+  --color-mkr-200: #f5b5b5;
+  --color-mkr-300: #ec8585;
+  --color-mkr-400: #e05656;
+  --color-mkr-500: #d43838;
+  --color-mkr-600: #c62828;
+  --color-mkr-700: #a61f1f;
+  --color-mkr-800: #831b1b;
+  --color-mkr-900: #5c1616;
+  --color-mkr-950: #360b0b;
 }
 
 @custom-variant dark (&:where(.dark, .dark *));

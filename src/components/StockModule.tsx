@@ -167,6 +167,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     // Base: o que tem saldo (no estado escolhido), antes dos filtros de busca.
     const base = useMemo(() => (wheels || []).filter(w => {
         if (w.kind !== kind) return false;
+        // Outras marcas (fora das linhas MKR) não fazem parte do catálogo: ficam fora da lista e da busca.
+        if (w.kind === 'roda' && lineOf(w) === 'OUTRAS') return false;
         if (showZero) return true;
         return state === 'ALL' ? w.total > 0 : w.qty[state] > 0;
     }), [wheels, kind, state, showZero]);

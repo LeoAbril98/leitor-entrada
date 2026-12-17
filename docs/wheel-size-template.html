@@ -1,0 +1,40 @@
+<div class="space-y-3">
+  <div class="text-lg font-bold text-gray-900 leading-tight">{{ make.name }} {{ model.name }} <span class="text-sm font-medium text-gray-500">({{ start_year }}–{{ end_year }})</span></div>
+  <div class="grid grid-cols-2 gap-2">
+    <div class="rounded-xl bg-gray-100 p-3 text-center">
+      <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">Furação</div>
+      <div class="text-2xl font-bold text-gray-900">{{ technical.bolt_pattern }}</div>
+    </div>
+    <div class="rounded-xl bg-gray-100 p-3 text-center">
+      <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">Cubo</div>
+      <div class="text-2xl font-bold text-gray-900">{{ technical.centre_bore }}</div>
+    </div>
+  </div>
+  {% for wheel in wheels %}
+  <div class="rounded-xl border {% if wheel.is_stock %}border-primary-color{% else %}border-gray-300{% endif %} bg-white p-3">
+    <div class="text-xs font-bold uppercase tracking-wide mb-2 {% if wheel.is_stock %}text-primary-color{% else %}text-gray-500{% endif %}">{% if wheel.is_stock %}Original de fábrica{% else %}Opcional{% endif %}</div>
+    {% if wheel.showing_fp_only %}
+    <div class="space-y-1">
+      <div class="flex justify-between items-center"><span class="text-sm text-gray-500">Roda</span><span class="text-base font-bold text-gray-900">{{ wheel.front.rim }}</span></div>
+      <div class="flex justify-between items-center"><span class="text-sm text-gray-500">ET</span><span class="text-base font-bold text-gray-900">{{ wheel.front.rim_offset }}</span></div>
+      <div class="flex justify-between items-center"><span class="text-sm text-gray-500">Pneu</span><span class="text-base font-bold text-gray-900">{{ wheel.front.tire }}</span></div>
+    </div>
+    {% else %}
+    <div class="grid grid-cols-2 gap-3">
+      <div class="space-y-1">
+        <div class="text-sm font-semibold text-gray-800">Dianteira</div>
+        <div class="text-sm text-gray-500">Roda <span class="font-bold text-gray-900">{{ wheel.front.rim }}</span></div>
+        <div class="text-sm text-gray-500">ET <span class="font-bold text-gray-900">{{ wheel.front.rim_offset }}</span></div>
+        <div class="text-sm text-gray-500">Pneu <span class="font-bold text-gray-900">{{ wheel.front.tire }}</span></div>
+      </div>
+      <div class="space-y-1">
+        <div class="text-sm font-semibold text-gray-800">Traseira</div>
+        <div class="text-sm text-gray-500">Roda <span class="font-bold text-gray-900">{{ wheel.rear.rim }}</span></div>
+        <div class="text-sm text-gray-500">ET <span class="font-bold text-gray-900">{{ wheel.rear.rim_offset }}</span></div>
+        <div class="text-sm text-gray-500">Pneu <span class="font-bold text-gray-900">{{ wheel.rear.tire }}</span></div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>

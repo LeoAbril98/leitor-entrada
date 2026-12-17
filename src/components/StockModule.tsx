@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getStockSnapshot, ItemPrice, StockSnapshotRow } from '../lib/supabase';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
@@ -79,6 +79,13 @@ const countBy = (wheels: StockWheel[], pick: (w: StockWheel) => string[]) => {
     return counts;
 };
 
+type ThemeMode = 'auto' | 'light' | 'dark';
+const THEMES = [
+    { id: 'auto', label: 'Automático', Icon: SunMoon },
+    { id: 'light', label: 'Claro', Icon: Sun },
+    { id: 'dark', label: 'Escuro', Icon: Moon },
+] as const;
+
 interface Props { onBackToMenu: () => void; standalone?: boolean }
 
 export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false }) => {
@@ -98,14 +105,21 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [kind, setKind] = useState<StockKind>('roda');
     const [prices, setPrices] = useState(false);
-    // Modo escuro: mesma escolha do app (localStorage 'theme'); sem escolha, segue o celular.
-    const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
-    const toggleDark = () => setDark(d => {
-        const next = !d;
-        document.documentElement.classList.toggle('dark', next);
-        localStorage.setItem('theme', next ? 'dark' : 'light');
-        return next;
+    // Aparência: Automático (segue o celular, inclusive se ele trocar com a página aberta),
+    // Claro ou Escuro. A escolha fica em localStorage 'theme', a mesma chave do app.
+    const [theme, setTheme] = useState<ThemeMode>(() => {
+        const saved = localStorage.getItem('theme');
+        return saved === 'light' || saved === 'dark' ? saved : 'auto';
     });
+    useEffect(() => {
+        const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+        const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'auto' && !!media?.matches));
+        apply();
+        if (theme === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', theme);
+        if (theme !== 'auto' || !media) return;
+        media.addEventListener('change', apply);
+        return () => media.removeEventListener('change', apply);
+    }, [theme]);
     const [showTop, setShowTop] = useState(false);
     const [compact, setCompact] = useState(false);
     // Palavras da aba: roda (feminino) ou pneu (masculino)
@@ -363,11 +377,11 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         </div>
                         {prices ? (
                         <button
-                            onClick={toggleDark}
+                            onClick={() => setTheme(t => THEMES[(THEMES.findIndex(x => x.id === t) + 1) % THEMES.length].id)}
                             className="h-10 w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
-                            aria-label={dark ? 'Usar modo claro' : 'Usar modo escuro'}
+                            aria-label={`Aparência: ${THEMES.find(x => x.id === theme)!.label}. Toque para trocar`}
                         >
-                            {dark ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
+                            {(() => { const Icon = THEMES.find(x => x.id === theme)!.Icon; return <Icon className="w-4.5 h-4.5" />; })()}
                         </button>
                         ) : (
                         <button
@@ -676,19 +690,19 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                 </FilterSection>
 
                                 <FilterSection title="Aparência">
-                                    {([false, true] as const).map(d => (
+                                    {THEMES.map(({ id, label, Icon }) => (
                                         <button
-                                            key={String(d)}
-                                            onClick={() => d !== dark && toggleDark()}
+                                            key={id}
+                                            onClick={() => setTheme(id)}
                                             className={cn(
                                                 'h-9 px-3 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 transition-colors',
-                                                dark === d
+                                                theme === id
                                                     ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent'
                                                     : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
                                             )}
                                         >
-                                            {d ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-                                            {d ? 'Escuro' : 'Claro'}
+                                            <Icon className="w-3.5 h-3.5" />
+                                            {label}
                                         </button>
                                     ))}
                                 </FilterSection>

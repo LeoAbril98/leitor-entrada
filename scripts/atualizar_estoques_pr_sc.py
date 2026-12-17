@@ -169,60 +169,58 @@ def parse_xml_items(xml_path: Path):
         return (empresa, filial, equipe, depositos_xml, items)
 
     records = detail.findall("record")
-    # Relatorio RGM961: uma linha por deposito (ALMOX, DEF, CONS) e coluna de reservados.
-    if any(rec.find("det-deposito") is not None for rec in records):
-        return (empresa, filial, equipe, "RGM961", parse_rgm961_records(records))
+    return (empresa, filial, equipe, depositos_xml, parse_records(records))
 
-    for rec in records:
-        codigo_el = rec.find("det-produto")
-        if codigo_el is None or not _get_text(codigo_el):
-            continue 
 
-        codigo = _get_text(codigo_el)
-        descricao = _get_text(rec.find("det-desc-produto"))
-        qty_raw = _get_text(rec.find("det-qtde"))
-        local = _get_text(rec.find("det-localizacao-1"))
+def _campo(rec, *tags):
+    """Primeiro campo preenchido entre os nomes possiveis (SGM428 ou RGM961)."""
+    for tag in tags:
+        valor = _get_text(rec.find(tag))
+        if valor:
+            return valor
+    return ""
 
-        quantidade = parse_qty_br(qty_raw)
 
-        items.append(
-            {"codigo": codigo, "descricao": descricao, "quantidade": quantidade, "local": local}
-        )
-
-    return (empresa, filial, equipe, depositos_xml, items)
-
-# Deposito do RGM961 -> campo enviado ao Supabase (supabase/estoque_detalhes.sql).
+# Deposito -> campo enviado ao Supabase (supabase/estoque_detalhes.sql).
 # ALMOX = rodas boas (quantidade, ja inclui as reservadas); DEF = com defeito; CONS = consignado.
-DEPOSITOS_RGM961 = {"ALMOX": "quantidade", "DEF": "defeito", "CONS": "consignado"}
+DEPOSITOS = {"ALMOX": "quantidade", "DEF": "defeito", "CONS": "consignado"}
 CAMPOS_DETALHE = ("reservado", "defeito", "consignado")
 
 
-def parse_rgm961_records(records):
-    """Linhas do RGM961 viram itens com quantidade, reservado, defeito e consignado.
-    O custo do relatorio e ignorado: nunca vai para o Supabase."""
-    items = []
-    ignorados = set()
+def parse_records(records):
+    """Le o SGM428 (det-produto, det-qtde...) e o RGM961 (det-material-a, det-quantidade...).
+    Com o deposito preenchido, separa ALMOX/DEF/CONS e os reservados; com ele vazio,
+    a quantidade e o total, como sempre foi. O custo dos relatorios nunca e lido."""
+    linhas = []
     for rec in records:
-        codigo = _get_text(rec.find("det-material-a"))
+        codigo = _campo(rec, "det-produto", "det-material-a")
         if not codigo:
             continue
-        deposito = _get_text(rec.find("det-deposito")).upper()
-        campo = DEPOSITOS_RGM961.get(deposito)
+        linhas.append({
+            "codigo": codigo,
+            "descricao": _campo(rec, "det-desc-produto", "det-descricao"),
+            "quantidade": parse_qty_br(_campo(rec, "det-qtde", "det-quantidade")),
+            "local": _campo(rec, "det-localizacao-1", "det-prateleira"),
+            "deposito": _campo(rec, "det-deposito").upper(),
+            "reservado": parse_qty_br(_campo(rec, "det-qtde-reservada", "det-reservados")),
+        })
+    if not any(l["deposito"] for l in linhas):
+        return [{k: l[k] for k in ("codigo", "descricao", "quantidade", "local")} for l in linhas]
+
+    items, ignorados = [], set()
+    for l in linhas:
+        campo = DEPOSITOS.get(l["deposito"])
         if not campo:
-            ignorados.add(deposito or "(vazio)")
+            ignorados.add(l["deposito"] or "(vazio)")
             continue
-        qtd = parse_qty_br(_get_text(rec.find("det-quantidade")))
-        item = {
-            "codigo": codigo, "descricao": _get_text(rec.find("det-descricao")),
-            "quantidade": 0, "reservado": 0, "defeito": 0, "consignado": 0,
-            "local": _get_text(rec.find("det-prateleira")),
-        }
-        item[campo] = qtd
+        item = {"codigo": l["codigo"], "descricao": l["descricao"], "local": l["local"],
+                "quantidade": 0, "reservado": 0, "defeito": 0, "consignado": 0}
+        item[campo] = l["quantidade"]
         if campo == "quantidade":
-            item["reservado"] = parse_qty_br(_get_text(rec.find("det-reservados")))
+            item["reservado"] = l["reservado"]
         items.append(item)
     if ignorados:
-        print(f"⚠️ Depositos ignorados no RGM961: {', '.join(sorted(ignorados))}", flush=True)
+        print(f"⚠️ Depositos ignorados: {', '.join(sorted(ignorados))}", flush=True)
     return items
 
 

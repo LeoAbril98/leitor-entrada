@@ -41,14 +41,26 @@ class StockTests(unittest.TestCase):
                + rec('X1', 'OUTRO', 5) + '</detail></relatorio>')
         with tempfile.NamedTemporaryFile('w', suffix='.xml', delete=False, encoding='latin-1') as f:
             f.write(xml)
-        _, _, _, formato, items = robot.parse_xml_items(Path(f.name))
-        self.assertEqual(formato, 'RGM961')
+        _, _, _, _, items = robot.parse_xml_items(Path(f.name))
         rows = {r['codigo']: r for r in robot.preparar_itens_filial(items, 'r.xml', 'SC')}
         self.assertEqual(set(rows), {'C9', 'E55', 'E56'})
         self.assertEqual((rows['C9']['quantidade'], rows['C9']['defeito']), (26, 1))
         self.assertEqual((rows['E55']['quantidade'], rows['E55']['reservado']), (3, 2))
         self.assertEqual((rows['E56']['quantidade'], rows['E56']['consignado']), (21, 2))
         self.assertFalse(any('custo' in k for r in rows.values() for k in r))
+
+    def test_sgm428_sem_deposito_continua_total(self):
+        import tempfile
+        xml = ('<relatorio><header><cab-empresa><![CDATA[MK]]></cab-empresa></header><detail>'
+               '<record><det-tot-codigo><![CDATA[50]]></det-tot-codigo></record>'
+               '<record><det-produto><![CDATA[C9]]></det-produto><det-desc-produto><![CDATA[C9]]></det-desc-produto>'
+               '<det-deposito><![CDATA[]]></det-deposito><det-qtde-reservada><![CDATA[ ]]></det-qtde-reservada>'
+               '<det-qtde><![CDATA[27,000000]]></det-qtde><det-localizacao-1><![CDATA[23E]]></det-localizacao-1></record>'
+               '</detail></relatorio>')
+        with tempfile.NamedTemporaryFile('w', suffix='.xml', delete=False) as f:
+            f.write(xml)
+        items = robot.parse_xml_items(Path(f.name))[4]
+        self.assertEqual(items, [{'codigo': 'C9', 'descricao': 'C9', 'quantidade': 27, 'local': '23E'}])
 
     def test_rgm961_pr_uma_linha_por_codigo(self):
         items = [

@@ -131,18 +131,28 @@ async function fetchAllPages<T>(table: string, columns: string, orderBy: string)
   }
 }
 
-export interface StockSnapshotRow { codigo: string; descricao: string; PR: number; SC: number; SP: number }
+/** Reservadas (r), com defeito (d) e em consignado (c) de uma filial (supabase/estoque_detalhes.sql). */
+export type StockExtra = { r: number; d: number; c: number };
+/** PR/SC/SP = rodas livres (saldo do ALMOX menos as reservadas). */
+export interface StockSnapshotRow {
+  codigo: string; descricao: string; PR: number; SC: number; SP: number;
+  extra?: Partial<Record<'PR' | 'SC' | 'SP', StockExtra>>;
+}
 
 /**
  * Leitura rápida para a página de Estoque: só as colunas usadas e as três filiais em paralelo.
  * PR = saldo da Localização (inventario_itens), SC e SP = estoque do romaneio.
  */
 export async function getStockSnapshot(): Promise<{ rows: StockSnapshotRow[]; updatedAt: string | null }> {
-  type Row = { codigo: string; descricao?: string; quantidade: number; atualizado_em?: string };
+  type Row = { codigo: string; descricao?: string; quantidade: number; atualizado_em?: string; reservado?: number; defeito?: number; consignado?: number };
+  // Com as colunas de detalhe quando já existem; senão, como antes.
+  const withExtra = (table: string, columns: string, orderBy: string) =>
+    fetchAllPages<Row>(table, `${columns}, reservado, defeito, consignado`, orderBy)
+      .catch(() => fetchAllPages<Row>(table, columns, orderBy));
   const [pr, sc, sp, prDate] = await Promise.all([
-    fetchAllPages<Row>('inventario_itens', 'codigo, descricao, quantidade', 'id'),
-    fetchAllPages<Row>('romaneio_estoque_sc', 'codigo, quantidade, atualizado_em', 'codigo').catch(() => [] as Row[]),
-    fetchAllPages<Row>('romaneio_estoque_cm', 'codigo, quantidade, atualizado_em', 'codigo').catch(() => [] as Row[]),
+    withExtra('inventario_itens', 'codigo, descricao, quantidade', 'id'),
+    withExtra('romaneio_estoque_sc', 'codigo, quantidade, atualizado_em', 'codigo').catch(() => [] as Row[]),
+    withExtra('romaneio_estoque_cm', 'codigo, quantidade, atualizado_em', 'codigo').catch(() => [] as Row[]),
     supabase.from('inventarios').select('criado_em').order('criado_em', { ascending: false }).limit(1)
       .then(({ data }) => data?.[0]?.criado_em as string | undefined, () => undefined),
   ]);
@@ -150,11 +160,21 @@ export async function getStockSnapshot(): Promise<{ rows: StockSnapshotRow[]; up
   const latest = (rows: Row[]) => rows.reduce<number>((m, r) => Math.max(m, Date.parse(r.atualizado_em || '') || 0), 0);
   const dates = [Date.parse(prDate || '') || 0, latest(sc), latest(sp)].filter(Boolean);
   const updatedAt = dates.length ? new Date(Math.min(...dates)).toISOString() : null;
-  const toMap = (rows: Row[]) => new Map(rows.map(r => [String(r.codigo || '').trim().toUpperCase(), Number(r.quantidade) || 0]));
-  const scMap = toMap(sc), spMap = toMap(sp);
+  const key = (r: Row) => String(r.codigo || '').trim().toUpperCase();
+  const free = (r?: Row) => r ? Math.max(0, (Number(r.quantidade) || 0) - (Number(r.reservado) || 0)) : 0;
+  const extraOf = (r?: Row): StockExtra | undefined => {
+    const e = { r: Number(r?.reservado) || 0, d: Number(r?.defeito) || 0, c: Number(r?.consignado) || 0 };
+    return e.r || e.d || e.c ? e : undefined;
+  };
+  const scMap = new Map(sc.map(r => [key(r), r])), spMap = new Map(sp.map(r => [key(r), r]));
   const rows = pr.map(r => {
-    const code = String(r.codigo || '').trim().toUpperCase();
-    return { codigo: r.codigo, descricao: r.descricao || '', PR: Number(r.quantidade) || 0, SC: scMap.get(code) ?? 0, SP: spMap.get(code) ?? 0 };
+    const code = key(r), s = scMap.get(code), p = spMap.get(code);
+    const extra = Object.fromEntries(([['PR', r], ['SC', s], ['SP', p]] as const)
+      .map(([k, row]) => [k, extraOf(row)]).filter(([, e]) => e));
+    return {
+      codigo: r.codigo, descricao: r.descricao || '', PR: free(r), SC: free(s), SP: free(p),
+      ...(Object.keys(extra).length ? { extra } : {}),
+    };
   });
   return { rows, updatedAt };
 }

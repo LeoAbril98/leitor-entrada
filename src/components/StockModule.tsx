@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, ItemPrice, PriceTable, StockSnapshotRow } from '../lib/supabase';
 import { useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
@@ -1017,6 +1017,43 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
     );
 };
 
+/** Faixa amarela: reservadas, com defeito e em consignado (fora da conta dos números acima). Toque abre por filial. */
+const ExtraStrip: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
+    const [open, setOpen] = useState(false);
+    const parts = (e: { r: number; d: number; c: number }) => [
+        e.d && `${fmt(e.d)} com defeito`,
+        e.r && `${fmt(e.r)} ${e.r === 1 ? 'reservada' : 'reservadas'}`,
+        e.c && `${fmt(e.c)} em consignado`,
+    ].filter(Boolean).join(' · ');
+    const states = STATES.filter(({ id }) => w.extra?.[id]);
+    const sum = states.reduce((t, { id }) => {
+        const e = w.extra![id]!;
+        return { r: t.r + e.r, d: t.d + e.d, c: t.c + e.c };
+    }, { r: 0, d: 0, c: 0 });
+    return (
+        <div className="mt-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200">
+            <button
+                onClick={e => { e.stopPropagation(); setOpen(v => !v); }}
+                className="w-full min-h-9 px-2.5 py-1.5 flex items-center gap-1.5 text-left text-[13px] font-black"
+                aria-expanded={open}
+            >
+                <span className="flex-1 leading-snug">⚠ {parts(sum)}</span>
+                <ChevronDown className={cn('w-4 h-4 shrink-0 transition-transform', open && 'rotate-180')} />
+            </button>
+            {open && (
+                <ul className="px-2.5 pb-2 space-y-1">
+                    {states.map(({ id, Flag }) => (
+                        <li key={id} className="flex items-start gap-1.5 text-[12.5px] font-bold">
+                            <span className="flex items-center gap-1 w-10 shrink-0 text-[11px] font-black uppercase"><Flag className="w-4 h-3" />{id}</span>
+                            <span className="leading-snug">{fmt(w.qty[id])} {w.qty[id] === 1 ? 'livre' : 'livres'} · {parts(w.extra![id]!)}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+};
+
 interface WheelCardProps {
     wheel: StockWheel;
     focus: StockState | 'ALL';
@@ -1097,6 +1134,7 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
                 })}
             </div>
             )}
+            {!client && w.extra && <ExtraStrip wheel={w} />}
         </div>
     </article>
 ));

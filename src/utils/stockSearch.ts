@@ -18,8 +18,9 @@ export interface StockWheel {
     preco?: { unit: number; jogo: number }; // admin (item_precos) ou PDF "Estoque réplicas"
     precoManual?: boolean;
     acabamento: string;
-    qty: Record<StockState, number>;
+    qty: Record<StockState, number>;   // livres (sem as reservadas)
     total: number;
+    extra?: Partial<Record<StockState, { r: number; d: number; c: number }>>; // reservadas, defeito, consignado
     search: string;
 }
 
@@ -56,6 +57,7 @@ export function buildStockWheels(
             SP: maps.SP.get(code) ?? 0,
         };
         const total = Math.max(0, qty.PR) + Math.max(0, qty.SC) + Math.max(0, qty.SP);
+        const extra = (item as { extra?: StockWheel['extra'] }).extra;
         const search = normalize(`${item.codigo} ${descricao}`);
 
         const tire = parseTire(descricao);
@@ -65,7 +67,7 @@ export function buildStockWheels(
                 kind: 'pneu', codigo: item.codigo, descricao,
                 model: `${tire.size} R${tire.aro}`,
                 aro: tire.aro, medida: `${tire.size} R${tire.aro}`, et: '', furacao: '', furacaoKeys: [],
-                pneu: tire.size, acabamento, qty, total, search: `${search} ${normalize(acabamento)}`,
+                pneu: tire.size, acabamento, qty, total, extra, search: `${search} ${normalize(acabamento)}`,
             });
             continue;
         }
@@ -88,6 +90,7 @@ export function buildStockWheels(
             acabamento: descricao.match(/\bET\s*[+-]?\s*\d+\s+(.+)$/i)?.[1].trim() || extractAcabamento(descricao),
             qty,
             total,
+            extra,
             search,
         });
     }

@@ -45,7 +45,7 @@ export const PriceSheet: React.FC<{ query: string }> = ({ query }) => {
                         className={cn(
                             'h-8 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors',
                             linha === l
-                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                ? 'bg-[#C62828] border-[#C62828] text-white shadow-sm shadow-red-900/20'
                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                         )}
                     >
@@ -65,7 +65,8 @@ export const PriceSheet: React.FC<{ query: string }> = ({ query }) => {
             <div className="space-y-3">
                 {sections.map(s => (
                     <section key={s.linha} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
-                        <h3 className="px-3.5 py-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 border-b border-slate-100 dark:border-slate-800">
+                        <h3 className="px-3.5 py-2 text-[11px] font-black uppercase tracking-[0.12em] text-white bg-gradient-to-r from-[#2B2B2B] to-[#4A4A4A] flex items-center gap-2">
+                            <span className="w-1 h-3.5 rounded-sm bg-[#C62828]" />
                             {s.linha}
                         </h3>
                         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -76,8 +77,8 @@ export const PriceSheet: React.FC<{ query: string }> = ({ query }) => {
                                         {i.obs && <span className="ml-1.5 text-[11px] font-black italic text-slate-400">{i.obs.toUpperCase()}</span>}
                                     </p>
                                     <div className="text-right shrink-0">
-                                        <p className="text-[14px] font-black text-emerald-700 dark:text-emerald-400 tabular-nums leading-tight">{brl(i.valor)}</p>
-                                        {i.unitario && <p className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase">unitário</p>}
+                                        <p className="text-[14px] font-black text-slate-900 dark:text-white tabular-nums leading-tight">{brl(i.valor)}</p>
+                                        {i.unitario && <p className="text-[10px] font-black text-[#C62828] dark:text-red-400 uppercase">unitário</p>}
                                     </div>
                                 </li>
                             ))}

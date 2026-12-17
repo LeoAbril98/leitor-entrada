@@ -346,7 +346,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                     onClick={() => { if (!prices) { exitSelecting(); clearAll(); setPrices(true); window.scrollTo({ top: 0 }); } }}
                                     className={cn(
                                         'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
-                                        prices ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                        prices ? 'bg-white dark:bg-slate-900 text-[#C62828] dark:text-red-400 shadow-sm' : 'text-slate-500 dark:text-slate-400'
                                     )}
                                 >
                                     Preços

@@ -21,5 +21,7 @@ export default function StockSite() {
         });
     }, []);
 
-    return <StockModule onBackToMenu={() => {}} standalone />;
+    // /cliente: versão para clientes, sem valores e sem quantidades
+    const client = window.location.pathname.replace(/\/+$/, '') === '/cliente';
+    return <StockModule onBackToMenu={() => {}} standalone client={client} />;
 }

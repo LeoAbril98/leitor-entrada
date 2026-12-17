@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
 import { getItemPrices, getStockSnapshot, ItemPrice, StockSnapshotRow } from '../lib/supabase';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
@@ -8,6 +8,7 @@ import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import { PriceSheet } from './PriceSheet';
 import { CarSheet } from './CarSheet';
+import { ProfileSheet, ThemeMode } from './StockProfile';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
@@ -80,16 +81,10 @@ const countBy = (wheels: StockWheel[], pick: (w: StockWheel) => string[]) => {
     return counts;
 };
 
-type ThemeMode = 'auto' | 'light' | 'dark';
-const THEMES = [
-    { id: 'auto', label: 'Automático', Icon: SunMoon },
-    { id: 'light', label: 'Claro', Icon: Sun },
-    { id: 'dark', label: 'Escuro', Icon: Moon },
-] as const;
+// client: versão para clientes (sem preços, sem quantidades e sem a aba Preços)
+interface Props { onBackToMenu: () => void; standalone?: boolean; client?: boolean }
 
-interface Props { onBackToMenu: () => void; standalone?: boolean }
-
-export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false }) => {
+export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false, client = false }) => {
     const [wheels, setWheels] = useState<StockWheel[] | null>(null);
     const [error, setError] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -104,6 +99,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const [lines, setLines] = useState<string[]>([]);
     const [ets, setEts] = useState<string[]>([]);
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [profileOpen, setProfileOpen] = useState(false);
     const [kind, setKind] = useState<StockKind>('roda');
     // Aba aberta: lista do estoque (Rodas/Pneus), tabela de Preços ou consulta por Carro
     const [view, setView] = useState<'stock' | 'precos' | 'carros'>('stock');
@@ -353,15 +349,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                 Estoque
                             </h1>
                         </div>
-                        {prices ? (
-                        <button
-                            onClick={() => setTheme(t => THEMES[(THEMES.findIndex(x => x.id === t) + 1) % THEMES.length].id)}
-                            className="h-10 w-9 sm:w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
-                            aria-label={`Aparência: ${THEMES.find(x => x.id === theme)!.label}. Toque para trocar`}
-                        >
-                            {(() => { const Icon = THEMES.find(x => x.id === theme)!.Icon; return <Icon className="w-4.5 h-4.5" />; })()}
-                        </button>
-                        ) : (
+                        <div className="flex items-center gap-2 shrink-0">
+                        {!prices && (
                         <button
                             onClick={() => setFiltersOpen(true)}
                             className={cn(
@@ -379,11 +368,19 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             )}
                         </button>
                         )}
+                        <button
+                            onClick={() => setProfileOpen(true)}
+                            className="h-10 w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
+                            aria-label={client ? 'Aparência' : 'Perfil'}
+                        >
+                            {client ? <SunMoon className="w-5 h-5" /> : <UserRound className="w-5 h-5" />}
+                        </button>
+                        </div>
                     </div>
 
                     {/* Abas */}
                     <div className="mt-2.5">
-                        <div className="grid grid-cols-4 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800" role="tablist">
+                        <div className={cn('grid p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800', client ? 'grid-cols-3' : 'grid-cols-4')} role="tablist">
                             {(['roda', 'pneu'] as const).map(k => (
                                 <button
                                     key={k}
@@ -398,7 +395,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                     {k === 'roda' ? 'Rodas' : 'Pneus'}
                                 </button>
                             ))}
-                            {([['precos', 'Preços'], ['carros', 'Carros']] as const).map(([id, label]) => (
+                            {([['precos', 'Preços'], ['carros', 'Carros']] as const).filter(([id]) => !client || id !== 'precos').map(([id, label]) => (
                             <button
                                 key={id}
                                 role="tab"
@@ -459,7 +456,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
 
                     {/* Estado */}
                     <div className="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar -mx-4 px-4">
-                        <div className="flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 shrink-0">
+                        <div className={cn('flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 shrink-0', client && 'hidden')}>
                             {(['ALL', ...STATES.map(s => s.id)] as const).map(id => {
                                 const s = STATES.find(x => x.id === id);
                                 return (
@@ -530,7 +527,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                     <div className="mt-12 flex flex-col items-center text-center gap-2 text-zinc-500 px-6">
                         <Search className="w-10 h-10 text-zinc-300 dark:text-zinc-700" />
                         <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{noun.none}</p>
-                        <p className="text-xs">{noun.hint}{!showZero && ', ou mostre os zerados'}.</p>
+                        <p className="text-xs">{noun.hint}{!showZero && !client && ', ou mostre os zerados'}.</p>
                         {hasFilters && (
                             <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-mkr-600 text-white text-xs font-bold">Limpar filtros</button>
                         )}
@@ -543,6 +540,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             key={w.codigo}
                             wheel={w}
                             focus={state}
+                            client={client}
                             onPhoto={setZoom}
                             selecting={selecting}
                             selected={selecting && selected.includes(w.codigo)}
@@ -689,37 +687,22 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                 </FilterSection>
 
                                 </>}
+                                {!client && (
                                 <FilterSection title="Estoque">
-                                    <button
-                                        onClick={() => setShowZero(v => !v)}
-                                        className={cn(
-                                            'h-9 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors',
-                                            showZero
-                                                ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent'
-                                                : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
-                                        )}
-                                    >
-                                        {showZero ? 'Mostrando zerados' : 'Mostrar zerados'}
-                                    </button>
-                                </FilterSection>
-
-                                <FilterSection title="Aparência">
-                                    {THEMES.map(({ id, label, Icon }) => (
                                         <button
-                                            key={id}
-                                            onClick={() => setTheme(id)}
+                                            onClick={() => setShowZero(v => !v)}
                                             className={cn(
-                                                'h-9 px-3 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 transition-colors',
-                                                theme === id
+                                                'h-9 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors',
+                                                showZero
                                                     ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent'
                                                     : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
                                             )}
                                         >
-                                            <Icon className="w-3.5 h-3.5" />
-                                            {label}
+                                            {showZero ? 'Mostrando zerados' : 'Mostrar zerados'}
                                         </button>
-                                    ))}
-                                </FilterSection>
+                                    </FilterSection>
+                                )}
+
                             </div>
 
                             <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-zinc-100 dark:border-zinc-800 flex gap-2">
@@ -734,6 +717,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                     </>
                 )}
             </AnimatePresence>
+
+            <ProfileSheet
+                open={profileOpen}
+                onClose={() => setProfileOpen(false)}
+                client={client}
+                theme={theme}
+                onTheme={setTheme}
+            />
 
             {/* FOTO AMPLIADA */}
             <AnimatePresence>
@@ -980,13 +971,14 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
 interface WheelCardProps {
     wheel: StockWheel;
     focus: StockState | 'ALL';
+    client?: boolean;
     onPhoto: (w: StockWheel) => void;
     selecting: boolean;
     selected: boolean;
     onToggle: (w: StockWheel) => void;
 }
 
-const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPhoto, selecting, selected, onToggle }) => (
+const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, client, onPhoto, selecting, selected, onToggle }) => (
     <article
         onClick={selecting ? () => onToggle(w) : undefined}
         className={cn(
@@ -1020,13 +1012,20 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
             <p className="mt-0.5 text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2">
                 {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
             </p>
-            {w.preco && (
+            {w.preco && !client && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
                     <span className="text-[18px] font-black text-zinc-900 dark:text-white tabular-nums">{brl(w.preco.jogo)}<span className="text-[12px] font-bold text-zinc-500 dark:text-zinc-400 ml-1">jogo (4 un)</span></span>
                     <span className="text-[13px] font-bold text-zinc-500 dark:text-zinc-400 tabular-nums">{brl(w.preco.unit)} un</span>
                 </p>
             )}
 
+            {client ? (
+                <div className="mt-auto pt-2.5">
+                    <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[15px] font-black text-zinc-900 dark:text-white">
+                        <Check className="w-4.5 h-4.5 text-mkr-600 stroke-[3]" /> Disponível
+                    </span>
+                </div>
+            ) : (
             <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
                 {STATES.map(({ id, Flag }) => {
                     const n = w.qty[id];
@@ -1048,6 +1047,7 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
                     );
                 })}
             </div>
+            )}
         </div>
     </article>
 ));

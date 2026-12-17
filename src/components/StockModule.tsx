@@ -7,6 +7,7 @@ import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesSt
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import { PriceSheet } from './PriceSheet';
+import { CarSheet } from './CarSheet';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
@@ -104,7 +105,17 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const [ets, setEts] = useState<string[]>([]);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [kind, setKind] = useState<StockKind>('roda');
-    const [prices, setPrices] = useState(false);
+    // Aba aberta: lista do estoque (Rodas/Pneus), tabela de Preços ou consulta por Carro
+    const [view, setView] = useState<'stock' | 'precos' | 'carros'>('stock');
+    const prices = view !== 'stock';
+    const openView = (next: 'precos' | 'carros') => {
+        if (view === next) return;
+        exitSelecting(); clearAll(); setView(next); window.scrollTo({ top: 0 });
+    };
+    // Da consulta por carro para as rodas com a furação dele
+    const showFuracao = (key: string) => {
+        clearAll(); setKind('roda'); setChipFuras([key]); setView('stock'); window.scrollTo({ top: 0 });
+    };
     // Aparência: Automático (segue o celular, inclusive se ele trocar com a página aberta),
     // Claro ou Escuro. A escolha fica em localStorage 'theme', a mesma chave do app.
     const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -227,7 +238,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const clearPanel = () => { setLines([]); setEts([]); setShowZero(false); };
     const clearAll = () => { setQuery(''); setChipAros([]); setChipFuras([]); clearPanel(); };
     const switchKind = (next: StockKind) => {
-        if (prices) { setPrices(false); setQuery(''); window.scrollTo({ top: 0 }); }
+        if (prices) { setView('stock'); setQuery(''); window.scrollTo({ top: 0 }); }
         if (next === kind) return;
         clearAll();
         setKind(next);
@@ -325,10 +336,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
             {/* HEADER + FILTROS (fixos no topo) */}
             <header ref={headerRef} className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 fixed top-0 inset-x-0 z-20 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center justify-between gap-2 sm:gap-3">
+                        <div className="flex items-center gap-3 min-w-0 shrink-0">
                             {standalone ? (
-                                <img src="/logo 2.svg" alt="MKR Rodas" className="h-8 w-auto max-w-[84px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen" />
+                                <img src="/logo 2.svg" alt="MKR Rodas" className="h-6 sm:h-8 w-auto max-w-[60px] sm:max-w-[84px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen" />
                             ) : (
                             <button
                                 onClick={onBackToMenu}
@@ -355,30 +366,33 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                         aria-selected={!prices && kind === k}
                                         onClick={() => switchKind(k)}
                                         className={cn(
-                                            'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
+                                            'h-9 px-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-black transition-all',
                                             !prices && kind === k ? 'bg-white dark:bg-zinc-900 text-mkr-700 dark:text-mkr-300 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
                                         )}
                                     >
                                         {k === 'roda' ? 'Rodas' : 'Pneus'}
                                     </button>
                                 ))}
+                                {([['precos', 'Preços'], ['carros', 'Carros']] as const).map(([id, label]) => (
                                 <button
+                                    key={id}
                                     role="tab"
-                                    aria-selected={prices}
-                                    onClick={() => { if (!prices) { exitSelecting(); clearAll(); setPrices(true); window.scrollTo({ top: 0 }); } }}
+                                    aria-selected={view === id}
+                                    onClick={() => openView(id)}
                                     className={cn(
-                                        'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
-                                        prices ? 'bg-white dark:bg-zinc-900 text-mkr-600 dark:text-red-400 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
+                                        'h-9 px-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-black transition-all',
+                                        view === id ? 'bg-white dark:bg-zinc-900 text-mkr-600 dark:text-red-400 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
                                     )}
                                 >
-                                    Preços
+                                    {label}
                                 </button>
+                                ))}
                             </div>
                         </div>
                         {prices ? (
                         <button
                             onClick={() => setTheme(t => THEMES[(THEMES.findIndex(x => x.id === t) + 1) % THEMES.length].id)}
-                            className="h-10 w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
+                            className="h-10 w-9 sm:w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
                             aria-label={`Aparência: ${THEMES.find(x => x.id === theme)!.label}. Toque para trocar`}
                         >
                             {(() => { const Icon = THEMES.find(x => x.id === theme)!.Icon; return <Icon className="w-4.5 h-4.5" />; })()}
@@ -387,7 +401,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         <button
                             onClick={() => setFiltersOpen(true)}
                             className={cn(
-                                'relative h-10 min-w-10 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-bold border transition-colors shrink-0',
+                                'relative h-10 min-w-9 sm:min-w-10 px-2 sm:px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-bold border transition-colors shrink-0',
                                 panelCount > 0
                                     ? 'bg-mkr-600 border-mkr-600 text-white shadow-md shadow-mkr-600/25'
                                     : 'bg-zinc-100 dark:bg-zinc-800 border-transparent text-zinc-600 dark:text-zinc-300'
@@ -409,7 +423,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         <input
                             value={query}
                             onChange={e => setQuery(e.target.value)}
-                            placeholder={prices ? 'Ex: M30 · aro 18 · polida' : kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
+                            placeholder={view === 'carros' ? 'Ex: Onix · HB20 · Toro' : prices ? 'Ex: M30 · aro 18 · polida' : kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
                             inputMode="search"
                             enterKeyHint="search"
                             autoCapitalize="characters"
@@ -492,7 +506,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
 
             {prices && (
                 <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-24">
-                    <PriceSheet query={deferredQuery} />
+                    {view === 'precos'
+                        ? <PriceSheet query={deferredQuery} />
+                        : <CarSheet query={deferredQuery} wheels={wheels} onFuracao={showFuracao} />}
                 </main>
             )}
 

@@ -128,6 +128,12 @@ export function lineOf(w: StockWheel) {
     return line && LINE_ORDER.includes(line) ? line : 'OUTRAS';
 }
 
+export const lineLabel = (l: string) => l === 'POLIDAS' ? 'Polidas' : l === 'OUTRAS' ? 'Outras marcas' : `Linha ${l}`;
+
+// Nome do modelo como deve aparecer (o sistema grava sem acento)
+const MODEL_NAMES: Record<string, string> = { GAUCHA: 'GAÚCHA' };
+export const modelName = (model: string) => MODEL_NAMES[model] ?? model;
+
 function lineRank(w: StockWheel) {
     return LINE_FILTERS.indexOf(lineOf(w));
 }

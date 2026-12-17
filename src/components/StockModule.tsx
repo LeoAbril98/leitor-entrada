@@ -3,9 +3,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { getItemPrices, getStockSnapshot, ItemPrice, StockSnapshotRow } from '../lib/supabase';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
-import { buildStockWheels, LINE_FILTERS, lineOf, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
+import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
+import { PriceSheet } from './PriceSheet';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
@@ -96,6 +97,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const [ets, setEts] = useState<string[]>([]);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [kind, setKind] = useState<StockKind>('roda');
+    const [prices, setPrices] = useState(false);
     const [showTop, setShowTop] = useState(false);
     const [compact, setCompact] = useState(false);
     // Palavras da aba: roda (feminino) ou pneu (masculino)
@@ -203,6 +205,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
     const clearPanel = () => { setLines([]); setEts([]); setShowZero(false); };
     const clearAll = () => { setQuery(''); setChipAros([]); setChipFuras([]); clearPanel(); };
     const switchKind = (next: StockKind) => {
+        if (prices) { setPrices(false); setQuery(''); window.scrollTo({ top: 0 }); }
         if (next === kind) return;
         clearAll();
         setKind(next);
@@ -327,21 +330,33 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                     <button
                                         key={k}
                                         role="tab"
-                                        aria-selected={kind === k}
+                                        aria-selected={!prices && kind === k}
                                         onClick={() => switchKind(k)}
                                         className={cn(
-                                            'h-9 px-4 rounded-xl text-sm font-black transition-all',
-                                            kind === k ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                            'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
+                                            !prices && kind === k ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'
                                         )}
                                     >
                                         {k === 'roda' ? 'Rodas' : 'Pneus'}
                                     </button>
                                 ))}
+                                <button
+                                    role="tab"
+                                    aria-selected={prices}
+                                    onClick={() => { if (!prices) { exitSelecting(); clearAll(); setPrices(true); window.scrollTo({ top: 0 }); } }}
+                                    className={cn(
+                                        'h-9 px-3 sm:px-4 rounded-xl text-sm font-black transition-all',
+                                        prices ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'
+                                    )}
+                                >
+                                    Preços
+                                </button>
                             </div>
                         </div>
                         <button
                             onClick={() => setFiltersOpen(true)}
                             className={cn(
+                                prices && 'invisible',
                                 'relative h-10 min-w-10 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-sm font-bold border transition-colors shrink-0',
                                 panelCount > 0
                                     ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25'
@@ -363,7 +378,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         <input
                             value={query}
                             onChange={e => setQuery(e.target.value)}
-                            placeholder={kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
+                            placeholder={prices ? 'Ex: M30 · aro 18 · polida' : kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
                             inputMode="search"
                             enterKeyHint="search"
                             autoCapitalize="characters"
@@ -384,7 +399,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                     </div>
 
                     {/* Aro, furação e filial: somem ao rolar para baixo */}
-                    <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-out', compact ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')} aria-hidden={compact}>
+                    <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-out', compact || prices ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')} aria-hidden={compact || prices}>
                     <div className="overflow-hidden min-h-0">
                     <ChipRow label="Aro">
                         {aroChips.map(aro => (
@@ -433,7 +448,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                     </div>
                     </div>
                 </div>
-                {panelCount > 0 && (
+                {panelCount > 0 && !prices && (
                     <div className="max-w-5xl mx-auto px-4 pb-2.5 -mt-0.5 flex gap-1.5 overflow-x-auto no-scrollbar">
                         {lines.map(l => <ActiveTag key={`l${l}`} onRemove={() => setLines(x => toggle(x, l))}>{lineLabel(l)}</ActiveTag>)}
                         {ets.map(e => <ActiveTag key={`e${e}`} onRemove={() => setEts(x => toggle(x, e))}>{`ET ${e}`}</ActiveTag>)}
@@ -444,8 +459,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
 
             <div style={{ height: headerH }} aria-hidden />
 
+            {prices && (
+                <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-24">
+                    <PriceSheet query={deferredQuery} />
+                </main>
+            )}
+
             {/* LISTA */}
-            <main className={cn('max-w-5xl mx-auto px-3 sm:px-4 pt-3', selecting ? 'pb-56' : 'pb-24')}>
+            <main hidden={prices} className={cn('max-w-5xl mx-auto px-3 sm:px-4 pt-3', selecting ? 'pb-56' : 'pb-24')}>
                 {!wheels && !error && <StockLoading />}
 
                 {wheels && updatedAt && <UpdatedNotice at={updatedAt} />}
@@ -504,7 +525,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         </motion.button>
                     )}
                 </AnimatePresence>
-                {wheels && !selecting && (
+                {wheels && !selecting && !prices && (
                     <button
                         onClick={() => setSelecting(true)}
                         className="h-12 pl-3.5 pr-4 rounded-2xl bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 flex items-center gap-2 text-sm font-black active:scale-90 transition-transform"
@@ -690,9 +711,6 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
  * Manda a foto (como arquivo, não link) para o WhatsApp ou outro app pelo menu de compartilhar do celular.
  * Sem esse menu (computador), copia a imagem para colar na conversa.
  */
-// Nome do modelo como deve aparecer (o sistema grava sem acento)
-const MODEL_NAMES: Record<string, string> = { GAUCHA: 'GAÚCHA' };
-const modelName = (model: string) => MODEL_NAMES[model] ?? model;
 
 const wheelLine = (w: StockWheel) => w.kind === 'pneu'
     ? `PNEU ${w.medida} ${w.acabamento}`.trim()
@@ -812,7 +830,6 @@ const StockLoading: React.FC = () => {
     );
 };
 
-const lineLabel = (l: string) => l === 'POLIDAS' ? 'Polidas' : l === 'OUTRAS' ? 'Outras marcas' : `Linha ${l}`;
 
 const FilterSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
     <section>

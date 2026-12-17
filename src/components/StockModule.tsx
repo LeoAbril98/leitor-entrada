@@ -413,13 +413,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         )}
                     </div>
 
-                    {/* Busca */}
-                    <div className="relative mt-3">
+                    {/* Busca (a aba Carros usa a busca do próprio widget) */}
+                    <div className={cn('relative mt-3', view === 'carros' && 'hidden')}>
                         <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -tranzinc-y-1/2 text-zinc-400 pointer-events-none" />
                         <input
                             value={query}
                             onChange={e => setQuery(e.target.value)}
-                            placeholder={view === 'carros' ? 'Ex: Onix · HB20 · Toro' : prices ? 'Ex: M30 · aro 18 · polida' : kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
+                            placeholder={prices ? 'Ex: M30 · aro 18 · polida' : kind === 'pneu' ? 'Ex: 15 205/60 · linha' : 'Ex: 14 15 4x100 · modelo'}
                             inputMode="search"
                             enterKeyHint="search"
                             autoCapitalize="characters"
@@ -504,7 +504,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                 <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-24">
                     {view === 'precos'
                         ? <PriceSheet query={deferredQuery} />
-                        : <CarSheet query={deferredQuery} />}
+                        : <CarSheet />}
                 </main>
             )}
 

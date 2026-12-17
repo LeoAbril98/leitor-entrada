@@ -1,28 +1,63 @@
-import React, { useMemo } from 'react';
-import { AlertTriangle, CarFront, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CarFront, Loader2, Search, WifiOff } from 'lucide-react';
 import { VEICULOS } from '../data/veiculos';
 
-const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+/**
+ * Aba Carros: widget gratuito do Wheel-Size (busca por carro com furação, cubo, ET e aro).
+ * O uso grátis exige o link visível para o wheel-size.com logo acima do widget.
+ * Sem internet (ou se o Wheel-Size não carregar), mostra a nossa lista básica em src/data/veiculos.ts.
+ */
+const WS_SCRIPT = 'https://services.wheel-size.com/code/ws-widget.js';
+const WS_UUID = 'efecd08501e84e99a76340a5f6af369e';
+const WS_CONTAINER = 'ws-widget-efecd0';
 
-const Spec: React.FC<{ label: string; value?: string; big?: boolean }> = ({ label, value, big }) => (
-    <div className="rounded-xl bg-zinc-100 dark:bg-zinc-800/80 px-1.5 py-2 text-center min-w-0">
-        <p className="text-[11px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</p>
-        <p className={big
-            ? 'mt-0.5 text-[18px] font-black text-zinc-900 dark:text-white tabular-nums leading-tight'
-            : 'mt-0.5 text-[16px] font-black text-zinc-900 dark:text-white tabular-nums leading-tight'}>
-            {value || <span className="text-zinc-400 dark:text-zinc-600">—</span>}
-        </p>
-    </div>
-);
+declare global {
+    interface Window {
+        WheelSizeWidgets?: {
+            createWidget?: (options: Record<string, unknown>) => unknown;
+            create?: (selector: string, options: Record<string, unknown>) => unknown;
+        };
+    }
+}
 
-/** Consulta de furação, cubo, ET e aro original pelo carro. */
-export const CarSheet: React.FC<{ query: string }> = ({ query }) => {
-    const words = useMemo(() => normalize(query).split(/\s+/).filter(Boolean), [query]);
+let scriptPromise: Promise<void> | null = null;
+function loadWidgetScript() {
+    if (window.WheelSizeWidgets) return Promise.resolve();
+    if (!scriptPromise) {
+        scriptPromise = new Promise<void>((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = WS_SCRIPT;
+            script.async = true;
+            script.onload = () => window.WheelSizeWidgets ? resolve() : reject(new Error('widget'));
+            script.onerror = () => reject(new Error('widget'));
+            document.head.appendChild(script);
+        }).catch(err => { scriptPromise = null; throw err; });
+    }
+    return scriptPromise;
+}
 
-    const list = useMemo(() => VEICULOS.filter(c => {
-        const text = normalize(`${c.marca} ${c.modelo} ${c.anos || ''} ${c.furacao}`);
-        return words.every(w => text.includes(w));
-    }), [words]);
+export const CarSheet: React.FC = () => {
+    const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+
+    useEffect(() => {
+        let cancelled = false;
+        const timeout = window.setTimeout(() => { if (!cancelled) setStatus(s => s === 'loading' ? 'failed' : s); }, 15000);
+        loadWidgetScript()
+            .then(() => {
+                if (cancelled) return;
+                const box = document.getElementById(WS_CONTAINER);
+                if (box) box.innerHTML = '';
+                // O código de incorporação usa createWidget; a versão atual do script expõe create(seletor, opções).
+                const ws = window.WheelSizeWidgets!;
+                const options = { uuid: WS_UUID, type: 'finder-v2', width: '100%' };
+                if (ws.createWidget) ws.createWidget(options);
+                else if (ws.create) ws.create(`#${WS_CONTAINER}`, options);
+                else throw new Error('widget');
+                setStatus('ready');
+            })
+            .catch(() => { if (!cancelled) setStatus('failed'); });
+        return () => { cancelled = true; window.clearTimeout(timeout); };
+    }, []);
 
     return (
         <div>
@@ -30,47 +65,80 @@ export const CarSheet: React.FC<{ query: string }> = ({ query }) => {
                 <h2 className="text-sm font-black text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
                     <CarFront className="w-4 h-4 text-mkr-600" /> Medidas por carro
                 </h2>
-                <span className="text-[11px] font-bold text-zinc-400 shrink-0">{list.length} {list.length === 1 ? 'carro' : 'carros'}</span>
+                {/* Atribuição exigida para o uso gratuito do widget */}
+                <a
+                    href="https://www.wheel-size.com"
+                    title="Wheel fitment and tire size guide and knowledge base"
+                    target="_blank"
+                    rel="noopener"
+                    className="text-[12px] font-bold text-zinc-500 dark:text-zinc-400 underline underline-offset-2 shrink-0"
+                >
+                    Wheel-Size.com
+                </a>
             </div>
 
-            {list.length === 0 && (
-                <div className="mt-12 flex flex-col items-center text-center gap-2 text-zinc-500 px-6">
-                    <Search className="w-10 h-10 text-zinc-300 dark:text-zinc-700" />
-                    <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">Carro não encontrado na lista</p>
-                    <p className="text-xs">Tente só o modelo (ex.: "Onix") ou consulte no Wheel-Size.</p>
+            {status !== 'failed' && (
+                <div className="bg-white rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden p-2 min-h-40 relative">
+                    {status === 'loading' && (
+                        <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm font-bold text-zinc-400">
+                            <Loader2 className="w-4 h-4 animate-spin" /> Carregando busca…
+                        </div>
+                    )}
+                    <div id={WS_CONTAINER} />
                 </div>
             )}
 
-            <div className="grid gap-2.5 md:grid-cols-2">
-                {list.map(c => (
-                    <article key={`${c.marca}${c.modelo}${c.anos}`} className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-3.5">
-                        <div className="flex items-baseline justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="text-[11px] font-black uppercase tracking-wide text-zinc-400">{c.marca}</p>
-                                <h3 className="text-[16px] font-black text-zinc-900 dark:text-white leading-tight">{c.modelo}</h3>
-                            </div>
-                            {c.anos && <p className="text-[13px] font-bold text-zinc-500 dark:text-zinc-400 shrink-0 tabular-nums">{c.anos}</p>}
-                        </div>
-                        <div className="mt-2.5 grid grid-cols-[1.5fr_1fr_1fr_1.1fr] gap-1.5">
-                            <Spec label="Furação" value={c.furacao.toLowerCase()} big />
-                            <Spec label="Cubo" value={c.cubo ? c.cubo.toLocaleString('pt-BR') : undefined} />
-                            <Spec label="ET" value={c.et} />
-                            <Spec label="Aro" value={c.aro} />
-                        </div>
-                        {(c.obs || c.conferir) && (
-                            <p className="mt-2 text-[12px] font-semibold text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
-                                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                                {[c.obs, c.conferir && 'Confira antes de fechar a venda'].filter(Boolean).join(' · ')}
-                            </p>
-                        )}
-                    </article>
-                ))}
-            </div>
+            {status === 'failed' && <OfflineList />}
+        </div>
+    );
+};
 
-            <p className="mt-5 text-center text-[11px] font-semibold text-zinc-400 px-4 leading-relaxed">
-                Cubo em mm. ET e aro são os originais de fábrica e mudam conforme a versão do carro.
-                Os marcados com aviso ainda precisam ser conferidos.
+const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+
+/** Reserva sem internet: só furação, cubo e aro da nossa lista (busca pelo campo do topo). */
+const OfflineList: React.FC = () => {
+    const [query, setQuery] = useState('');
+    const words = useMemo(() => normalize(query).split(/\s+/).filter(Boolean), [query]);
+    const list = useMemo(() => VEICULOS.filter(c =>
+        words.every(w => normalize(`${c.marca} ${c.modelo} ${c.anos || ''} ${c.furacao}`).includes(w))
+    ), [words]);
+
+    return (
+        <div>
+            <p className="mb-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 px-3 py-2.5 text-[13px] font-semibold text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                <WifiOff className="w-4 h-4 mt-0.5 shrink-0" />
+                Sem conexão com o Wheel-Size. Mostrando a lista básica guardada no app.
             </p>
+            <div className="relative mb-3">
+                <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                <input
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Ex: Onix · HB20 · Toro"
+                    inputMode="search"
+                    className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-mkr-500 outline-none text-base font-semibold placeholder:font-medium placeholder:text-zinc-400"
+                />
+            </div>
+            {list.length === 0 && (
+                <div className="mt-8 flex flex-col items-center text-center gap-2 text-zinc-500">
+                    <Search className="w-8 h-8 text-zinc-300 dark:text-zinc-700" />
+                    <p className="text-sm font-bold">Carro não encontrado na lista básica</p>
+                </div>
+            )}
+            <ul className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
+                {list.map(c => (
+                    <li key={`${c.marca}${c.modelo}${c.anos}`} className="px-3.5 py-2.5 flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                            <p className="text-[14px] font-black text-zinc-900 dark:text-white leading-tight">{c.marca} {c.modelo}</p>
+                            <p className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
+                                {[c.anos, c.cubo && `cubo ${c.cubo.toLocaleString('pt-BR')}`, c.aro && `aro ${c.aro}`].filter(Boolean).join(' · ')}
+                                {c.conferir && <AlertTriangle className="inline w-3 h-3 ml-1 -mt-0.5 text-amber-600" aria-label="confira" />}
+                            </p>
+                        </div>
+                        <p className="text-[17px] font-black text-zinc-900 dark:text-white tabular-nums shrink-0">{c.furacao.toLowerCase()}</p>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 };

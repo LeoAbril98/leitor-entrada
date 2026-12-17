@@ -1008,8 +1008,8 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
             </p>
             {w.preco && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
-                    <span className="text-[15px] font-black text-zinc-900 dark:text-white tabular-nums">{brl(w.preco.jogo)}<span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 ml-0.5">jogo (4 un)</span></span>
-                    <span className="text-[11px] font-bold text-zinc-400 tabular-nums">{brl(w.preco.unit)} un</span>
+                    <span className="text-[18px] font-black text-zinc-900 dark:text-white tabular-nums">{brl(w.preco.jogo)}<span className="text-[12px] font-bold text-zinc-500 dark:text-zinc-400 ml-1">jogo (4 un)</span></span>
+                    <span className="text-[13px] font-bold text-zinc-500 dark:text-zinc-400 tabular-nums">{brl(w.preco.unit)} un</span>
                 </p>
             )}
 
@@ -1020,16 +1020,16 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, onPho
                         <div
                             key={id}
                             className={cn(
-                                'h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-colors',
+                                'h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 border transition-colors',
                                 focus === id ? 'border-mkr-400 dark:border-mkr-700' : 'border-transparent',
-                                n > 0 ? 'bg-zinc-50 dark:bg-zinc-800/70' : 'bg-zinc-50/50 dark:bg-zinc-800/30 opacity-45'
+                                n > 0 ? 'bg-zinc-100 dark:bg-zinc-800/80' : 'bg-zinc-50/50 dark:bg-zinc-800/30 opacity-50'
                             )}
                             title={`${id}: ${fmt(n)} un`}
                         >
-                            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-zinc-400">
-                                <Flag className="w-3.5 h-2.5" />{id}
+                            <span className="flex items-center gap-1 text-[11px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                                <Flag className="w-4.5 h-3.5" />{id}
                             </span>
-                            <span className="text-[15px] font-black tabular-nums leading-none text-zinc-800 dark:text-zinc-100">{fmt(n)}</span>
+                            <span className="text-[24px] font-black tabular-nums leading-none text-zinc-900 dark:text-white">{fmt(n)}</span>
                         </div>
                     );
                 })}

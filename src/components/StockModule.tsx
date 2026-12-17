@@ -112,10 +112,6 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
         if (view === next) return;
         exitSelecting(); clearAll(); setView(next); window.scrollTo({ top: 0 });
     };
-    // Da consulta por carro para as rodas com a furação dele
-    const showFuracao = (key: string) => {
-        clearAll(); setKind('roda'); setChipFuras([key]); setView('stock'); window.scrollTo({ top: 0 });
-    };
     // Aparência: Automático (segue o celular, inclusive se ele trocar com a página aberta),
     // Claro ou Escuro. A escolha fica em localStorage 'theme', a mesma chave do app.
     const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -508,7 +504,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                 <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-24">
                     {view === 'precos'
                         ? <PriceSheet query={deferredQuery} />
-                        : <CarSheet query={deferredQuery} wheels={wheels} onFuracao={showFuracao} />}
+                        : <CarSheet query={deferredQuery} />}
                 </main>
             )}
 

@@ -100,6 +100,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     useEffect(() => { localStorage.setItem('stock_mode', mode); }, [mode]);
     const [priceData, setPriceData] = useState<PriceData | null>(null);
     const showPrices = !client && !!session && mode === 'vendas';
+    // Sem login vê como o cliente: só "Disponível", sem quantidades nem filiais.
+    const hideQty = client || !session;
     const wheels = useMemo(
         () => rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {}),
         [rows, priceData, showPrices]
@@ -199,6 +201,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             .catch(err => { console.warn('Preços indisponíveis:', err); if (!cancelled && !cached) toast.error('Não foi possível carregar os preços', { id: 'prices-error' }); });
         return () => { cancelled = true; };
     }, [client, userId, session === undefined, attempt]);
+
+    // Ao sair: volta para todas as filiais e esconde os zerados (não dá para ver quantidades)
+    useEffect(() => { if (hideQty) { setState('ALL'); setShowZero(false); } }, [hideQty]);
 
     const deferredQuery = useDeferredValue(query);
     const parsed = useMemo(() => parseStockQuery(deferredQuery), [deferredQuery]);
@@ -497,7 +502,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
 
                     {/* Estado */}
                     <div className="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar -mx-4 px-4">
-                        <div className={cn('flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 shrink-0', client && 'hidden')}>
+                        <div className={cn('flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 shrink-0', hideQty && 'hidden')}>
                             {(['ALL', ...STATES.map(s => s.id)] as const).map(id => {
                                 const s = STATES.find(x => x.id === id);
                                 return (
@@ -568,7 +573,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                     <div className="mt-12 flex flex-col items-center text-center gap-2 text-zinc-500 px-6">
                         <Search className="w-10 h-10 text-zinc-300 dark:text-zinc-700" />
                         <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{noun.none}</p>
-                        <p className="text-xs">{noun.hint}{!showZero && !client && ', ou mostre os zerados'}.</p>
+                        <p className="text-xs">{noun.hint}{!showZero && !hideQty && ', ou mostre os zerados'}.</p>
                         {hasFilters && (
                             <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-mkr-600 text-white text-xs font-bold">Limpar filtros</button>
                         )}
@@ -581,7 +586,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             key={w.codigo}
                             wheel={w}
                             focus={state}
-                            client={client}
+                            client={hideQty}
                             onPhoto={setZoom}
                             selecting={selecting}
                             selected={selecting && selected.includes(w.codigo)}
@@ -728,7 +733,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                 </FilterSection>
 
                                 </>}
-                                {!client && (
+                                {!hideQty && (
                                 <FilterSection title="Estoque">
                                         <button
                                             onClick={() => setShowZero(v => !v)}

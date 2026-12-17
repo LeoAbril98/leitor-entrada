@@ -1,7 +1,9 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Check, CircleDollarSign, FileUp, Loader2, RotateCcw, Search, X } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
-import { getItemPrices, getStockSnapshot, ItemPrice, saveItemPrice, saveItemPricesBulk } from '../lib/supabase';
+import { getItemPrices, getPdfPrices, getStockSnapshot, ItemPrice, saveItemPrice, saveItemPricesBulk } from '../lib/supabase';
+import { useSession } from '../lib/auth';
+import { LoginForm } from './StockProfile';
 import { matchesStockQuery, parseStockQuery, StockKind, StockWheel } from '../utils/stockSearch';
 import { WheelPhoto, wheelsFromSnapshot } from './StockModule';
 import { cn } from '../utils';
@@ -40,6 +42,24 @@ function parsePriceCsv(text: string) {
  * ou corrigir um preço. O preço manual vale por cima do PDF no Estoque.
  */
 export const AdminPricesPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+    // Preços só com login (supabase/precos_protegidos.sql)
+    const session = useSession();
+    if (session === undefined) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>;
+    if (!session) return (
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6">
+            <Toaster position="top-center" />
+            <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-xl">
+                <button onClick={onBack} className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-500"><ArrowLeft className="w-4 h-4" /> Voltar</button>
+                <h1 className="text-lg font-black mb-1">Preços</h1>
+                <p className="text-sm text-slate-500 mb-4">Entre com o e-mail e a senha da equipe para ver e editar os preços.</p>
+                <LoginForm />
+            </div>
+        </div>
+    );
+    return <PricesEditor onBack={onBack} />;
+};
+
+const PricesEditor: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [wheels, setWheels] = useState<StockWheel[] | null>(null);
     const [manual, setManual] = useState<Record<string, ItemPrice>>({});
     const [available, setAvailable] = useState(true);
@@ -51,11 +71,11 @@ export const AdminPricesPanel: React.FC<{ onBack: () => void }> = ({ onBack }) =
     const deferred = useDeferredValue(query);
 
     const load = async () => {
-        const [snap, prices] = await Promise.all([getStockSnapshot(), getItemPrices()]);
+        const [snap, prices, pdf] = await Promise.all([getStockSnapshot(), getItemPrices(), getPdfPrices().catch(() => ({}))]);
         setManual(prices.prices);
         setAvailable(prices.available);
         // Sem os manuais aqui: assim o cartão sabe qual é o preço do PDF por baixo.
-        setWheels(wheelsFromSnapshot(snap.rows, {}));
+        setWheels(wheelsFromSnapshot(snap.rows, {}, pdf));
     };
     useEffect(() => { void load(); }, []);
 
@@ -190,7 +210,7 @@ export const AdminPricesPanel: React.FC<{ onBack: () => void }> = ({ onBack }) =
                         <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                         <div>
                             <p className="font-bold">Falta criar a tabela de preços no banco</p>
-                            <p className="text-xs mt-1 leading-relaxed">No Supabase, abra o <b>SQL Editor</b>, cole o conteúdo do arquivo <code className="font-mono">supabase/item_precos.sql</code> e clique em <b>Run</b>. Depois recarregue esta tela.</p>
+                            <p className="text-xs mt-1 leading-relaxed">No Supabase, abra o <b>SQL Editor</b>, cole o conteúdo do arquivo <code className="font-mono">supabase/precos_protegidos.sql</code> e clique em <b>Run</b>. Depois recarregue esta tela.</p>
                         </div>
                     </div>
                 )}

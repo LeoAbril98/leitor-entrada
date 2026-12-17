@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import { TABELA_PRECOS, TABELA_PRECOS_TITULO } from '../data/tabelaPrecos';
+import { Loader2, Search } from 'lucide-react';
+import type { PriceTable } from '../lib/supabase';
 import { cn } from '../utils';
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -10,8 +10,9 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
  * Cola rápida: a tabela de preços (valor do jogo) uma linha por item, separada por linha de produto.
  * A busca do topo filtra: "M30", "aro 18", "17 tala 7", "polida"…
  */
-export const PriceSheet: React.FC<{ query: string }> = ({ query }) => {
+export const PriceSheet: React.FC<{ query: string; table: PriceTable | null }> = ({ query, table }) => {
     const [linha, setLinha] = useState<string | null>(null);
+    const TABELA_PRECOS = table?.secoes ?? [];
 
     const words = useMemo(() => normalize(query).replace(/["”]/g, '').split(/\s+/).filter(Boolean), [query]);
 
@@ -25,14 +26,21 @@ export const PriceSheet: React.FC<{ query: string }> = ({ query }) => {
                 return words.every(w => /^\d+$/.test(w) ? new RegExp(`[\\sX/]${w}(?=[\\s,X/])`).test(text) : text.includes(w));
             }),
         }))
-        .filter(s => s.itens.length), [words, linha]);
+        .filter(s => s.itens.length), [words, linha, TABELA_PRECOS]);
 
     const total = sections.reduce((n, s) => n + s.itens.length, 0);
+
+    if (!table) return (
+        <div className="mt-16 flex flex-col items-center gap-2 text-zinc-500">
+            <Loader2 className="w-7 h-7 animate-spin text-mkr-600" />
+            <p className="text-sm font-bold">Carregando a tabela de preços…</p>
+        </div>
+    );
 
     return (
         <div>
             <div className="flex items-baseline justify-between gap-3 mb-2 px-0.5">
-                <h2 className="text-sm font-black text-zinc-800 dark:text-zinc-100">{TABELA_PRECOS_TITULO}</h2>
+                <h2 className="text-sm font-black text-zinc-800 dark:text-zinc-100">{table.titulo}</h2>
                 <span className="text-[11px] font-bold text-zinc-400 shrink-0">Valor do jogo</span>
             </div>
 

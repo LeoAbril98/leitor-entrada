@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Copy, Moon, QrCode, Share2, Sun, SunMoon, UserRound, X } from 'lucide-react';
+import { Copy, Eye, EyeOff, Loader2, LogIn, LogOut, Moon, QrCode, Share2, Sun, SunMoon, Tag, UserRound, X } from 'lucide-react';
+import type { Session } from '@supabase/supabase-js';
+import { signIn, signOut } from '../lib/auth';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 import { cn } from '../utils';
@@ -15,9 +17,47 @@ export const THEMES = [
 /** Endereço da versão para clientes (sem valores), no mesmo site do estoque. */
 export const clientLink = () => `${window.location.origin}/cliente`;
 
+/** Modo vendas mostra os preços; modo visita esconde, para mostrar a tela ao cliente. */
+export type SalesMode = 'vendas' | 'visita';
+
+/** Entrar com e-mail e senha (usado no Perfil do Estoque e na tela Preços do admin). */
+export const LoginForm: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [show, setShow] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!email.trim() || !password) { setError('Preencha e-mail e senha'); return; }
+        setBusy(true); setError('');
+        const err = await signIn(email, password);
+        setBusy(false);
+        if (err) { setError(err); return; }
+        toast.success('Pronto, preços liberados');
+        onDone?.();
+    };
+    const field = 'w-full h-12 px-4 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-[15px] font-semibold text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-mkr-600/40';
+    return (
+        <form onSubmit={submit} className="space-y-2.5">
+            <input type="email" inputMode="email" autoComplete="username" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} className={field} />
+            <div className="relative">
+                <input type={show ? 'text' : 'password'} autoComplete="current-password" placeholder="Senha" value={password} onChange={e => setPassword(e.target.value)} className={cn(field, 'pr-12')} />
+                <button type="button" onClick={() => setShow(v => !v)} className="absolute right-1.5 top-1.5 w-9 h-9 rounded-xl flex items-center justify-center text-zinc-400" aria-label={show ? 'Esconder senha' : 'Mostrar senha'}>
+                    {show ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                </button>
+            </div>
+            {error && <p className="text-[13px] font-bold text-mkr-600 dark:text-red-400">{error}</p>}
+            <button type="submit" disabled={busy} className="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60 active:scale-[0.98] transition-transform">
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />} Entrar
+            </button>
+        </form>
+    );
+};
+
 /**
- * Perfil do Estoque: aparência e, para a equipe, o QR code e o link da versão cliente.
- * (Login e modo vendas/visita entram aqui depois.)
+ * Perfil do Estoque: login (libera os preços), modo vendas/visita, aparência
+ * e, para a equipe, o QR code e o link da versão cliente.
  */
 export const ProfileSheet: React.FC<{
     open: boolean;
@@ -25,7 +65,10 @@ export const ProfileSheet: React.FC<{
     client: boolean;
     theme: ThemeMode;
     onTheme: (t: ThemeMode) => void;
-}> = ({ open, onClose, client, theme, onTheme }) => {
+    session?: Session | null;
+    mode: SalesMode;
+    onMode: (m: SalesMode) => void;
+}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode }) => {
     const [qr, setQr] = useState('');
     const link = clientLink();
 
@@ -84,6 +127,48 @@ export const ProfileSheet: React.FC<{
                         </div>
 
                         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6 overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                            {!client && (
+                                <section>
+                                    <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">{session ? 'Conta' : 'Entrar para ver os preços'}</h3>
+                                    {session ? (
+                                        <div className="space-y-3">
+                                            <div className="flex items-center gap-3">
+                                                <span className="w-10 h-10 rounded-full bg-mkr-600 text-white flex items-center justify-center text-base font-black uppercase shrink-0">{session.user.email?.[0] ?? '?'}</span>
+                                                <p className="flex-1 min-w-0 text-[15px] font-bold text-zinc-800 dark:text-zinc-100 truncate">{session.user.email}</p>
+                                                <button onClick={() => { void signOut(); toast('Você saiu. Preços escondidos.'); }} className="h-10 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[13px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5 shrink-0">
+                                                    <LogOut className="w-4 h-4" /> Sair
+                                                </button>
+                                            </div>
+                                            <div>
+                                                <div className="flex gap-2">
+                                                    {([['vendas', 'Modo vendas', Tag], ['visita', 'Modo visita', EyeOff]] as const).map(([id, label, Icon]) => (
+                                                        <button
+                                                            key={id}
+                                                            onClick={() => onMode(id)}
+                                                            className={cn(
+                                                                'flex-1 h-12 rounded-xl text-[14px] font-black border flex items-center justify-center gap-1.5 transition-colors',
+                                                                mode === id
+                                                                    ? 'bg-mkr-600 text-white border-transparent'
+                                                                    : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+                                                            )}
+                                                        >
+                                                            <Icon className="w-4 h-4" /> {label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <p className="mt-1.5 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
+                                                    {mode === 'vendas' ? 'Mostra os preços e a aba Preços.' : 'Esconde os preços para mostrar a tela ao cliente.'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ) : session === null ? (
+                                        <LoginForm />
+                                    ) : (
+                                        <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
+                                    )}
+                                </section>
+                            )}
+
                             {!client && (
                                 <section>
                                     <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1.5">

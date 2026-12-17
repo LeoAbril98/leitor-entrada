@@ -1076,6 +1076,36 @@ export async function getItemPrices(): Promise<{ prices: Record<string, ItemPric
   }
 }
 
+/**
+ * Preços protegidos (supabase/precos_protegidos.sql): só voltam com login.
+ * Sem login o Supabase devolve vazio ou erro de permissão, e fica tudo vazio aqui.
+ */
+export type PriceLine = { desc: string; valor: number; unitario?: boolean; obs?: string };
+export type PriceSection = { linha: string; itens: PriceLine[] };
+export type PriceTable = { titulo: string; secoes: PriceSection[] };
+
+/** Preços do PDF "Estoque réplicas" (tabela precos_pdf). */
+export async function getPdfPrices(): Promise<Record<string, ItemPrice>> {
+  const prices: Record<string, ItemPrice> = {};
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('precos_pdf')
+      .select('codigo, preco_unit, preco_jogo').order('codigo').range(from, from + 999);
+    if (error) throw error;
+    (data || []).forEach(row => {
+      prices[String(row.codigo).trim()] = { unit: Number(row.preco_unit) || 0, jogo: Number(row.preco_jogo) || 0 };
+    });
+    if (!data || data.length < 1000) break;
+  }
+  return prices;
+}
+
+/** Tabela de preços por linha da aba Preços (tabela precos_tabela, id 'atual'). */
+export async function getPriceTable(): Promise<PriceTable | null> {
+  const { data, error } = await supabase.from('precos_tabela').select('titulo, secoes').eq('id', 'atual').maybeSingle();
+  if (error) throw error;
+  return data ? { titulo: data.titulo, secoes: (data.secoes || []) as PriceSection[] } : null;
+}
+
 /** Grava vários preços de uma vez (envio do CSV do sistema na tela Preços). */
 export async function saveItemPricesBulk(items: { codigo: string; unit: number; jogo: number }[]) {
   const now = new Date().toISOString();

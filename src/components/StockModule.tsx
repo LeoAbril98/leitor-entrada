@@ -1,19 +1,20 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
-import { getItemPrices, getStockSnapshot, ItemPrice, StockSnapshotRow } from '../lib/supabase';
+import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, ItemPrice, PriceTable, StockSnapshotRow } from '../lib/supabase';
+import { useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import { PriceSheet } from './PriceSheet';
 import { CarSheet } from './CarSheet';
-import { ProfileSheet, ThemeMode } from './StockProfile';
+import { ProfileSheet, SalesMode, ThemeMode } from './StockProfile';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
 const STOCK_CACHE_KEY = '@MK_STOCK_CACHE_v1';
-type StockCache = { at: number; rows: StockSnapshotRow[]; prices: Record<string, ItemPrice>; updatedAt?: string | null };
+type StockCache = { at: number; rows: StockSnapshotRow[]; updatedAt?: string | null };
 
 function readStockCache(): StockCache | null {
     try {
@@ -22,14 +23,21 @@ function readStockCache(): StockCache | null {
     } catch { return null; }
 }
 
-function writeStockCache(rows: StockSnapshotRow[], prices: Record<string, ItemPrice>, updatedAt: string | null) {
-    try { localStorage.setItem(STOCK_CACHE_KEY, JSON.stringify({ at: Date.now(), rows, prices, updatedAt })); }
+function writeStockCache(rows: StockSnapshotRow[], updatedAt: string | null) {
+    try { localStorage.setItem(STOCK_CACHE_KEY, JSON.stringify({ at: Date.now(), rows, updatedAt })); }
     catch { /* sem espaço: só não guarda */ }
 }
 
-export function wheelsFromSnapshot(rows: StockSnapshotRow[], prices: Record<string, ItemPrice>) {
+// Preços só existem com login: ficam guardados à parte e somem ao tocar em Sair.
+const PRICE_CACHE_KEY = '@MK_PRICE_CACHE_v1';
+type PriceData = { manual: Record<string, ItemPrice>; pdf: Record<string, ItemPrice>; table: PriceTable | null };
+function readPriceCache(): PriceData | null {
+    try { return JSON.parse(localStorage.getItem(PRICE_CACHE_KEY) || 'null'); } catch { return null; }
+}
+
+export function wheelsFromSnapshot(rows: StockSnapshotRow[], prices: Record<string, ItemPrice>, pdfPrices: Record<string, ItemPrice> = {}) {
     const map = (k: StockState) => new Map(rows.map(r => [String(r.codigo || '').trim().toUpperCase(), r[k]]));
-    const wheels = buildStockWheels(rows as any, { PR: map('PR'), SC: map('SC'), SP: map('SP') }, prices);
+    const wheels = buildStockWheels(rows as any, { PR: map('PR'), SC: map('SC'), SP: map('SP') }, prices, pdfPrices);
     indexTires(wheels);
     return wheels;
 }
@@ -85,7 +93,17 @@ const countBy = (wheels: StockWheel[], pick: (w: StockWheel) => string[]) => {
 interface Props { onBackToMenu: () => void; standalone?: boolean; client?: boolean }
 
 export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false, client = false }) => {
-    const [wheels, setWheels] = useState<StockWheel[] | null>(null);
+    const [rows, setRows] = useState<StockSnapshotRow[] | null>(null);
+    // Login da equipe: libera os preços. Modo visita esconde os preços mesmo logado.
+    const session = useSession();
+    const [mode, setMode] = useState<SalesMode>(() => localStorage.getItem('stock_mode') === 'visita' ? 'visita' : 'vendas');
+    useEffect(() => { localStorage.setItem('stock_mode', mode); }, [mode]);
+    const [priceData, setPriceData] = useState<PriceData | null>(null);
+    const showPrices = !client && !!session && mode === 'vendas';
+    const wheels = useMemo(
+        () => rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {}),
+        [rows, priceData, showPrices]
+    );
     const [error, setError] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -104,6 +122,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     // Aba aberta: lista do estoque (Rodas/Pneus), tabela de Preços ou consulta por Carro
     const [view, setView] = useState<'stock' | 'precos' | 'carros'>('stock');
     const prices = view !== 'stock';
+    // Sem preço liberado, a aba Preços não existe
+    useEffect(() => { if (!showPrices && view === 'precos') setView('stock'); }, [showPrices, view]);
     const openView = (next: 'precos' | 'carros') => {
         if (view === next) return;
         exitSelecting(); clearAll(); setView(next); window.scrollTo({ top: 0 });
@@ -145,13 +165,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         setError(false);
         // Mostra na hora a última lista guardada no aparelho e troca pela nova quando chegar.
         const cached = readStockCache();
-        if (cached) { setWheels(wheelsFromSnapshot(cached.rows, cached.prices)); setUpdatedAt(cached.updatedAt ?? null); }
-        Promise.all([getStockSnapshot(), getItemPrices()])
-            .then(([snap, manual]) => {
+        if (cached) { setRows(cached.rows); setUpdatedAt(cached.updatedAt ?? null); }
+        getStockSnapshot()
+            .then(snap => {
                 if (cancelled) return;
-                setWheels(wheelsFromSnapshot(snap.rows, manual.prices));
+                setRows(snap.rows);
                 setUpdatedAt(snap.updatedAt);
-                writeStockCache(snap.rows, manual.prices, snap.updatedAt);
+                writeStockCache(snap.rows, snap.updatedAt);
             })
             .catch(() => {
                 if (cancelled) return;
@@ -160,6 +180,25 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             });
         return () => { cancelled = true; };
     }, [attempt]);
+
+    // Preços: só com login (o Supabase não devolve nada sem login). A versão cliente nem pede.
+    const userId = session?.user.id;
+    useEffect(() => {
+        if (client || session === undefined) return;
+        if (!userId) { localStorage.removeItem(PRICE_CACHE_KEY); setPriceData(null); return; }
+        let cancelled = false;
+        const cached = readPriceCache();
+        if (cached) setPriceData(cached);
+        Promise.all([getItemPrices(), getPdfPrices(), getPriceTable()])
+            .then(([manual, pdf, table]) => {
+                if (cancelled) return;
+                const data = { manual: manual.prices, pdf, table };
+                setPriceData(data);
+                try { localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify(data)); } catch { /* sem espaço */ }
+            })
+            .catch(err => { console.warn('Preços indisponíveis:', err); if (!cancelled && !cached) toast.error('Não foi possível carregar os preços', { id: 'prices-error' }); });
+        return () => { cancelled = true; };
+    }, [client, userId, session === undefined, attempt]);
 
     const deferredQuery = useDeferredValue(query);
     const parsed = useMemo(() => parseStockQuery(deferredQuery), [deferredQuery]);
@@ -382,7 +421,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
 
                     {/* Abas */}
                     <div className="mt-2.5">
-                        <div className={cn('grid p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800', client ? 'grid-cols-3' : 'grid-cols-4')} role="tablist">
+                        <div className={cn('grid p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800', showPrices ? 'grid-cols-4' : 'grid-cols-3')} role="tablist">
                             {(['roda', 'pneu'] as const).map(k => (
                                 <button
                                     key={k}
@@ -397,7 +436,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                     {k === 'roda' ? 'Rodas' : 'Pneus'}
                                 </button>
                             ))}
-                            {([['precos', 'Preços'], ['carros', 'Carros']] as const).filter(([id]) => !client || id !== 'precos').map(([id, label]) => (
+                            {([['precos', 'Preços'], ['carros', 'Carros']] as const).filter(([id]) => showPrices || id !== 'precos').map(([id, label]) => (
                             <button
                                 key={id}
                                 role="tab"
@@ -504,7 +543,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             {prices && (
                 <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-24">
                     {view === 'precos'
-                        ? <PriceSheet query={deferredQuery} />
+                        ? <PriceSheet query={deferredQuery} table={priceData?.table ?? null} />
                         : <CarSheet />}
                 </main>
             )}
@@ -726,6 +765,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 client={client}
                 theme={theme}
                 onTheme={setTheme}
+                session={session}
+                mode={mode}
+                onMode={setMode}
             />
 
             {/* FOTO AMPLIADA */}

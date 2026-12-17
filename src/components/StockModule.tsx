@@ -332,10 +332,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
             {/* HEADER + FILTROS (fixos no topo) */}
             <header ref={headerRef} className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 fixed top-0 inset-x-0 z-20 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
-                    <div className="flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0 shrink-0">
                             {standalone ? (
-                                <img src="/logo 2.svg" alt="MKR Rodas" className="h-6 sm:h-8 w-auto max-w-[60px] sm:max-w-[84px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen" />
+                                <img src="/logo 2.svg" alt="MKR Rodas" className="h-9 w-auto max-w-[120px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen" />
                             ) : (
                             <button
                                 onClick={onBackToMenu}
@@ -352,38 +352,6 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                                 </span>
                                 Estoque
                             </h1>
-                        </div>
-                        <div className="flex-1 flex justify-center min-w-0">
-                            <div className="flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800" role="tablist">
-                                {(['roda', 'pneu'] as const).map(k => (
-                                    <button
-                                        key={k}
-                                        role="tab"
-                                        aria-selected={!prices && kind === k}
-                                        onClick={() => switchKind(k)}
-                                        className={cn(
-                                            'h-9 px-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-black transition-all',
-                                            !prices && kind === k ? 'bg-white dark:bg-zinc-900 text-mkr-700 dark:text-mkr-300 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
-                                        )}
-                                    >
-                                        {k === 'roda' ? 'Rodas' : 'Pneus'}
-                                    </button>
-                                ))}
-                                {([['precos', 'Preços'], ['carros', 'Carros']] as const).map(([id, label]) => (
-                                <button
-                                    key={id}
-                                    role="tab"
-                                    aria-selected={view === id}
-                                    onClick={() => openView(id)}
-                                    className={cn(
-                                        'h-9 px-2 sm:px-4 rounded-xl text-[13px] sm:text-sm font-black transition-all',
-                                        view === id ? 'bg-white dark:bg-zinc-900 text-mkr-600 dark:text-red-400 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
-                                    )}
-                                >
-                                    {label}
-                                </button>
-                                ))}
-                            </div>
                         </div>
                         {prices ? (
                         <button
@@ -413,9 +381,43 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         )}
                     </div>
 
+                    {/* Abas */}
+                    <div className="mt-2.5">
+                        <div className="grid grid-cols-4 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800" role="tablist">
+                            {(['roda', 'pneu'] as const).map(k => (
+                                <button
+                                    key={k}
+                                    role="tab"
+                                    aria-selected={!prices && kind === k}
+                                    onClick={() => switchKind(k)}
+                                    className={cn(
+                                        'h-10 rounded-xl text-[15px] font-black transition-all',
+                                        !prices && kind === k ? 'bg-white dark:bg-zinc-900 text-mkr-700 dark:text-mkr-300 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
+                                    )}
+                                >
+                                    {k === 'roda' ? 'Rodas' : 'Pneus'}
+                                </button>
+                            ))}
+                            {([['precos', 'Preços'], ['carros', 'Carros']] as const).map(([id, label]) => (
+                            <button
+                                key={id}
+                                role="tab"
+                                aria-selected={view === id}
+                                onClick={() => openView(id)}
+                                className={cn(
+                                    'h-10 rounded-xl text-[15px] font-black transition-all',
+                                    view === id ? 'bg-white dark:bg-zinc-900 text-mkr-600 dark:text-red-400 shadow-sm' : 'text-zinc-500 dark:text-zinc-400'
+                                )}
+                            >
+                                {label}
+                            </button>
+                            ))}
+                        </div>
+                    </div>
+
                     {/* Busca (a aba Carros usa a busca do próprio widget) */}
                     <div className={cn('relative mt-3', view === 'carros' && 'hidden')}>
-                        <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -tranzinc-y-1/2 text-zinc-400 pointer-events-none" />
+                        <Search className="w-4.5 h-4.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                         <input
                             value={query}
                             onChange={e => setQuery(e.target.value)}
@@ -431,7 +433,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                         {hasFilters && (
                             <button
                                 onClick={clearAll}
-                                className="absolute right-2 top-1/2 -tranzinc-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700"
                                 aria-label="Limpar busca e filtros"
                             >
                                 <X className="w-4 h-4" />
@@ -654,7 +656,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false 
                             animate={{ y: 0 }}
                             exit={{ y: '100%' }}
                             transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-                            className="fixed z-50 inset-x-0 bottom-0 md:inset-x-auto md:left-1/2 md:-tranzinc-x-1/2 md:w-[520px] max-h-[85dvh] flex flex-col bg-white dark:bg-zinc-900 rounded-t-[28px] shadow-2xl"
+                            className="fixed z-50 inset-x-0 bottom-0 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[520px] max-h-[85dvh] flex flex-col bg-white dark:bg-zinc-900 rounded-t-[28px] shadow-2xl"
                             role="dialog"
                             aria-label="Filtros do estoque"
                         >

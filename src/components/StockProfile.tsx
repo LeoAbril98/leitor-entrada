@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Copy, Eye, EyeOff, Loader2, LogIn, LogOut, Moon, QrCode, Share2, Sun, SunMoon, Tag, UserRound, X } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
-import { signIn, signOut } from '../lib/auth';
+import { LOGIN_OBRIGATORIO, signIn, signOut } from '../lib/auth';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 import { cn } from '../utils';
@@ -95,6 +95,30 @@ export const ProfileSheet: React.FC<{
         catch { toast.error('Não foi possível copiar'); }
     };
 
+    const modeButtons = (
+                                            <div>
+                                                <div className="flex gap-2">
+                                                    {([['vendas', 'Modo vendas', Tag], ['visita', 'Modo visita', EyeOff]] as const).map(([id, label, Icon]) => (
+                                                        <button
+                                                            key={id}
+                                                            onClick={() => onMode(id)}
+                                                            className={cn(
+                                                                'flex-1 h-12 rounded-xl text-[14px] font-black border flex items-center justify-center gap-1.5 transition-colors',
+                                                                mode === id
+                                                                    ? 'bg-mkr-600 text-white border-transparent'
+                                                                    : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+                                                            )}
+                                                        >
+                                                            <Icon className="w-4 h-4" /> {label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <p className="mt-1.5 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
+                                                    {mode === 'vendas' ? 'Mostra os preços e a aba Preços.' : 'Esconde os preços para mostrar a tela ao cliente.'}
+                                                </p>
+                                            </div>
+    );
+
     return (
         <AnimatePresence>
             {open && (
@@ -129,7 +153,7 @@ export const ProfileSheet: React.FC<{
                         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6 overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                             {!client && (
                                 <section>
-                                    <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">{session ? 'Conta' : 'Entrar para ver os preços'}</h3>
+                                    <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">{session || !LOGIN_OBRIGATORIO ? 'Conta' : 'Entrar para ver os preços'}</h3>
                                     {session ? (
                                         <div className="space-y-3">
                                             <div className="flex items-center gap-3">
@@ -139,30 +163,13 @@ export const ProfileSheet: React.FC<{
                                                     <LogOut className="w-4 h-4" /> Sair
                                                 </button>
                                             </div>
-                                            <div>
-                                                <div className="flex gap-2">
-                                                    {([['vendas', 'Modo vendas', Tag], ['visita', 'Modo visita', EyeOff]] as const).map(([id, label, Icon]) => (
-                                                        <button
-                                                            key={id}
-                                                            onClick={() => onMode(id)}
-                                                            className={cn(
-                                                                'flex-1 h-12 rounded-xl text-[14px] font-black border flex items-center justify-center gap-1.5 transition-colors',
-                                                                mode === id
-                                                                    ? 'bg-mkr-600 text-white border-transparent'
-                                                                    : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
-                                                            )}
-                                                        >
-                                                            <Icon className="w-4 h-4" /> {label}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                                <p className="mt-1.5 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
-                                                    {mode === 'vendas' ? 'Mostra os preços e a aba Preços.' : 'Esconde os preços para mostrar a tela ao cliente.'}
-                                                </p>
-                                            </div>
+                                            {modeButtons}
                                         </div>
                                     ) : session === null ? (
-                                        <LoginForm />
+                                        <div className="space-y-4">
+                                            {!LOGIN_OBRIGATORIO && modeButtons}
+                                            <LoginForm />
+                                        </div>
                                     ) : (
                                         <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
                                     )}

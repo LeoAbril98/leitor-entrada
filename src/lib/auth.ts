@@ -3,6 +3,13 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
 /**
+ * false: preços e quantidades abertos sem login (temporário, para mostrar).
+ * Para voltar a exigir: true aqui e rodar de novo supabase/precos_protegidos.sql.
+ * A tela Preços do admin (edição) pede login sempre.
+ */
+export const LOGIN_OBRIGATORIO = false;
+
+/**
  * Login da equipe (Supabase Auth, e-mail e senha). O aparelho fica logado até tocar em Sair.
  * undefined enquanto lê a sessão guardada; null sem login.
  */

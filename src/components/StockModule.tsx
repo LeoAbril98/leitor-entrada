@@ -2,7 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMe
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, ItemPrice, PriceTable, StockSnapshotRow } from '../lib/supabase';
-import { useSession } from '../lib/auth';
+import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
@@ -99,9 +99,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [mode, setMode] = useState<SalesMode>(() => localStorage.getItem('stock_mode') === 'visita' ? 'visita' : 'vendas');
     useEffect(() => { localStorage.setItem('stock_mode', mode); }, [mode]);
     const [priceData, setPriceData] = useState<PriceData | null>(null);
-    const showPrices = !client && !!session && mode === 'vendas';
+    const liberado = !!session || !LOGIN_OBRIGATORIO;
+    const showPrices = !client && liberado && mode === 'vendas';
     // Sem login vê como o cliente: só "Disponível", sem quantidades nem filiais.
-    const hideQty = client || !session;
+    const hideQty = client || !liberado;
     const wheels = useMemo(
         () => rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {}),
         [rows, priceData, showPrices]
@@ -187,7 +188,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const userId = session?.user.id;
     useEffect(() => {
         if (client || session === undefined) return;
-        if (!userId) { localStorage.removeItem(PRICE_CACHE_KEY); setPriceData(null); return; }
+        if (!userId && LOGIN_OBRIGATORIO) { localStorage.removeItem(PRICE_CACHE_KEY); setPriceData(null); return; }
         let cancelled = false;
         const cached = readPriceCache();
         if (cached) setPriceData(cached);

@@ -47,5 +47,8 @@ create policy "precos_login" on public.precos_tabela
   for all to authenticated using (true) with check (true);
 
 -- Sem login, nada: nem leitura
+drop policy if exists "precos_leitura_publica" on public.item_precos;
+drop policy if exists "precos_leitura_publica" on public.precos_pdf;
+drop policy if exists "precos_leitura_publica" on public.precos_tabela;
 revoke all on public.item_precos, public.precos_pdf, public.precos_tabela from anon;
 grant select, insert, update, delete on public.item_precos, public.precos_pdf, public.precos_tabela to authenticated;

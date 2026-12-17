@@ -285,20 +285,32 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     };
 
     // Rolando para baixo some a faixa de aro/furação; rolando para cima ela volta.
+    // Só troca depois de um trecho rolado na mesma direção (40px descendo, 80px subindo),
+    // para tremidas do dedo e o rebote do iPhone no fim/começo da lista não fazerem piscar.
     useEffect(() => {
-        let last = window.scrollY;
-        const onScroll = () => {
-            const y = window.scrollY;
+        let last = Math.max(0, window.scrollY);
+        let run = 0;
+        let frame = 0;
+        const update = () => {
+            frame = 0;
+            const y = Math.max(0, window.scrollY);
+            const max = document.documentElement.scrollHeight - window.innerHeight;
+            const dy = y - last;
+            last = y;
             setShowTop(y > 700);
             let next = compactRef.current;
-            if (y < 120) next = false;
-            else if (y > last + 6) next = true;
-            else if (y < last - 6) next = false;
-            if (Math.abs(y - last) > 6 || y < 120) last = y;
-            if (next !== compactRef.current) { compactRef.current = next; setCompact(next); }
+            if (y < 120) { next = false; run = 0; }
+            else if (y >= max - 4) run = 0; // rebote no fim da página: não mexe
+            else {
+                run = (dy > 0) === (run > 0) ? run + dy : dy;
+                if (run > 40) next = true;
+                else if (run < -80) next = false;
+            }
+            if (next !== compactRef.current) { compactRef.current = next; setCompact(next); run = 0; }
         };
+        const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
         window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
+        return () => { window.removeEventListener('scroll', onScroll); if (frame) cancelAnimationFrame(frame); };
     }, []);
 
     // O cabeçalho é fixo; o espaço reservado acompanha a altura dele aberto,

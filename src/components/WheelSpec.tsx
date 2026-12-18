@@ -114,9 +114,9 @@ export const SpecPanel: React.FC<{
     const corAnel = corDe(rings, anelMm);
 
     return (
-        <section className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
+        <section data-share-hide={filled ? undefined : true} className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
             {canEdit && (
-                <button onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', filled ? 'ml-auto' : 'absolute top-2.5 right-2.5')}>
+                <button data-share-hide onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', filled ? 'ml-auto' : 'absolute top-2.5 right-2.5')}>
                     <Pencil className="w-3 h-3" /> {filled ? 'Editar ficha' : 'Preencher'}
                 </button>
             )}
@@ -255,7 +255,7 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: R
     };
 
     return (
-        <div className="mt-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3.5 space-y-3">
+        <div data-share-hide className="mt-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3.5 space-y-3">
             <h3 className="text-[11px] font-black uppercase tracking-[0.12em] text-mkr-600 dark:text-red-400">Ficha técnica · {w.model} {w.furacao}</h3>
 
             <div>

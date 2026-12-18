@@ -178,8 +178,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             })
             .catch(() => {
                 if (cancelled) return;
-                if (cached && !client) toast.error(`Sem conexão: mostrando o estoque de ${new Date(cached.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { id: 'stock-offline' });
-                else setError(true);
+                if (!cached) setError(true);
+                // Cliente não precisa saber de estoque: mostra o catálogo guardado sem aviso
+                else if (!client) toast.error(`Sem conexão: mostrando o estoque de ${new Date(cached.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { id: 'stock-offline' });
             });
         return () => { cancelled = true; };
     }, [attempt]);
@@ -1109,8 +1110,8 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
 
         <div className="flex-1 min-w-0 flex flex-col">
             <h2 className="text-[17px] font-black tracking-tight text-zinc-900 dark:text-white leading-tight truncate">{modelName(w.model)}</h2>
-            <p className="mt-0.5 text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2">
-                {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
+            <p className={cn('mt-0.5 font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2', client ? 'text-[14.5px]' : 'text-[12.5px]')}>
+                {w.kind === 'pneu' ? w.acabamento || 'Pneu' : client ? w.acabamento || wheelLine(w) : wheelLine(w)}
             </p>
             {w.preco && !client && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
@@ -1119,8 +1120,17 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
                 </p>
             )}
 
-            {/* Cliente não vê saldo nem "Disponível": só o catálogo */}
-            {client ? null : (
+            {/* Cliente não vê saldo: no lugar, as medidas da roda */}
+            {client ? (w.kind === 'roda' ? (
+                <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
+                    {[['Aro', (w.medida || w.aro).replace(/X/i, 'x')], ['Furação', w.furacao.replace(/X/gi, 'x')], ['ET', w.et]].map(([label, value]) => (
+                        <div key={label} className="h-14 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex flex-col items-center justify-center gap-1 min-w-0 px-1">
+                            <span className="text-[11px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</span>
+                            <span className={cn('font-black tabular-nums leading-none text-zinc-900 dark:text-white truncate max-w-full', (value || '').length > 6 ? 'text-[12.5px]' : 'text-[16px]')}>{value || '—'}</span>
+                        </div>
+                    ))}
+                </div>
+            ) : null) : (
             <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
                 {STATES.map(({ id, Flag }) => {
                     const n = w.qty[id];

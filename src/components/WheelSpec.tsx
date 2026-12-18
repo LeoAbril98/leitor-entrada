@@ -73,7 +73,7 @@ const SeatIcons: Record<keyof typeof ASSENTAMENTO, React.FC<IconProps>> = {
  * Desenho do cubo no estilo do catálogo: a roda de frente, com o número de furos da furação,
  * o furo central e o arco laranja marcando o cubo.
  */
-const HubBadge: React.FC<{ furos: number; className?: string }> = ({ furos, className }) => {
+export const HubBadge: React.FC<{ furos: number; className?: string }> = ({ furos, className }) => {
     const n = furos >= 3 && furos <= 8 ? furos : 4;
     return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden>
@@ -196,7 +196,7 @@ const Choice: React.FC<{ on: boolean; onClick: () => void; children: React.React
     </button>
 );
 
-const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: Ring[]; onDone: (changed: boolean) => void }> = ({ wheel: w, spec, rings, onDone }) => {
+export const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: Ring[]; onDone: (changed: boolean) => void; defaultAll?: boolean }> = ({ wheel: w, spec, rings, onDone, defaultAll = false }) => {
     // Ficha nova já vem com o padrão MKR: cubo 72,6 aberto para anel
     const [cubo, setCubo] = useState(spec ? (spec.cubo != null ? mm(spec.cubo) : '') : mm(CUBO_PADRAO));
     const [tipo, setTipo] = useState<WheelSpec['cubo_tipo']>(spec ? spec.cubo_tipo : 'anel');
@@ -206,7 +206,7 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: R
     const [carga, setCarga] = useState(spec?.carga_kg != null ? String(spec.carga_kg) : '');
     const [assento, setAssento] = useState<WheelSpec['assentamento']>(spec?.assentamento ?? null);
     // Para todos os aros do modelo (nesta furação) ou só para este aro
-    const [allAros, setAllAros] = useState(spec ? spec.aro === '' : false);
+    const [allAros, setAllAros] = useState(spec ? spec.aro === '' : defaultAll);
     const [busy, setBusy] = useState(false);
 
     const save = async () => {

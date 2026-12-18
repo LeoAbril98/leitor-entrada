@@ -120,7 +120,7 @@ export function parseTire(descricao: string) {
 
 // Mesma ordem do relatório "Estoque sem preço": polidas primeiro,
 // depois as linhas C, E, F, G, I, M, R, S, L, K e por fim as demais marcas.
-const LINE_ORDER = ['C', 'E', 'F', 'G', 'I', 'M', 'R', 'S', 'L', 'K'];
+export const LINE_ORDER = ['C', 'E', 'F', 'G', 'I', 'M', 'R', 'S', 'L', 'K'];
 
 export const LINE_FILTERS = ['POLIDAS', ...LINE_ORDER, 'OUTRAS'];
 

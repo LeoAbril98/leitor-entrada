@@ -1,9 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { LayoutGrid, LogOut, Settings2, Clock, CheckCircle2, Truck, FileSpreadsheet, Plus, CircleDollarSign } from 'lucide-react';
+import { LayoutGrid, LogOut, Settings2, Clock, CheckCircle2, Truck, FileSpreadsheet, Plus, CircleDollarSign, Disc3 } from 'lucide-react';
 
 interface AdminDashboardProps {
-    onSelectModule: (module: 'pendencies' | 'complete' | 'settings' | 'romaneio' | 'prices') => void;
+    onSelectModule: (module: 'pendencies' | 'complete' | 'settings' | 'romaneio' | 'prices' | 'specs') => void;
     onLogout: () => void;
 }
 
@@ -166,6 +166,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onSelectModule, 
                         </div>
                         <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
                             <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs font-black uppercase tracking-wider">
+                                Acessar Módulo
+                            </div>
+                        </div>
+                    </motion.button>
+                    {/* Option 5: Fichas técnicas das rodas */}
+                    <motion.button
+                        whileHover={{ y: -6 }}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.2 }}
+                        onClick={() => onSelectModule('specs')}
+                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-orange-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
+                    >
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-orange-500/5 blur-[50px] -mr-16 -mt-16" />
+                        <div>
+                            <div className="w-16 h-16 bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
+                                <Disc3 className="w-8 h-8" />
+                            </div>
+                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+                                Fichas técnicas
+                            </h2>
+                            <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
+                                Cubo, anel, carga e assentamento das rodas. Mostra o que ainda falta preencher.
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
+                            <div className="flex items-center gap-1.5 text-orange-600 dark:text-orange-400 text-xs font-black uppercase tracking-wider">
                                 Acessar Módulo
                             </div>
                         </div>

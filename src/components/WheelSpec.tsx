@@ -51,27 +51,6 @@ const HubBadge: React.FC<{ furos: number; className?: string }> = ({ furos, clas
     );
 };
 
-/** Quadro pequeno: ícone em cima, nome, valor grande e detalhe */
-const Stat: React.FC<{ icon: React.ReactNode; label: string; value: React.ReactNode; sub?: React.ReactNode }> = ({ icon, label, value, sub }) => (
-    <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 px-2 pt-3 pb-2.5 flex flex-col items-center text-center min-w-0">
-        <span className="w-10 h-10 rounded-full bg-mkr-50 dark:bg-mkr-950/60 text-mkr-600 dark:text-red-400 flex items-center justify-center ring-4 ring-mkr-50/50 dark:ring-mkr-950/30">{icon}</span>
-        <p className="mt-2 text-[10px] font-black uppercase tracking-[0.08em] text-zinc-400 truncate max-w-full">{label}</p>
-        <div className="text-[19px] font-black text-zinc-900 dark:text-white leading-tight whitespace-nowrap">{value}</div>
-        {sub && <div className="text-[11.5px] font-bold text-zinc-500 dark:text-zinc-400 leading-snug">{sub}</div>}
-    </div>
-);
-
-const Tile: React.FC<{ icon: React.ReactNode; label: string; value: React.ReactNode; sub?: React.ReactNode; wide?: boolean }> = ({ icon, label, value, sub, wide }) => (
-    <div className={cn('rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 p-3 flex gap-2.5 items-start', wide && 'col-span-full')}>
-        <span className="w-10 h-10 shrink-0 rounded-xl bg-mkr-50 dark:bg-mkr-950/60 text-mkr-600 dark:text-red-400 flex items-center justify-center">{icon}</span>
-        <div className="min-w-0 flex-1">
-            <p className="text-[10.5px] font-black uppercase tracking-[0.1em] text-zinc-400">{label}</p>
-            <div className="text-[18px] font-black text-zinc-900 dark:text-white leading-tight">{value}</div>
-            {sub && <div className="text-[12px] font-bold text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">{sub}</div>}
-        </div>
-    </div>
-);
-
 /** "73,1 → 57,1 (VW) · 73,1 → 56,1 (GM)" vira uma etiqueta por anel */
 const ringList = (text: string) => text.split(/\s*[·;\n]\s*|\s*,\s+(?=\d)/).map(t => t.trim()).filter(Boolean);
 
@@ -90,72 +69,82 @@ export const SpecPanel: React.FC<{
     if (!filled && !canEdit) return null;
     const Seat = spec?.assentamento ? SeatIcons[spec.assentamento] : null;
 
+    const rings = spec?.aneis ? ringList(spec.aneis) : [];
+    const chip = 'flex items-center gap-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-2.5 py-2 min-w-0';
+    const ico = 'w-5 h-5 shrink-0 text-mkr-600 dark:text-red-400';
+
     return (
-        <section className="mt-3 rounded-[22px] overflow-hidden border border-zinc-200/80 dark:border-zinc-800">
-            <header className="px-3.5 py-2.5 bg-gradient-to-r from-[#2B2B2B] to-[#4A4A4A] flex items-center gap-2">
-                <span className="w-1 h-4 rounded-sm bg-mkr-600" />
-                <div className="flex-1 min-w-0">
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.14em] text-white">Ficha técnica</h3>
-                    <p className="text-[11px] font-bold text-white/60 truncate">{w.model} · aro {w.aro} · {w.furacao}{w.et && ` · ET${w.et}`}</p>
-                </div>
-                {canEdit && (
-                    <button onClick={() => setEditing(true)} className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 text-[12px] font-bold text-white flex items-center gap-1.5">
-                        <Pencil className="w-3.5 h-3.5" /> {filled ? 'Editar' : 'Preencher'}
-                    </button>
-                )}
-            </header>
+        <section className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-1.5">
+            {canEdit && (
+                <button onClick={() => setEditing(true)} className="absolute top-2 right-2 h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1 z-10">
+                    <Pencil className="w-3 h-3" /> {filled ? 'Editar' : 'Preencher'}
+                </button>
+            )}
 
             {filled ? (
-                <div className="p-2.5 space-y-2 bg-white dark:bg-zinc-900">
-                    {spec.cubo != null && (
-                        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-700 px-3 pt-2 pb-3">
-                            <p className="text-[9.5px] font-black uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400 text-center">Legenda de cubo (CB) e furação (PCD)</p>
-                            <div className="mt-1.5 flex items-center gap-3">
-                                <HubBadge furos={Number(w.furacao[0])} className="w-[68px] h-[68px] shrink-0" />
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-[26px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">{w.furacao}</p>
-                                    <p className="mt-1 inline-block text-[17px] font-black text-zinc-800 dark:text-zinc-100 leading-tight border-b-[3px] border-orange-500 pb-0.5">{mm(spec.cubo)} MM</p>
+                <>
+                    {/* Furação + cubo, como a legenda do catálogo */}
+                    <div className="flex items-center gap-2.5 pr-16">
+                        <HubBadge furos={Number(w.furacao[0])} className="w-12 h-12 shrink-0" />
+                        <div className="min-w-0">
+                            <p className="text-[21px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">{w.furacao}</p>
+                            {spec.cubo != null && (
+                                <p className="mt-1 text-[14px] font-black text-zinc-700 dark:text-zinc-200 leading-none flex items-center gap-1.5 flex-wrap">
+                                    <span className="border-b-2 border-orange-500 pb-px">Cubo {mm(spec.cubo)} mm</span>
                                     {spec.cubo_tipo && (
-                                        <p className={cn('mt-1.5 text-[12px] font-black uppercase tracking-wide', spec.cubo_tipo === 'anel' ? 'text-orange-600 dark:text-orange-400' : 'text-zinc-700 dark:text-zinc-200')}>
-                                            {spec.cubo_tipo === 'anel' ? 'Cubo com anel' : 'Cubo específico'}
-                                        </p>
+                                        <span className={cn('px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide',
+                                            spec.cubo_tipo === 'anel' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300' : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-100')}>
+                                            {spec.cubo_tipo === 'anel' ? 'com anel' : 'específico'}
+                                        </span>
                                     )}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+
+                    {(spec.carga_kg != null || Seat) && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {spec.carga_kg != null && (
+                                <div className={chip}>
+                                    <Weight className={ico} />
+                                    <div className="min-w-0 leading-tight">
+                                        <p className="text-[15px] font-black text-zinc-900 dark:text-white whitespace-nowrap">{spec.carga_kg.toLocaleString('pt-BR')} kg</p>
+                                        <p className="text-[10px] font-bold uppercase text-zinc-400">carga máx.</p>
+                                    </div>
                                 </div>
-                            </div>
+                            )}
+                            {Seat && spec.assentamento && (
+                                <div className={chip}>
+                                    <Seat className={ico} />
+                                    <div className="min-w-0 leading-tight">
+                                        <p className="text-[15px] font-black text-zinc-900 dark:text-white whitespace-nowrap">{ASSENTAMENTO[spec.assentamento]}{spec.assentamento === 'conico' && ' 60°'}</p>
+                                        <p className="text-[10px] font-bold uppercase text-zinc-400">assentamento</p>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
-                    {(() => {
-                        const stats = [
-                            spec.carga_kg != null && (
-                                <Stat key="carga" icon={<Weight className="w-5 h-5" />} label="Carga máx." value={<>{spec.carga_kg.toLocaleString('pt-BR')}<span className="text-[12px] font-bold text-zinc-500 ml-0.5">kg</span></>} sub="por roda" />
-                            ),
-                            Seat && spec.assentamento && (
-                                <Stat key="assento" icon={<Seat className="w-5.5 h-5.5" />} label="Parafuso" value={ASSENTAMENTO[spec.assentamento]} sub={ASSENTAMENTO_SUB[spec.assentamento]} />
-                            ),
-                        ].filter(Boolean);
-                        return stats.length > 0 && (
-                            <div className={cn('grid gap-2', stats.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>{stats}</div>
-                        );
-                    })()}
-                    {spec.aneis && (
-                        <Tile wide icon={<RingIcon className="w-5.5 h-5.5" />} label="Anéis de centralização" value={
-                            <div className="mt-1 flex flex-wrap gap-1.5">
-                                {ringList(spec.aneis).map(r => (
-                                    <span key={r} className="px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[13px] font-black">{r}</span>
-                                ))}
-                            </div>
-                        } />
+
+                    {rings.length > 0 && (
+                        <div className={cn(chip, 'flex-wrap gap-1.5')}>
+                            <RingIcon className={ico} />
+                            <span className="text-[10px] font-bold uppercase text-zinc-400 mr-0.5">Anéis</span>
+                            {rings.map(r => (
+                                <span key={r} className="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[12.5px] font-black text-zinc-800 dark:text-zinc-100">{r}</span>
+                            ))}
+                        </div>
                     )}
+
                     {spec.obs && (
-                        <div className="flex gap-2 items-start px-1 pt-0.5 text-[13px] font-semibold text-zinc-600 dark:text-zinc-300">
-                            <Info className="w-4 h-4 shrink-0 mt-0.5 text-zinc-400" /> {spec.obs}
-                        </div>
+                        <p className="flex gap-1.5 items-start px-0.5 text-[12.5px] font-semibold text-zinc-600 dark:text-zinc-300 leading-snug">
+                            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-400" /> {spec.obs}
+                        </p>
                     )}
-                </div>
+                </>
             ) : (
-                <div className="p-4 flex items-center gap-3 bg-white dark:bg-zinc-900">
-                    <span className="w-10 h-10 shrink-0 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 flex items-center justify-center"><HubIcon className="w-5.5 h-5.5" /></span>
-                    <p className="text-[13px] font-semibold text-zinc-500 dark:text-zinc-400">Ainda sem ficha. Toque em Preencher para colocar cubo, anéis, carga e assentamento.</p>
+                <div className="flex items-center gap-2.5 pr-20">
+                    <HubBadge furos={Number(w.furacao[0])} className="w-10 h-10 shrink-0 opacity-50" />
+                    <p className="text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400 leading-snug">Sem ficha técnica ainda.</p>
                 </div>
             )}
         </section>

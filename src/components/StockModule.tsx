@@ -817,7 +817,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             className="w-full max-w-sm my-auto bg-white dark:bg-zinc-900 rounded-[28px] p-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
-                            <WheelPhoto wheel={zoom} className="w-full aspect-square" />
+                            <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
                             <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
                             <p className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
                             <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} canEdit={!client && !!session} onSaved={loadSpecs} />

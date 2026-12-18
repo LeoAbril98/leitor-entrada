@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { Layers } from 'lucide-react';
 import { StockItem } from '../types';
-import { 
-    getModelVariations, 
-    findBestVariationMatch 
+import {
+    getModelVariations,
+    findBestVariationMatch
 } from '../utils/wheelVariations';
 
 interface WheelVariationsSelectorProps {
@@ -25,15 +25,15 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
         return null;
     }
 
-    const { 
-        model, 
-        totalVariations, 
-        currentVariation, 
-        allVariations, 
+    const {
+        model,
+        totalVariations,
+        currentVariation,
+        allVariations,
         availableMedidas,
-        availableFuracoes, 
+        availableFuracoes,
         availableETs,
-        availableAcabamentos 
+        availableAcabamentos
     } = modelData;
 
     const handleSelect = (attribute: 'medida' | 'furacao' | 'et' | 'acabamento', value: string) => {
@@ -89,11 +89,10 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         key={medida}
                                         type="button"
                                         onClick={() => handleSelect('medida', medida)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${
-                                            isCurrent
-                                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                                : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                                        }`}
+                                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${isCurrent
+                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
+                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            }`}
                                     >
                                         {medida}
                                     </button>
@@ -124,11 +123,10 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         key={furacao}
                                         type="button"
                                         onClick={() => handleSelect('furacao', furacao)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${
-                                            isCurrent
-                                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                                : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                                        }`}
+                                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${isCurrent
+                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
+                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            }`}
                                     >
                                         {furacao}
                                     </button>
@@ -159,11 +157,10 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         key={et}
                                         type="button"
                                         onClick={() => handleSelect('et', et)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${
-                                            isCurrent
-                                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                                : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                                        }`}
+                                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${isCurrent
+                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
+                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            }`}
                                     >
                                         ET {et}
                                     </button>
@@ -194,11 +191,10 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         key={acabamento}
                                         type="button"
                                         onClick={() => handleSelect('acabamento', acabamento)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-black tracking-tight transition-all active:scale-95 ${
-                                            isCurrent
-                                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                                : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                                        }`}
+                                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight transition-all active:scale-95 ${isCurrent
+                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
+                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            }`}
                                     >
                                         {acabamento}
                                     </button>

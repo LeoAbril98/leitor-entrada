@@ -169,18 +169,24 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         return () => media.removeEventListener('change', apply);
     }, [theme]);
     const [showTop, setShowTop] = useState(false);
-    const [compact, setCompact] = useState(false);
+    // A faixa de aro/furação fica sempre recolhida: abre pela setinha, ao tocar na busca
+    // ou passando o mouse no topo (computador).
+    const compact = true;
     // Palavras da aba: roda (feminino) ou pneu (masculino)
     const noun = kind === 'pneu'
         ? { one: 'pneu', many: 'pneus', none: 'Nenhum pneu encontrado', hint: 'Tente outro aro ou medida', sel: 'selecionado', sels: 'selecionados' }
         : { one: 'roda', many: 'rodas', none: 'Nenhuma roda encontrada', hint: 'Tente outro aro ou furação', sel: 'selecionada', sels: 'selecionadas' };
     const [headerH, setHeaderH] = useState(0);
     const headerRef = useRef<HTMLElement>(null);
-    const compactRef = useRef(false);
     // Faixa escondida aberta de novo sem subir: pela setinha (celular) ou passando o mouse (computador)
     const [peek, setPeek] = useState(false);
     const peekRef = useRef(false);
-    const setPeekBoth = (v: boolean) => { peekRef.current = v; setPeek(v); };
+    const animUntil = useRef(0);
+    const setPeekBoth = (v: boolean) => {
+        if (peekRef.current === v) return;
+        peekRef.current = v; setPeek(v);
+        animUntil.current = Date.now() + 350;
+    };
 
     // Seleção de várias rodas para mandar juntas no WhatsApp
     const [selecting, setSelecting] = useState(false);
@@ -316,9 +322,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         window.scrollTo({ top: 0 });
     };
 
-    // Rolando para baixo some a faixa de aro/furação; rolando para cima ela volta.
-    // Só troca depois de um trecho rolado na mesma direção (40px descendo, 80px subindo),
-    // para tremidas do dedo e o rebote do iPhone no fim/começo da lista não fazerem piscar.
+    // Faixa aberta some de novo depois de 120px rolados para baixo na mesma direção.
     useEffect(() => {
         let last = Math.max(0, window.scrollY);
         let run = 0;
@@ -330,17 +334,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             const dy = y - last;
             last = y;
             setShowTop(y > 700);
-            let next = compactRef.current;
-            if (y < 120) { next = false; run = 0; }
-            else if (y >= max - 4) run = 0; // rebote no fim da página: não mexe
-            else {
-                run = (dy > 0) === (run > 0) ? run + dy : dy;
-                if (run > 40) next = true;
-                else if (run < -80) next = false;
-            }
-            if (next !== compactRef.current) { compactRef.current = next; setCompact(next); run = 0; }
-            // Aberta pela setinha: volta a esconder quando continua descendo a lista
-            if (peekRef.current && (!next || run > 120)) { peekRef.current = false; setPeek(false); run = 0; }
+            if (y >= max - 4) run = 0; // rebote no fim da página: não mexe
+            else run = (dy > 0) === (run > 0) ? run + dy : dy;
+            // Aberta: volta a esconder quando desce a lista (sem tirar o foco da busca)
+            if (peekRef.current && run > 120 && document.activeElement?.tagName !== 'INPUT') { setPeekBoth(false); run = 0; }
         };
         const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
         window.addEventListener('scroll', onScroll, { passive: true });
@@ -352,11 +349,18 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     useLayoutEffect(() => {
         const el = headerRef.current;
         if (!el) return;
-        const measure = () => { if (!compactRef.current) setHeaderH(el.offsetHeight); };
+        // Mede só com a faixa fechada, para a lista não pular quando ela abre por cima
+        let timer = 0;
+        const measure = () => {
+            if (peekRef.current) return;
+            const wait = animUntil.current - Date.now();
+            if (wait > 0) { clearTimeout(timer); timer = window.setTimeout(measure, wait + 20); return; }
+            setHeaderH(el.offsetHeight);
+        };
         measure();
         const ro = new ResizeObserver(measure);
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => { ro.disconnect(); clearTimeout(timer); };
     }, []);
 
     const byCode = useMemo(() => new Map((wheels || []).map(w => [w.codigo, w])), [wheels]);
@@ -461,8 +465,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             {/* HEADER + FILTROS (fixos no topo) */}
             <header
                 ref={headerRef}
-                onMouseEnter={e => { if (e.nativeEvent instanceof MouseEvent && window.matchMedia?.('(hover: hover)').matches && compactRef.current) setPeekBoth(true); }}
-                onMouseLeave={() => { if (peekRef.current && window.matchMedia?.('(hover: hover)').matches) setPeekBoth(false); }}
+                onMouseEnter={e => { if (e.nativeEvent instanceof MouseEvent && window.matchMedia?.('(hover: hover)').matches) setPeekBoth(true); }}
+                onMouseLeave={() => { if (peekRef.current && window.matchMedia?.('(hover: hover)').matches && document.activeElement?.tagName !== 'INPUT') setPeekBoth(false); }}
                 className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 fixed top-0 inset-x-0 z-20 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
                     <div className="flex items-center justify-between gap-3">
@@ -561,6 +565,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             autoCapitalize="characters"
                             autoCorrect="off"
                             spellCheck={false}
+                            onFocus={() => setPeekBoth(true)}
                             onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                             className="w-full h-12 pl-11 pr-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-transparent focus:border-mkr-500 focus:bg-white dark:focus:bg-zinc-900 outline-none text-base font-semibold placeholder:font-medium placeholder:text-zinc-400 transition-colors"
                         />
@@ -645,7 +650,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 )}
             </header>
 
-            <div style={{ height: headerH }} aria-hidden />
+            <div style={{ height: headerH + 16 }} aria-hidden />
 
             {prices && (
                 <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-24">

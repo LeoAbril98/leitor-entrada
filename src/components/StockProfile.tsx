@@ -14,9 +14,13 @@ export const THEMES = [
     { id: 'dark', label: 'Escuro', Icon: Moon },
 ] as const;
 
-/** Endereço da versão para clientes (sem valores), no mesmo site do estoque. */
-/** Link do catálogo para clientes: o site próprio (VITE_CATALOGO_URL), ou o /cliente deste site */
-export const clientLink = () => import.meta.env.VITE_CATALOGO_URL?.replace(/\/+$/, '') || `${window.location.origin}/cliente`;
+/**
+ * Link do catálogo para clientes: no próprio site do catálogo, ele mesmo; no do estoque,
+ * o site do catálogo (VITE_CATALOGO_URL) ou, sem ele, o /cliente deste site.
+ */
+export const clientLink = () => import.meta.env.VITE_APP_MODE === 'catalogo'
+    ? window.location.origin
+    : import.meta.env.VITE_CATALOGO_URL?.replace(/\/+$/, '') || `${window.location.origin}/cliente`;
 
 /** Modo vendas mostra os preços; modo visita esconde, para mostrar a tela ao cliente. */
 export type SalesMode = 'vendas' | 'visita';

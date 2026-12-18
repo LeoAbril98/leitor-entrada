@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, ItemPrice, PriceTable, StockSnapshotRow } from '../lib/supabase';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
@@ -9,7 +9,7 @@ import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import { PriceSheet } from './PriceSheet';
 import { CarSheet } from './CarSheet';
-import { ProfileSheet, SalesMode, ThemeMode } from './StockProfile';
+import { clientLink, ProfileSheet, SalesMode, ThemeMode } from './StockProfile';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
@@ -110,18 +110,22 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [error, setError] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
-    const [query, setQuery] = useState('');
-    const [chipAros, setChipAros] = useState<string[]>([]);
-    const [chipFuras, setChipFuras] = useState<string[]>([]);
+    // Link com filtro (?aro=15&fura=4X100…) ou com rodas escolhidas (?sel=COD1,COD2), mandado pelo vendedor
+    const [linkParams] = useState(() => new URLSearchParams(window.location.search));
+    const listParam = (k: string) => (linkParams.get(k) || '').split(',').map(v => v.trim()).filter(Boolean);
+    const [picked, setPicked] = useState<string[]>(() => listParam('sel'));
+    const [query, setQuery] = useState(() => linkParams.get('q') || '');
+    const [chipAros, setChipAros] = useState<string[]>(() => listParam('aro'));
+    const [chipFuras, setChipFuras] = useState<string[]>(() => listParam('fura'));
     const [state, setState] = useState<StockState | 'ALL'>('ALL');
     const [showZero, setShowZero] = useState(false);
     const [limit, setLimit] = useState(PAGE);
     const [zoom, setZoom] = useState<StockWheel | null>(null);
-    const [lines, setLines] = useState<string[]>([]);
-    const [ets, setEts] = useState<string[]>([]);
+    const [lines, setLines] = useState<string[]>(() => listParam('linha'));
+    const [ets, setEts] = useState<string[]>(() => listParam('et'));
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
-    const [kind, setKind] = useState<StockKind>('roda');
+    const [kind, setKind] = useState<StockKind>(() => linkParams.get('tipo') === 'pneu' ? 'pneu' : 'roda');
     // Aba aberta: lista do estoque (Rodas/Pneus), tabela de Preços ou consulta por Carro
     const [view, setView] = useState<'stock' | 'precos' | 'carros'>('stock');
     const prices = view !== 'stock';
@@ -213,12 +217,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     // Base: o que tem saldo (no estado escolhido), antes dos filtros de busca.
     const base = useMemo(() => (wheels || []).filter(w => {
         if (w.kind !== kind) return false;
+        // Link com rodas escolhidas: só elas, tenham ou não saldo
+        if (picked.length) return picked.includes(w.codigo);
         // Outras marcas (fora das linhas MKR) não fazem parte do catálogo: ficam fora da lista e da busca.
         if (w.kind === 'roda' && lineOf(w) === 'OUTRAS') return false;
         // Versão cliente: o catálogo inteiro, tenha ou não saldo agora
         if (showZero || client) return true;
         return state === 'ALL' ? w.total > 0 : w.qty[state] > 0;
-    }), [wheels, kind, state, showZero, client]);
+    }), [wheels, kind, state, showZero, client, picked]);
 
     // Busca + aro + furação; os filtros do painel (linha, acabamento, ET) vêm depois.
     const searched = useMemo(
@@ -368,8 +374,43 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         }
     };
 
+    /** Link do catálogo de clientes: com as rodas escolhidas, ou com a busca/filtros desta tela */
+    const buildLink = (codes?: string[]) => {
+        const p = new URLSearchParams();
+        if (kind === 'pneu') p.set('tipo', 'pneu');
+        if (codes?.length) p.set('sel', codes.join(','));
+        else {
+            if (query.trim()) p.set('q', query.trim());
+            if (chipAros.length) p.set('aro', chipAros.join(','));
+            if (chipFuras.length) p.set('fura', chipFuras.join(','));
+            if (lines.length) p.set('linha', lines.join(','));
+            if (ets.length) p.set('et', ets.join(','));
+        }
+        const qs = p.toString().replace(/%2C/gi, ',');
+        return clientLink() + (qs ? `/?${qs}` : '');
+    };
+
+    const sendLink = async (codes?: string[]) => {
+        const url = buildLink(codes);
+        try {
+            if (navigator.share) await navigator.share({ text: url });
+            else { await navigator.clipboard.writeText(url); toast.success('Link copiado: cole na conversa'); }
+            exitSelecting();
+        } catch (err) {
+            if ((err as Error)?.name !== 'AbortError') {
+                try { await navigator.clipboard.writeText(url); toast.success('Link copiado: cole na conversa'); }
+                catch { toast.error('Não foi possível compartilhar'); }
+            }
+        }
+    };
+
+    const showAll = () => {
+        setPicked([]);
+        window.history.replaceState(null, '', window.location.pathname);
+    };
+
     // Volta ao topo da lista e recomeça a paginação quando o filtro muda.
-    useEffect(() => { setLimit(PAGE); }, [parsed, chipAros, chipFuras, state, showZero, lines, ets, kind]);
+    useEffect(() => { setLimit(PAGE); }, [parsed, chipAros, chipFuras, state, showZero, lines, ets, kind, picked]);
 
     useEffect(() => {
         const el = sentinel.current;
@@ -574,6 +615,16 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
 
                 {wheels && updatedAt && !client && <UpdatedNotice at={updatedAt} />}
 
+                {picked.length > 0 && wheels && (
+                    <div className="mb-2.5 rounded-2xl bg-mkr-600 text-white px-4 py-3 flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                            <p className="text-[15px] font-black leading-tight">Separamos para você</p>
+                            <p className="text-[12px] font-semibold text-white/80">{results.length} {results.length === 1 ? (kind === 'pneu' ? 'pneu' : 'roda') : noun.many}</p>
+                        </div>
+                        <button onClick={showAll} className="h-9 px-3 rounded-xl bg-white/15 text-[13px] font-bold shrink-0">Ver catálogo</button>
+                    </div>
+                )}
+
                 {error && (
                     <div className="mt-10 flex flex-col items-center text-center gap-3 text-zinc-500">
                         <CircleSlash className="w-10 h-10 text-zinc-300" />
@@ -653,11 +704,11 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         <div className="max-w-5xl mx-auto px-4 pt-3 flex flex-col gap-2.5">
                             <div className="flex items-baseline justify-between gap-3">
                                 <p className="text-sm font-black text-zinc-800 dark:text-zinc-100">
-                                    {selected.length === 0 ? `Toque nos ${kind === 'pneu' ? 'pneus' : 'cartões'} para escolher` : `${selected.length} ${selected.length === 1 ? 'item' : 'itens'} · máx. ${MAX_SHARE}`}
+                                    {selected.length === 0 ? `Toque nos ${kind === 'pneu' ? 'pneus' : 'cartões'} para escolher, ou mande o link` : `${selected.length} ${selected.length === 1 ? 'item' : 'itens'} · máx. ${MAX_SHARE}`}
                                 </p>
                                 {selected.length > 0 && (
                                     <p className="text-[11px] font-bold text-zinc-400 shrink-0">
-                                        Vai: {selectedPhotos} {selectedPhotos === 1 ? 'foto' : 'fotos'}, sem texto
+                                        {selectedPhotos} com foto · ou mande o link
                                     </p>
                                 )}
                             </div>
@@ -686,13 +737,31 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                 <button onClick={exitSelecting} className="h-12 px-4 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">
                                     Cancelar
                                 </button>
-                                <button
-                                    onClick={sendSelected}
-                                    disabled={selected.length === 0 || preparing}
-                                    className="flex-1 h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 disabled:opacity-40 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform"
-                                >
-                                    {preparing ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparando fotos…</> : <><Share2 className="w-4 h-4" /> Enviar no WhatsApp</>}
-                                </button>
+                                {selected.length === 0 ? (
+                                    // Nada escolhido: manda o link do catálogo já com esta busca
+                                    <button
+                                        onClick={() => sendLink()}
+                                        className="flex-1 h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform"
+                                    >
+                                        <Link2 className="w-4 h-4" /> {hasFilters ? `Link desta busca (${results.length})` : 'Link do catálogo'}
+                                    </button>
+                                ) : (
+                                    <>
+                                        <button
+                                            onClick={() => sendLink(selected)}
+                                            className="h-12 px-4 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-sm font-black flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                                        >
+                                            <Link2 className="w-4 h-4" /> Link
+                                        </button>
+                                        <button
+                                            onClick={sendSelected}
+                                            disabled={preparing}
+                                            className="flex-1 h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 disabled:opacity-40 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform"
+                                        >
+                                            {preparing ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparando…</> : <><Images className="w-4 h-4" /> Fotos</>}
+                                        </button>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </motion.div>

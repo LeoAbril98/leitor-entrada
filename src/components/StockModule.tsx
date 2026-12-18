@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, C
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, ItemPrice, PriceTable, StockSnapshotRow } from '../lib/supabase';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
-import { renderWheelCard } from '../utils/shareCard';
+import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
@@ -122,6 +122,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [showZero, setShowZero] = useState(false);
     const [limit, setLimit] = useState(PAGE);
     const [zoom, setZoom] = useState<StockWheel | null>(null);
+    const zoomCardRef = useRef<HTMLDivElement>(null);
     const [lines, setLines] = useState<string[]>(() => listParam('linha'));
     const [ets, setEts] = useState<string[]>(() => listParam('et'));
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -877,11 +878,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-[28px] p-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
-                            <WheelPhoto wheel={zoom} className="w-full aspect-square" />
-                            <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
-                            <p className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
+                            {/* O que vai na imagem do "Card completo" */}
+                            <div ref={zoomCardRef}>
+                                <WheelPhoto wheel={zoom} className="w-full aspect-square" />
+                                <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
+                                <p data-share-hide className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
+                            </div>
                             <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para mandar a foto ou o card completo.</p>
-                            <ZoomShare key={zoom.codigo} wheel={zoom} onClose={() => setZoom(null)} />
+                            <ZoomShare key={zoom.codigo} wheel={zoom} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
                         </motion.div>
                     </motion.div>
                 )}
@@ -938,20 +942,28 @@ async function shareFile(file: File) {
  * Compartilhar da foto ampliada: só a foto, ou o card completo (foto + modelo + medidas).
  * As duas imagens já são preparadas ao abrir, porque o celular só abre o compartilhar logo após o toque.
  */
-const ZoomShare: React.FC<{ wheel: StockWheel; onClose: () => void }> = ({ wheel: w, onClose }) => {
+const ZoomShare: React.FC<{ wheel: StockWheel; cardRef: React.RefObject<HTMLDivElement | null>; onClose: () => void }> = ({ wheel: w, cardRef, onClose }) => {
     const [open, setOpen] = useState(false);
     const [photo, setPhoto] = useState<File | null | undefined>(undefined);
     const [card, setCard] = useState<File | null | undefined>(undefined);
     useEffect(() => {
         let off = false;
-        photoFile(w).then(async f => {
-            if (off) return;
-            setPhoto(f);
-            try { const c = await renderWheelCard(w, f); if (!off) setCard(c); }
-            catch (err) { console.warn('Card não gerado', err); if (!off) setCard(null); }
-        });
+        photoFile(w).then(f => { if (!off) setPhoto(f); });
         return () => { off = true; };
     }, [w]);
+    // O card é fotografado ao abrir as opções (já com a ficha do jeito que está na tela)
+    useEffect(() => {
+        if (!open || !cardRef.current) return;
+        let off = false;
+        setCard(undefined);
+        const el = cardRef.current;
+        const imgs = [...el.querySelectorAll('img')];
+        Promise.all(imgs.map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))
+            .then(() => captureCard(el, w.codigo))
+            .then(c => { if (!off) setCard(c); })
+            .catch(err => { console.warn('Card não gerado', err); if (!off) setCard(null); });
+        return () => { off = true; };
+    }, [open, w, cardRef]);
 
     const option = (label: string, sub: string, icon: React.ReactNode, file: File | null | undefined, empty: string) => (
         <button
@@ -969,7 +981,7 @@ const ZoomShare: React.FC<{ wheel: StockWheel; onClose: () => void }> = ({ wheel
         <div className="mt-3 space-y-2">
             <div className="flex gap-2">
                 {option('Só a foto', 'a imagem da roda', <ImageIcon className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />, photo, w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto')}
-                {option('Card completo', 'foto + modelo + medidas', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, card, 'Não foi possível montar o card')}
+                {option('Card completo', 'foto + ficha técnica', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, card, 'Não foi possível montar o card')}
             </div>
             <button onClick={() => setOpen(false)} className="w-full h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
         </div>

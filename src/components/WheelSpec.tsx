@@ -6,7 +6,7 @@ import type { StockWheel } from '../utils/stockSearch';
 import { cn } from '../utils';
 
 const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Plano' } as const;
-const ASSENTAMENTO_SUB = { conico: '60°', esferico: 'arredondado', plano: 'com arruela' } as const;
+const ASSENTAMENTO_SUB = { conico: '60°', esferico: 'arredondado', plano: 'c/ arruela' } as const;
 const mm = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 /** Ficha da roda: a do aro dela vale por cima da que vale para todos os aros do modelo. */
@@ -51,8 +51,6 @@ const HubBadge: React.FC<{ furos: number; className?: string }> = ({ furos, clas
     );
 };
 
-/** "73,1 → 57,1 (VW) · 73,1 → 56,1 (GM)" vira uma etiqueta por anel */
-const ringList = (text: string) => text.split(/\s*[·;\n]\s*|\s*,\s+(?=\d)/).map(t => t.trim()).filter(Boolean);
 
 /** Ficha técnica na foto ampliada. Com login, dá para preencher ou corrigir ali mesmo. */
 export const SpecPanel: React.FC<{
@@ -69,80 +67,69 @@ export const SpecPanel: React.FC<{
     if (!filled && !canEdit) return null;
     const Seat = spec?.assentamento ? SeatIcons[spec.assentamento] : null;
 
-    const rings = spec?.aneis ? ringList(spec.aneis) : [];
-    const chip = 'flex items-center gap-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-2.5 py-2 min-w-0';
-    const ico = 'w-5 h-5 shrink-0 text-mkr-600 dark:text-red-400';
+    const card = 'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1.5 pt-2.5 pb-2 flex flex-col items-center text-center min-w-0';
+    const label = 'mt-auto pt-1 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight';
+    const ico = 'w-9 h-9 shrink-0 text-mkr-600 dark:text-red-400';
+    const anel = spec?.cubo_tipo === 'anel' && spec.aneis ? spec.aneis.trim() : '';
 
     return (
-        <section className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-1.5">
+        <section className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
             {canEdit && (
-                <button onClick={() => setEditing(true)} className="absolute top-2 right-2 h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1 z-10">
-                    <Pencil className="w-3 h-3" /> {filled ? 'Editar' : 'Preencher'}
+                <button onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', filled ? 'ml-auto' : 'absolute top-2.5 right-2.5')}>
+                    <Pencil className="w-3 h-3" /> {filled ? 'Editar ficha' : 'Preencher'}
                 </button>
             )}
 
             {filled ? (
                 <>
-                    {/* Furação + cubo, como a legenda do catálogo */}
-                    <div className="flex items-center gap-2.5 pr-16">
-                        <HubBadge furos={Number(w.furacao[0])} className="w-12 h-12 shrink-0" />
-                        <div className="min-w-0">
-                            <p className="text-[21px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">{w.furacao}</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                        {/* Cubo e furação, como a legenda do catálogo */}
+                        <div className={card}>
+                            <HubBadge furos={Number(w.furacao[0])} className="w-9 h-9" />
+                            <p className="mt-1.5 text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{w.furacao}</p>
                             {spec.cubo != null && (
-                                <p className="mt-1 text-[14px] font-black text-zinc-700 dark:text-zinc-200 leading-none flex items-center gap-1.5 flex-wrap">
-                                    <span className="border-b-2 border-orange-500 pb-px">Cubo {mm(spec.cubo)} mm</span>
-                                    {spec.cubo_tipo && (
-                                        <span className={cn('px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide',
-                                            spec.cubo_tipo === 'anel' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300' : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-100')}>
-                                            {spec.cubo_tipo === 'anel' ? 'com anel' : 'específico'}
-                                        </span>
-                                    )}
-                                </p>
+                                <p className="mt-1 text-[13px] font-black text-zinc-700 dark:text-zinc-200 leading-none border-b-2 border-orange-500 pb-0.5 whitespace-nowrap">{mm(spec.cubo)} mm</p>
                             )}
+                            <p className={label}>
+                                {spec.cubo_tipo === 'anel' ? <span className="text-orange-600 dark:text-orange-400">Cubo c/ anel</span>
+                                    : spec.cubo_tipo === 'especifico' ? 'Cubo esp.' : 'Cubo'}
+                            </p>
+                        </div>
+
+                        <div className={card}>
+                            <Weight className={ico} strokeWidth={1.75} />
+                            <p className="mt-1.5 text-[17px] font-black text-zinc-900 dark:text-white leading-none whitespace-nowrap">
+                                {spec.carga_kg != null ? <>{spec.carga_kg.toLocaleString('pt-BR')}<span className="text-[11px] font-bold text-zinc-500 ml-0.5">kg</span></> : '—'}
+                            </p>
+                            <p className={label}>Carga máx.</p>
+                        </div>
+
+                        <div className={card}>
+                            {Seat ? <Seat className={ico} /> : <SeatIcons.conico className={cn(ico, 'opacity-30')} />}
+                            <p className="mt-1.5 text-[15px] font-black text-zinc-900 dark:text-white leading-none whitespace-nowrap">
+                                {spec.assentamento ? ASSENTAMENTO[spec.assentamento] : '—'}
+                            </p>
+                            {spec.assentamento && <p className="mt-0.5 text-[11px] font-bold text-zinc-500 leading-none">{ASSENTAMENTO_SUB[spec.assentamento]}</p>}
+                            <p className={label}>Assentamento</p>
                         </div>
                     </div>
 
-                    {(spec.carga_kg != null || Seat) && (
-                        <div className="grid grid-cols-2 gap-1.5">
-                            {spec.carga_kg != null && (
-                                <div className={chip}>
-                                    <Weight className={ico} />
-                                    <div className="min-w-0 leading-tight">
-                                        <p className="text-[15px] font-black text-zinc-900 dark:text-white whitespace-nowrap">{spec.carga_kg.toLocaleString('pt-BR')} kg</p>
-                                        <p className="text-[10px] font-bold uppercase text-zinc-400">carga máx.</p>
-                                    </div>
-                                </div>
-                            )}
-                            {Seat && spec.assentamento && (
-                                <div className={chip}>
-                                    <Seat className={ico} />
-                                    <div className="min-w-0 leading-tight">
-                                        <p className="text-[15px] font-black text-zinc-900 dark:text-white whitespace-nowrap">{ASSENTAMENTO[spec.assentamento]}{spec.assentamento === 'conico' && ' 60°'}</p>
-                                        <p className="text-[10px] font-bold uppercase text-zinc-400">assentamento</p>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {rings.length > 0 && (
-                        <div className={cn(chip, 'flex-wrap gap-1.5')}>
-                            <RingIcon className={ico} />
-                            <span className="text-[10px] font-bold uppercase text-zinc-400 mr-0.5">Anéis</span>
-                            {rings.map(r => (
-                                <span key={r} className="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[12.5px] font-black text-zinc-800 dark:text-zinc-100">{r}</span>
-                            ))}
+                    {anel && (
+                        <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2 flex items-center gap-2.5">
+                            <RingIcon className="w-6 h-6 shrink-0 text-orange-500" />
+                            <span className="text-[10px] font-black uppercase tracking-[0.06em] text-zinc-400 leading-tight">Anel que<br />acompanha</span>
+                            <span className="ml-auto text-[17px] font-black text-zinc-900 dark:text-white whitespace-nowrap">{anel}</span>
                         </div>
                     )}
 
                     {spec.obs && (
-                        <p className="flex gap-1.5 items-start px-0.5 text-[12.5px] font-semibold text-zinc-600 dark:text-zinc-300 leading-snug">
+                        <p className="flex gap-1.5 items-start px-1 text-[12.5px] font-semibold text-zinc-600 dark:text-zinc-300 leading-snug">
                             <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-400" /> {spec.obs}
                         </p>
                     )}
                 </>
             ) : (
-                <div className="flex items-center gap-2.5 pr-20">
+                <div className="flex items-center gap-2.5 pr-20 py-0.5">
                     <HubBadge furos={Number(w.furacao[0])} className="w-10 h-10 shrink-0 opacity-50" />
                     <p className="text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400 leading-snug">Sem ficha técnica ainda.</p>
                 </div>
@@ -233,8 +220,8 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
 
             {tipo === 'anel' && (
                 <div>
-                    <Label icon={<RingIcon className="w-4 h-4" />}>Anéis (separe com ·)</Label>
-                    <input placeholder="Ex: 73,1 → 57,1 (VW) · 73,1 → 56,1 (GM)" value={aneis} onChange={e => setAneis(e.target.value)} className={field} />
+                    <Label icon={<RingIcon className="w-4 h-4" />}>Anel que acompanha</Label>
+                    <input placeholder="Ex: 73,1 → 57,1" value={aneis} onChange={e => setAneis(e.target.value)} className={field} />
                 </div>
             )}
 

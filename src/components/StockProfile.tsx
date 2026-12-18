@@ -16,11 +16,14 @@ export const THEMES = [
 
 /**
  * Link do catálogo para clientes: no próprio site do catálogo, ele mesmo; no do estoque,
- * o site do catálogo (VITE_CATALOGO_URL) ou, sem ele, o /cliente deste site.
+ * o site catalogo-mkr.
  */
 export const clientLink = () => import.meta.env.VITE_APP_MODE === 'catalogo'
     ? window.location.origin
-    : import.meta.env.VITE_CATALOGO_URL?.replace(/\/+$/, '') || `${window.location.origin}/cliente`;
+    : (import.meta.env.VITE_CATALOGO_URL || CATALOGO_URL).replace(/\/+$/, '');
+
+/** Site do catálogo para clientes (pode ser trocado pela variável VITE_CATALOGO_URL no Vercel) */
+const CATALOGO_URL = 'https://catalogo-mkr.vercel.app';
 
 /** Modo vendas mostra os preços; modo visita esconde, para mostrar a tela ao cliente. */
 export type SalesMode = 'vendas' | 'visita';

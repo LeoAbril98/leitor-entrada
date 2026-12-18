@@ -27,7 +27,14 @@ interface Group {
 
 type Falta = 'cubo' | 'carga' | 'assento';
 type Filtro = 'sem' | Falta | 'completas' | 'todas';
+type Ordem = 'modelo' | 'estoque';
 const FALTA_LABEL: Record<Falta, string> = { cubo: 'Cubo/anel', carga: 'Carga', assento: 'Assentamento' };
+const LINE_LIST = [...LINE_ORDER, 'OUTRAS'];
+const byText = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true });
+const compareGroup = (a: Group, b: Group) =>
+    LINE_LIST.indexOf(a.line) - LINE_LIST.indexOf(b.line)
+    || byText(a.model, b.model)
+    || byText(a.furacao, b.furacao);
 
 // Linha pela letra do modelo (polidas ficam na linha delas)
 const lineOfModel = (model: string) => { const l = model.match(/^([A-Z])\d/)?.[1]; return l && LINE_ORDER.includes(l) ? l : 'OUTRAS'; };
@@ -62,6 +69,7 @@ const SpecsEditor: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [error, setError] = useState(false);
     const [onlyStock, setOnlyStock] = useState(true);
     const [filtro, setFiltro] = useState<Filtro>('sem');
+    const [ordem, setOrdem] = useState<Ordem>('modelo');
     const [line, setLine] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const deferred = useDeferredValue(query);
@@ -113,7 +121,7 @@ const SpecsEditor: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         unidadesCubo: inLine.filter(g => !falta(g).includes('cubo')).reduce((n, g) => n + g.units, 0),
     }), [inLine]);
 
-    const lines = useMemo(() => [...LINE_ORDER, 'OUTRAS'].map(l => {
+    const lines = useMemo(() => LINE_LIST.map(l => {
         const gs = groups.filter(g => g.line === l);
         return { line: l, total: gs.length, cubo: gs.filter(g => !falta(g).includes('cubo')).length, completas: gs.filter(g => status(g) === 'completa').length };
     }).filter(x => x.total), [groups]);
@@ -127,11 +135,12 @@ const SpecsEditor: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             return falta(g).includes(filtro);
         })
         .filter(g => !q || q.split(' ').every(t => `${g.model} ${g.furacao} ${g.aros.join(' ')} ${g.wheels.map(w => w.codigo).join(' ')}`.toUpperCase().includes(t)))
-        // O que tem mais roda parada no estoque primeiro: é o que mais aparece para o cliente
-        .sort((a, b) => b.units - a.units || a.model.localeCompare(b.model, 'pt-BR', { numeric: true })),
-        [inLine, filtro, q]);
+        .sort((a, b) => ordem === 'modelo'
+            ? compareGroup(a, b)
+            : b.units - a.units || compareGroup(a, b)),
+        [inLine, filtro, q, ordem]);
 
-    useEffect(() => { setLimit(PAGE); }, [filtro, line, q, onlyStock]);
+    useEffect(() => { setLimit(PAGE); }, [filtro, line, q, onlyStock, ordem]);
 
     const filtros: [Filtro, string, number][] = [
         ['sem', 'Sem ficha', totals.sem],
@@ -251,9 +260,29 @@ const SpecsEditor: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             ))}
                         </div>
 
-                        <p className="text-xs text-slate-500 dark:text-slate-400 px-1 -mt-2">
-                            Em ordem de quantidade em estoque: o que tem mais roda aparece primeiro.
-                        </p>
+                        <div className="flex items-center justify-between gap-2 px-1 -mt-1">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                {ordem === 'modelo'
+                                    ? 'Em ordem de linha, modelo e furação.'
+                                    : 'Em ordem de quantidade em estoque: o que tem mais roda aparece primeiro.'}
+                            </p>
+                            <div className="inline-flex shrink-0 p-0.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold">
+                                <button
+                                    onClick={() => setOrdem('modelo')}
+                                    className={cn('px-2.5 py-1 rounded-lg transition-colors',
+                                        ordem === 'modelo' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'text-slate-500 dark:text-slate-400')}
+                                >
+                                    Modelo
+                                </button>
+                                <button
+                                    onClick={() => setOrdem('estoque')}
+                                    className={cn('px-2.5 py-1 rounded-lg transition-colors',
+                                        ordem === 'estoque' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'text-slate-500 dark:text-slate-400')}
+                                >
+                                    Estoque
+                                </button>
+                            </div>
+                        </div>
 
                         {list.length === 0 && (
                             <div className="py-12 text-center text-sm font-bold text-slate-500">

@@ -208,7 +208,22 @@ export function setPhotoOverrides(
 
     itemOverrides = newItems;
     photoOverrides = newModels;
+    // Avisa as telas abertas: fotos já desenhadas antes de as trocas chegarem são refeitas
+    photoVersion++;
+    photoListeners.forEach(cb => cb());
 }
+
+let photoVersion = 0;
+const photoListeners = new Set<() => void>();
+/** Para useSyncExternalStore: muda quando as fotos trocadas no admin chegam */
+export function subscribePhotos(cb: () => void) {
+    photoListeners.add(cb);
+    return () => { photoListeners.delete(cb); };
+}
+export const getPhotoVersion = () => photoVersion;
+
+/** Como o acabamento aparece no nome do arquivo da foto, quando difere da sigla */
+const FINISH_IN_FILE: Record<string, string> = { P: 'P|POLIDA' };
 
 /**
  * Extrai o código do modelo e o acabamento de uma descrição.
@@ -390,18 +405,34 @@ export function getWheelPhotoDetails(description: string, itemCodigo?: string): 
     // 3. Tentar encontrar a melhor foto para o acabamento correspondente
     let bestPath = "";
     if (finishAbbr) {
-        const finishRegex = new RegExp(`\\b${finishAbbr}\\b`, 'i');
+        const finishRegex = new RegExp(`\\b(${FINISH_IN_FILE[finishAbbr] || finishAbbr})\\b`, 'i');
         const photosForFinish = Object.entries(modelPhotos).filter(([_, path]) => {
             return finishRegex.test(path);
         });
 
         if (photosForFinish.length > 0) {
-            if (itemAro) {
-                const sizeMatch = photosForFinish.find(([_, path]) => {
-                    const normalizedPath = normalizeSize(path.toUpperCase());
-                    return normalizedPath.includes(itemAro);
-                });
-                if (sizeMatch) bestPath = sizeMatch[1];
+            // Nota cada foto: mesmo aro (diâmetro), mesma tala (aceita faixa tipo 15X7-8) e mesmo nº de furos
+            const diam = descUpper.match(/\b(\d{2})(?:[X*]|\b)/)?.[1];
+            const tala = descUpper.match(/\b\d{2}[X*](\d+(?:[.,]\d)?)/)?.[1]?.replace(',', '.').replace(/\.0$/, '');
+            const fura = descUpper.match(/\b(\d)X(\d{3})/);
+            let bestScore = -1;
+            for (const [, path] of photosForFinish) {
+                const name = (path.split('/').pop() || path).toUpperCase().replace(/,/g, '.');
+                let score = 0;
+                const size = name.match(/\b(\d{2})(?:X([\d.]+)(?:-([\d.]+))?)?\b/);
+                // Nome com faixa de aros (ex.: "M30 19-20 5F"): vale para os dois
+                const diamRange = name.match(/\b(\d{2})-(\d{2})\b/);
+                const inRange = !!diam && !!diamRange && Number(diam) >= Number(diamRange[1]) && Number(diam) <= Number(diamRange[2]);
+                if (inRange) score += 4;
+                else if (size && diam && size[1] === diam) {
+                    score += 4;
+                    if (tala && size[2]) {
+                        const lo = Number(size[2]), hi = Number(size[3] ?? size[2]), t = Number(tala);
+                        if (t === lo || t === hi || (size[3] && t >= lo && t <= hi)) score += 2;
+                    }
+                }
+                if (fura && (new RegExp(`\\b${fura[1]}F\\b`).test(name) || name.includes(`${fura[1]}X${fura[2]}`))) score += 1;
+                if (score > bestScore) { bestScore = score; bestPath = path; }
             }
             if (!bestPath) bestPath = photosForFinish[0][1];
         }

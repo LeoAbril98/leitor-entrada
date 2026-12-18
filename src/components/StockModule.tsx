@@ -1,10 +1,10 @@
-import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, WheelSpec } from '../lib/supabase';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
-import { getWheelPhotoDetails } from '../utils/photoUtils';
+import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
@@ -1140,7 +1140,9 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; chi
 );
 
 export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = ({ wheel, className }) => {
-    const photo = useMemo(() => photoOf(wheel), [wheel]);
+    // Refaz quando as fotos trocadas no admin chegam (elas carregam depois da lista)
+    const photosVersion = useSyncExternalStore(subscribePhotos, getPhotoVersion);
+    const photo = useMemo(() => photoOf(wheel), [wheel, photosVersion]);
     const [failed, setFailed] = useState(false);
     // Pneu sem foto cadastrada (ou que não carregou): desenho de pneu.
     if (wheel.kind === 'pneu' && (photo.isPlaceholder || failed)) {
@@ -1257,10 +1259,8 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
 
         <div className="flex-1 min-w-0 flex flex-col">
             <h2 className={cn('font-black tracking-tight text-zinc-900 dark:text-white leading-tight truncate', client ? 'text-[20px]' : 'text-[17px]')}>{modelName(w.model)}</h2>
-            <p className={cn('mt-0.5 leading-snug line-clamp-2', client
-                ? 'text-[13.5px] font-bold uppercase tracking-wide text-mkr-600 dark:text-red-400'
-                : 'text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400')}>
-                {w.kind === 'pneu' ? w.acabamento || 'Pneu' : client ? w.acabamento || wheelLine(w) : wheelLine(w)}
+            <p className={cn('mt-0.5 font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2', client ? 'text-[13.5px]' : 'text-[12.5px]')}>
+                {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
             </p>
             {w.preco && !client && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">

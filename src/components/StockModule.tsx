@@ -379,7 +379,11 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         const text = items.map(w => `• ${wheelLine(w)}`).join('\n');
         const photos = items.map(w => files.current.get(w.codigo)).filter((f): f is File => !!f);
         try {
-            if (photos.length && navigator.canShare?.({ files: photos })) {
+            if (isDesktop() && photos.length) {
+                // Computador: uma foto vai copiada (Ctrl+V na conversa); várias, baixadas para arrastar
+                if (photos.length === 1) await copyImage(photos[0]);
+                else { photos.forEach(downloadFile); toast.success(`${photos.length} fotos baixadas: arraste para a conversa`); }
+            } else if (photos.length && navigator.canShare?.({ files: photos })) {
                 await navigator.share({ files: photos });
             } else if (navigator.share) {
                 await navigator.share({ text });
@@ -413,7 +417,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const sendLink = async (codes?: string[]) => {
         const url = buildLink(codes);
         try {
-            if (navigator.share) await navigator.share({ text: url });
+            // No computador o compartilhar do sistema atrapalha: copia o link para colar no WhatsApp Web
+            if (navigator.share && !isDesktop()) await navigator.share({ text: url });
             else { await navigator.clipboard.writeText(url); toast.success('Link copiado: cole na conversa'); }
             exitSelecting();
         } catch (err) {
@@ -763,7 +768,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                         onClick={() => sendLink()}
                                         className="flex-1 h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform"
                                     >
-                                        <Link2 className="w-4 h-4" /> {hasFilters ? `Link desta busca (${results.length})` : 'Link do catálogo'}
+                                        <Link2 className="w-4 h-4" /> {isDesktop() ? 'Copiar link' : 'Link'}{hasFilters ? ` desta busca (${results.length})` : ' do catálogo'}
                                     </button>
                                 ) : (
                                     <>
@@ -771,7 +776,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                             onClick={() => sendLink(selected)}
                                             className="h-12 px-4 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-sm font-black flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
                                         >
-                                            <Link2 className="w-4 h-4" /> Link
+                                            <Link2 className="w-4 h-4" /> {isDesktop() ? 'Copiar link' : 'Link'}
                                         </button>
                                         <button
                                             onClick={sendSelected}
@@ -942,14 +947,11 @@ const INSECURE_MSG = 'Compartilhar só funciona no site publicado (https). Pelo 
 async function shareFile(file: File) {
     if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return false; }
     try {
-        if (navigator.canShare?.({ files: [file] })) {
+        if (!isDesktop() && navigator.canShare?.({ files: [file] })) {
             await navigator.share({ files: [file] });
             return true;
         }
-        // Área de transferência só aceita PNG
-        const png = file.type === 'image/png' ? file : await toPng(file);
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-        toast.success('Imagem copiada: cole na conversa');
+        await copyImage(file);
         return true;
     } catch (err) {
         if ((err as Error)?.name !== 'AbortError') toast.error('Não foi possível compartilhar');
@@ -1014,6 +1016,30 @@ const ZoomShare: React.FC<{ wheel: StockWheel; cardRef: React.RefObject<HTMLDivE
         </div>
     );
 };
+
+/** Computador (mouse): copiar é melhor que a janela de compartilhar do sistema */
+const isDesktop = () => !window.matchMedia?.('(pointer: coarse)').matches;
+
+/** Copia a imagem para colar na conversa (Ctrl+V); se o navegador não deixar, baixa o arquivo */
+async function copyImage(file: File) {
+    try {
+        // Área de transferência só aceita PNG
+        const png = file.type === 'image/png' ? file : await toPng(file);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        toast.success('Imagem copiada: cole na conversa (Ctrl+V)');
+    } catch {
+        downloadFile(file);
+        toast.success('Imagem baixada: arraste para a conversa');
+    }
+}
+
+function downloadFile(file: File) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url; a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 
 async function toPng(blob: Blob): Promise<Blob> {
     const bmp = await createImageBitmap(blob);

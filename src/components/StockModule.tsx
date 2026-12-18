@@ -1,10 +1,11 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, WheelSpec } from '../lib/supabase';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
+import { renderWheelCard } from '../utils/shareCard';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
@@ -898,13 +899,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
                             <p className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
                             <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={!client && !!session} onSaved={loadSpecs} />
-                            <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
-                            <div className="mt-3 flex gap-2">
-                                <button onClick={() => setZoom(null)} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-700 dark:text-zinc-200">Fechar</button>
-                                <button onClick={() => sharePhoto(zoom)} className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform">
-                                    <Share2 className="w-4 h-4" /> Compartilhar
-                                </button>
-                            </div>
+                            <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para mandar a foto ou o card completo.</p>
+                            <ZoomShare key={zoom.codigo} wheel={zoom} onClose={() => setZoom(null)} />
                         </motion.div>
                     </motion.div>
                 )}
@@ -938,23 +934,74 @@ async function photoFile(w: StockWheel): Promise<File | null> {
 // Compartilhar e copiar só existem em site https. Aberto pelo IP do computador (http://192.168…) não funciona.
 const INSECURE_MSG = 'Compartilhar só funciona no site publicado (https). Pelo endereço de teste do computador o celular bloqueia.';
 
-async function sharePhoto(w: StockWheel) {
-    if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return; }
-    const file = await photoFile(w);
-    if (!file) { toast.error(w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto'); return; }
+/** Manda a imagem pelo compartilhar do celular; sem ele, copia para colar na conversa. */
+async function shareFile(file: File) {
+    if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return false; }
     try {
         if (navigator.canShare?.({ files: [file] })) {
             await navigator.share({ files: [file] });
-            return;
+            return true;
         }
         // Área de transferência só aceita PNG
         const png = file.type === 'image/png' ? file : await toPng(file);
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-        toast.success('Foto copiada: cole na conversa');
+        toast.success('Imagem copiada: cole na conversa');
+        return true;
     } catch (err) {
-        if ((err as Error)?.name !== 'AbortError') toast.error('Não foi possível compartilhar a foto');
+        if ((err as Error)?.name !== 'AbortError') toast.error('Não foi possível compartilhar');
+        return false;
     }
 }
+
+/**
+ * Compartilhar da foto ampliada: só a foto, ou o card completo (foto + modelo + medidas).
+ * As duas imagens já são preparadas ao abrir, porque o celular só abre o compartilhar logo após o toque.
+ */
+const ZoomShare: React.FC<{ wheel: StockWheel; onClose: () => void }> = ({ wheel: w, onClose }) => {
+    const [open, setOpen] = useState(false);
+    const [photo, setPhoto] = useState<File | null | undefined>(undefined);
+    const [card, setCard] = useState<File | null | undefined>(undefined);
+    useEffect(() => {
+        let off = false;
+        photoFile(w).then(async f => {
+            if (off) return;
+            setPhoto(f);
+            try { const c = await renderWheelCard(w, f); if (!off) setCard(c); }
+            catch (err) { console.warn('Card não gerado', err); if (!off) setCard(null); }
+        });
+        return () => { off = true; };
+    }, [w]);
+
+    const option = (label: string, sub: string, icon: React.ReactNode, file: File | null | undefined, empty: string) => (
+        <button
+            onClick={async () => { if (file) { if (await shareFile(file)) setOpen(false); } else if (file === null) toast.error(empty); }}
+            disabled={file === undefined}
+            className="flex-1 min-h-[4.5rem] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex flex-col items-center justify-center gap-1 px-2 active:scale-95 transition-transform disabled:opacity-60"
+        >
+            {file === undefined ? <Loader2 className="w-5 h-5 animate-spin text-zinc-400" /> : icon}
+            <span className="text-[13px] font-black text-zinc-900 dark:text-white leading-tight">{label}</span>
+            <span className="text-[10.5px] font-semibold text-zinc-400 leading-tight">{sub}</span>
+        </button>
+    );
+
+    if (open) return (
+        <div className="mt-3 space-y-2">
+            <div className="flex gap-2">
+                {option('Só a foto', 'a imagem da roda', <ImageIcon className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />, photo, w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto')}
+                {option('Card completo', 'foto + modelo + medidas', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, card, 'Não foi possível montar o card')}
+            </div>
+            <button onClick={() => setOpen(false)} className="w-full h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
+        </div>
+    );
+    return (
+        <div className="mt-3 flex gap-2">
+            <button onClick={onClose} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-700 dark:text-zinc-200">Fechar</button>
+            <button onClick={() => setOpen(true)} className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform">
+                <Share2 className="w-4 h-4" /> Compartilhar
+            </button>
+        </div>
+    );
+};
 
 async function toPng(blob: Blob): Promise<Blob> {
     const bmp = await createImageBitmap(blob);

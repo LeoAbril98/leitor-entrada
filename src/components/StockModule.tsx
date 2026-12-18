@@ -1128,8 +1128,10 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
-            <h2 className="text-[17px] font-black tracking-tight text-zinc-900 dark:text-white leading-tight truncate">{modelName(w.model)}</h2>
-            <p className={cn('mt-0.5 font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2', client ? 'text-[14.5px]' : 'text-[12.5px]')}>
+            <h2 className={cn('font-black tracking-tight text-zinc-900 dark:text-white leading-tight truncate', client ? 'text-[20px]' : 'text-[17px]')}>{modelName(w.model)}</h2>
+            <p className={cn('mt-0.5 leading-snug line-clamp-2', client
+                ? 'text-[13.5px] font-bold uppercase tracking-wide text-mkr-600 dark:text-red-400'
+                : 'text-[12.5px] font-semibold text-zinc-500 dark:text-zinc-400')}>
                 {w.kind === 'pneu' ? w.acabamento || 'Pneu' : client ? w.acabamento || wheelLine(w) : wheelLine(w)}
             </p>
             {w.preco && !client && (
@@ -1141,13 +1143,15 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
 
             {/* Cliente não vê saldo: no lugar, as medidas da roda */}
             {client ? (w.kind === 'roda' ? (
-                <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
-                    {[['Aro', (w.medida || w.aro).replace(/X/i, 'x')], ['Furação', w.furacao.replace(/X/gi, 'x')], ['ET', w.et]].map(([label, value]) => (
-                        <div key={label} className="h-14 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex flex-col items-center justify-center gap-1 min-w-0 px-1">
-                            <span className="text-[11px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</span>
-                            <span className={cn('font-black tabular-nums leading-none text-zinc-900 dark:text-white truncate max-w-full', (value || '').length > 6 ? 'text-[12.5px]' : 'text-[16px]')}>{value || '—'}</span>
-                        </div>
-                    ))}
+                <div className="mt-auto pt-2.5">
+                    <div className="grid grid-cols-3 divide-x divide-zinc-200 dark:divide-zinc-700/70 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/60 py-2">
+                        {[['Aro', (w.medida || w.aro).replace(/X/i, '×')], ['Furação', w.furacao.replace(/X/gi, '×')], ['ET', w.et]].map(([label, value]) => (
+                            <div key={label} className="flex flex-col items-center justify-center gap-1 min-w-0 px-1">
+                                <span className="text-[10px] font-black uppercase tracking-[0.08em] text-zinc-400">{label}</span>
+                                <span className={cn('font-black tabular-nums leading-none text-zinc-900 dark:text-white truncate max-w-full', (value || '').length > 6 ? 'text-[13px]' : 'text-[17px]')}>{value || '—'}</span>
+                            </div>
+                        ))}
+                    </div>
                 </div>
             ) : null) : (
             <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">

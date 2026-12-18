@@ -102,7 +102,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [priceData, setPriceData] = useState<PriceData | null>(null);
     const liberado = !!session || !LOGIN_OBRIGATORIO;
     const showPrices = !client && liberado && mode === 'vendas';
-    // Sem login vê como o cliente: só "Disponível", sem quantidades nem filiais.
+    // Sem login vê como o cliente: sem quantidades nem filiais.
     const hideQty = client || !liberado;
     const wheels = useMemo(
         () => rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {}),
@@ -194,7 +194,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             })
             .catch(() => {
                 if (cancelled) return;
-                if (cached) toast.error(`Sem conexão: mostrando o estoque de ${new Date(cached.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { id: 'stock-offline' });
+                if (cached && !client) toast.error(`Sem conexão: mostrando o estoque de ${new Date(cached.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, { id: 'stock-offline' });
                 else setError(true);
             });
         return () => { cancelled = true; };
@@ -232,9 +232,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         if (w.kind !== kind) return false;
         // Outras marcas (fora das linhas MKR) não fazem parte do catálogo: ficam fora da lista e da busca.
         if (w.kind === 'roda' && lineOf(w) === 'OUTRAS') return false;
-        if (showZero) return true;
+        // Versão cliente: o catálogo inteiro, tenha ou não saldo agora
+        if (showZero || client) return true;
         return state === 'ALL' ? w.total > 0 : w.qty[state] > 0;
-    }), [wheels, kind, state, showZero]);
+    }), [wheels, kind, state, showZero, client]);
 
     // Busca + aro + furação; os filtros do painel (linha, acabamento, ET) vêm depois.
     const searched = useMemo(
@@ -588,7 +589,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             <main hidden={prices} className={cn('max-w-5xl mx-auto px-3 sm:px-4 pt-3', selecting ? 'pb-56' : 'pb-24')}>
                 {!wheels && !error && <StockLoading />}
 
-                {wheels && updatedAt && <UpdatedNotice at={updatedAt} />}
+                {wheels && updatedAt && !client && <UpdatedNotice at={updatedAt} />}
 
                 {error && (
                     <div className="mt-10 flex flex-col items-center text-center gap-3 text-zinc-500">
@@ -1137,13 +1138,8 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
                 </p>
             )}
 
-            {client ? (
-                <div className="mt-auto pt-2.5">
-                    <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[15px] font-black text-zinc-900 dark:text-white">
-                        <Check className="w-4.5 h-4.5 text-mkr-600 stroke-[3]" /> Disponível
-                    </span>
-                </div>
-            ) : (
+            {/* Cliente não vê saldo nem "Disponível": só o catálogo */}
+            {client ? null : (
             <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
                 {STATES.map(({ id, Flag }) => {
                     const n = w.qty[id];

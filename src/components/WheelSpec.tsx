@@ -93,8 +93,8 @@ export const SpecPanel: React.FC<{
                                 <p className="mt-1 text-[13px] font-black text-zinc-700 dark:text-zinc-200 leading-none border-b-2 border-orange-500 pb-0.5 whitespace-nowrap">{mm(spec.cubo)} mm</p>
                             )}
                             <p className={label}>
-                                {spec.cubo_tipo === 'anel' ? <span className="text-orange-600 dark:text-orange-400">Cubo c/ anel</span>
-                                    : spec.cubo_tipo === 'especifico' ? 'Cubo esp.' : 'Cubo'}
+                                {spec.cubo_tipo === 'anel' ? <span className="text-orange-600 dark:text-orange-400">Cubo aberto para anel</span>
+                                    : spec.cubo_tipo === 'especifico' ? 'Cubo específico' : 'Cubo'}
                             </p>
                         </div>
 
@@ -209,8 +209,8 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
                 <Label icon={<HubIcon className="w-4 h-4" />}>Cubo (mm)</Label>
                 <input inputMode="decimal" placeholder="Ex: 73,1" value={cubo} onChange={e => setCubo(e.target.value)} className={field} />
                 <div className="flex gap-2 mt-2">
-                    <Choice on={tipo === 'especifico'} onClick={() => setTipo(tipo === 'especifico' ? null : 'especifico')}>Específico</Choice>
-                    <Choice on={tipo === 'anel'} onClick={() => setTipo(tipo === 'anel' ? null : 'anel')}>Com anel</Choice>
+                    <Choice on={tipo === 'especifico'} onClick={() => setTipo(tipo === 'especifico' ? null : 'especifico')}>Cubo específico</Choice>
+                    <Choice on={tipo === 'anel'} onClick={() => setTipo(tipo === 'anel' ? null : 'anel')}>Aberto para anel</Choice>
                 </div>
             </div>
 

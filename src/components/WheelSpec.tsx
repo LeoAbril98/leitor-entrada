@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2, Pencil, Trash2, Weight } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { deleteWheelSpec, saveWheelSpec, WheelSpec } from '../lib/supabase';
+import { deleteWheelSpec, Ring, saveRing, saveWheelSpec, WheelSpec } from '../lib/supabase';
 import type { StockWheel } from '../utils/stockSearch';
 import { cn } from '../utils';
 
@@ -9,6 +9,41 @@ const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Reto' }
 /** Opções oferecidas ao preencher (esférico fica só p/ fichas antigas) */
 const OPCOES_ASSENTAMENTO = ['conico', 'plano'] as const;
 const ASSENTAMENTO_SUB = { conico: '60°', esferico: 'arredondado', plano: '' } as const;
+/** Cubo padrão das rodas MKR abertas para anel */
+export const CUBO_PADRAO = 72.6;
+
+/** Cores dos anéis (as mesmas da legenda do catálogo) */
+export const CORES_ANEL: Record<string, { nome: string; hex: string }> = {
+    laranja: { nome: 'Laranja', hex: '#F97316' },
+    azul: { nome: 'Azul', hex: '#1E3A8A' },
+    verde: { nome: 'Verde', hex: '#2F6B3A' },
+    preto: { nome: 'Preto', hex: '#18181B' },
+    vermelho: { nome: 'Vermelho', hex: '#DC2626' },
+    amarelo: { nome: 'Amarelo', hex: '#EAB308' },
+    roxo: { nome: 'Roxo', hex: '#7C3AED' },
+    cinza: { nome: 'Cinza', hex: '#9CA3AF' },
+    branco: { nome: 'Branco', hex: '#FFFFFF' },
+};
+const corDe = (rings: Ring[], medida: number | null) => {
+    const r = medida == null ? null : rings.find(x => Math.abs(x.medida - medida) < 0.01);
+    return r ? CORES_ANEL[r.cor] ?? null : null;
+};
+/** "57,1" → 57.1 (o anel guardado na ficha é o furo de dentro, que encaixa no carro) */
+const medidaAnel = (v: string | null) => {
+    if (!v || v.includes('→')) return null;
+    const n = Number(v.replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Anel desenhado na cor dele (com contorno, para o branco e o preto aparecerem nos dois temas) */
+const ColorRing: React.FC<{ hex: string | null; className?: string }> = ({ hex, className }) => (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+        <circle cx="12" cy="12" r="8" fill="none" stroke={hex ?? '#F97316'} strokeWidth="6" />
+        <circle cx="12" cy="12" r="11" fill="none" className="stroke-zinc-300 dark:stroke-zinc-400" strokeWidth="1" />
+        <circle cx="12" cy="12" r="5" fill="none" className="stroke-zinc-300 dark:stroke-zinc-400" strokeWidth="1" />
+    </svg>
+);
+
 const mm = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 /** Ficha da roda: a do aro dela vale por cima da que vale para todos os aros do modelo. */
@@ -58,12 +93,13 @@ const HubBadge: React.FC<{ furos: number; className?: string }> = ({ furos, clas
 export const SpecPanel: React.FC<{
     wheel: StockWheel;
     spec: WheelSpec | null;
+    rings: Ring[];
     canEdit: boolean;
     onSaved: () => void;
-}> = ({ wheel: w, spec, canEdit, onSaved }) => {
+}> = ({ wheel: w, spec, rings, canEdit, onSaved }) => {
     const [editing, setEditing] = useState(false);
     if (w.kind !== 'roda') return null;
-    if (editing) return <SpecEditor wheel={w} spec={spec} onDone={changed => { setEditing(false); if (changed) onSaved(); }} />;
+    if (editing) return <SpecEditor wheel={w} spec={spec} rings={rings} onDone={changed => { setEditing(false); if (changed) onSaved(); }} />;
 
     const filled = spec && (spec.cubo || spec.carga_kg || spec.assentamento || spec.aneis);
     if (!filled && !canEdit) return null;
@@ -72,7 +108,10 @@ export const SpecPanel: React.FC<{
     const card = 'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1.5 pt-2.5 pb-2 flex flex-col items-center text-center min-w-0';
     const label = 'mt-auto pt-1 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight';
     const ico = 'w-9 h-9 shrink-0 text-mkr-600 dark:text-red-400';
-    const anel = spec?.cubo_tipo === 'anel' && spec.aneis ? spec.aneis.trim() : '';
+    const anelMm = spec?.cubo_tipo === 'anel' ? medidaAnel(spec.aneis) : null;
+    const anel = spec?.cubo_tipo === 'anel' && spec.aneis
+        ? (anelMm != null ? `${spec.cubo != null ? mm(spec.cubo) + ' → ' : ''}${mm(anelMm)}` : spec.aneis.trim()) : '';
+    const corAnel = corDe(rings, anelMm);
 
     return (
         <section className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
@@ -118,8 +157,10 @@ export const SpecPanel: React.FC<{
 
                     {anel && (
                         <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2 flex items-center gap-2.5">
-                            <RingIcon className="w-6 h-6 shrink-0 text-orange-500" />
-                            <span className="text-[10px] font-black uppercase tracking-[0.06em] text-zinc-400 leading-tight">Anel que<br />acompanha</span>
+                            <ColorRing hex={corAnel?.hex ?? null} className="w-8 h-8 shrink-0" />
+                            <span className="text-[10px] font-black uppercase tracking-[0.06em] text-zinc-400 leading-tight">Anel que acompanha
+                                {corAnel && <span className="block text-[12px] tracking-normal normal-case font-black text-zinc-700 dark:text-zinc-200">Anel {corAnel.nome.toLowerCase()}</span>}
+                            </span>
                             <span className="ml-auto text-[17px] font-black text-zinc-900 dark:text-white whitespace-nowrap">{anel}</span>
                         </div>
                     )}
@@ -155,9 +196,12 @@ const Choice: React.FC<{ on: boolean; onClick: () => void; children: React.React
     </button>
 );
 
-const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: (changed: boolean) => void }> = ({ wheel: w, spec, onDone }) => {
-    const [cubo, setCubo] = useState(spec?.cubo != null ? String(spec.cubo).replace('.', ',') : '');
-    const [tipo, setTipo] = useState<WheelSpec['cubo_tipo']>(spec?.cubo_tipo ?? null);
+const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: Ring[]; onDone: (changed: boolean) => void }> = ({ wheel: w, spec, rings, onDone }) => {
+    // Ficha nova já vem com o padrão MKR: cubo 72,6 aberto para anel
+    const [cubo, setCubo] = useState(spec ? (spec.cubo != null ? mm(spec.cubo) : '') : mm(CUBO_PADRAO));
+    const [tipo, setTipo] = useState<WheelSpec['cubo_tipo']>(spec ? spec.cubo_tipo : 'anel');
+    const [ringList, setRingList] = useState(rings);
+    const [novo, setNovo] = useState<{ medida: string; cor: string } | null>(null);
     const [aneis, setAneis] = useState(spec?.aneis ?? '');
     const [carga, setCarga] = useState(spec?.carga_kg != null ? String(spec.carga_kg) : '');
     const [assento, setAssento] = useState<WheelSpec['assentamento']>(spec?.assentamento ?? null);
@@ -170,7 +214,7 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
         try {
             const next: WheelSpec = {
                 modelo: w.model, aro: allAros ? '' : w.aro, furacao: w.furacao,
-                cubo: num(cubo), cubo_tipo: tipo, aneis: aneis.trim() || null,
+                cubo: num(cubo), cubo_tipo: tipo, aneis: tipo === 'anel' ? aneis.trim() || null : null,
                 carga_kg: num(carga) != null ? Math.round(num(carga)!) : null,
                 assentamento: assento, obs: null,
             };
@@ -182,6 +226,23 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
         } catch (err) {
             console.warn(err);
             toast.error('Não foi possível salvar. Rodou o rodas_ficha.sql e entrou com login?');
+        } finally { setBusy(false); }
+    };
+
+    const addRing = async () => {
+        const medida = num(novo?.medida ?? '');
+        if (!novo || medida == null) { toast.error('Digite a medida do anel'); return; }
+        setBusy(true);
+        try {
+            const ring = { medida, cor: novo.cor };
+            await saveRing(ring);
+            setRingList(list => [...list.filter(r => Math.abs(r.medida - medida) > 0.01), ring].sort((a, b) => a.medida - b.medida));
+            setAneis(mm(medida));
+            setNovo(null);
+            toast.success('Anel cadastrado');
+        } catch (err) {
+            console.warn(err);
+            toast.error('Não foi possível salvar o anel. Rodou o rodas_aneis.sql?');
         } finally { setBusy(false); }
     };
 
@@ -207,7 +268,7 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
 
             <div>
                 <Label icon={<HubIcon className="w-4 h-4" />}>Cubo (mm)</Label>
-                <input inputMode="decimal" placeholder="Ex: 73,1" value={cubo} onChange={e => setCubo(e.target.value)} className={field} />
+                <input inputMode="decimal" placeholder="Ex: 72,6" value={cubo} onChange={e => setCubo(e.target.value)} className={field} />
                 <div className="flex gap-2 mt-2">
                     <Choice on={tipo === 'especifico'} onClick={() => setTipo(tipo === 'especifico' ? null : 'especifico')}>Cubo específico</Choice>
                     <Choice on={tipo === 'anel'} onClick={() => setTipo(tipo === 'anel' ? null : 'anel')}>Aberto para anel</Choice>
@@ -217,7 +278,45 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
             {tipo === 'anel' && (
                 <div>
                     <Label icon={<RingIcon className="w-4 h-4" />}>Anel que acompanha</Label>
-                    <input placeholder="Ex: 73,1 → 57,1" value={aneis} onChange={e => setAneis(e.target.value)} className={field} />
+                    <div className="flex flex-wrap gap-2">
+                        {ringList.map(r => {
+                            const on = medidaAnel(aneis) != null && Math.abs(medidaAnel(aneis)! - r.medida) < 0.01;
+                            return (
+                                <button key={r.medida} type="button" onClick={() => setAneis(on ? '' : mm(r.medida))}
+                                    className={cn('h-11 pl-1.5 pr-3 rounded-xl border flex items-center gap-1.5 text-[15px] font-black',
+                                        on ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200')}>
+                                    <ColorRing hex={CORES_ANEL[r.cor]?.hex ?? null} className="w-7 h-7" />{mm(r.medida)}
+                                </button>
+                            );
+                        })}
+                        {!novo && (
+                            <button type="button" onClick={() => setNovo({ medida: '', cor: 'laranja' })}
+                                className="h-11 px-3 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-600 text-[13px] font-bold text-zinc-500">+ Novo anel</button>
+                        )}
+                    </div>
+                    {aneis && medidaAnel(aneis) == null && (
+                        <p className="mt-1.5 text-[12px] font-semibold text-zinc-500">Anterior: {aneis}</p>
+                    )}
+                    {novo && (
+                        <div className="mt-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-2">
+                            <input inputMode="decimal" autoFocus placeholder="Furo do anel (mm). Ex: 57,1" value={novo.medida}
+                                onChange={e => setNovo({ ...novo, medida: e.target.value })} className={field} />
+                            <div className="flex flex-wrap gap-1.5">
+                                {Object.entries(CORES_ANEL).map(([k, c]) => (
+                                    <button key={k} type="button" onClick={() => setNovo({ ...novo, cor: k })} aria-label={c.nome}
+                                        className={cn('w-9 h-9 rounded-full border-2 flex items-center justify-center', novo.cor === k ? 'border-mkr-600' : 'border-transparent')}>
+                                        <span className="w-7 h-7 rounded-full border border-zinc-300 dark:border-zinc-600" style={{ background: c.hex }} />
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="flex gap-2">
+                                <button type="button" onClick={() => setNovo(null)} className="h-10 px-3 rounded-xl bg-zinc-200/70 dark:bg-zinc-700 text-sm font-bold text-zinc-600 dark:text-zinc-200">Cancelar</button>
+                                <button type="button" onClick={addRing} disabled={busy} className="flex-1 h-10 rounded-xl bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 text-sm font-black">
+                                    Cadastrar anel {CORES_ANEL[novo.cor]?.nome.toLowerCase()}
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 

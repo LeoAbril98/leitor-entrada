@@ -1146,6 +1146,26 @@ export async function saveWheelSpec(spec: WheelSpec) {
   if (error) throw error;
 }
 
+/** Anel de centralização cadastrado (supabase/rodas_aneis.sql): furo interno em mm + cor */
+export interface Ring { medida: number; cor: string }
+
+export async function getRings(): Promise<Ring[]> {
+  const { data, error } = await supabase.from('rodas_aneis').select('medida, cor').order('medida').limit(500);
+  if (error) throw error;
+  return (data || []).map(r => ({ medida: Number(r.medida), cor: r.cor }));
+}
+
+export async function saveRing(ring: Ring) {
+  const { error } = await supabase.from('rodas_aneis')
+    .upsert({ ...ring, updated_at: new Date().toISOString() }, { onConflict: 'medida' });
+  if (error) throw error;
+}
+
+export async function deleteRing(medida: number) {
+  const { error } = await supabase.from('rodas_aneis').delete().eq('medida', medida);
+  if (error) throw error;
+}
+
 export async function deleteWheelSpec(spec: Pick<WheelSpec, 'modelo' | 'aro' | 'furacao'>) {
   const { error } = await supabase.from('rodas_ficha').delete()
     .eq('modelo', spec.modelo).eq('aro', spec.aro).eq('furacao', spec.furacao);

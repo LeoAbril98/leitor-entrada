@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
-import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getWheelSpecs, ItemPrice, PriceTable, StockSnapshotRow, WheelSpec } from '../lib/supabase';
+import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, WheelSpec } from '../lib/supabase';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getWheelPhotoDetails } from '../utils/photoUtils';
@@ -122,10 +122,16 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [specs, setSpecs] = useState<WheelSpec[]>(() => {
         try { return JSON.parse(localStorage.getItem('@MK_SPEC_CACHE_v1') || '[]'); } catch { return []; }
     });
+    const [rings, setRings] = useState<Ring[]>(() => {
+        try { return JSON.parse(localStorage.getItem('@MK_RING_CACHE_v1') || '[]'); } catch { return []; }
+    });
     const loadSpecs = useCallback(() => {
         getWheelSpecs()
             .then(list => { setSpecs(list); try { localStorage.setItem('@MK_SPEC_CACHE_v1', JSON.stringify(list)); } catch { /* sem espaço */ } })
             .catch(err => console.warn('Fichas técnicas indisponíveis (rodou rodas_ficha.sql?):', err));
+        getRings()
+            .then(list => { setRings(list); try { localStorage.setItem('@MK_RING_CACHE_v1', JSON.stringify(list)); } catch { /* sem espaço */ } })
+            .catch(err => console.warn('Anéis indisponíveis (rodou rodas_aneis.sql?):', err));
     }, []);
     const [lines, setLines] = useState<string[]>([]);
     const [ets, setEts] = useState<string[]>([]);
@@ -820,7 +826,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
                             <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
                             <p className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
-                            <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} canEdit={!client && !!session} onSaved={loadSpecs} />
+                            <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={!client && !!session} onSaved={loadSpecs} />
                             <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
                             <div className="mt-3 flex gap-2">
                                 <button onClick={() => setZoom(null)} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-700 dark:text-zinc-200">Fechar</button>

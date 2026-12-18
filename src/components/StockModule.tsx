@@ -223,10 +223,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         if (picked.length) return picked.includes(w.codigo);
         // Outras marcas (fora das linhas MKR) não fazem parte do catálogo: ficam fora da lista e da busca.
         if (w.kind === 'roda' && lineOf(w) === 'OUTRAS') return false;
-        // Versão cliente: o catálogo inteiro, tenha ou não saldo agora
-        if (showZero || client) return true;
+        // Versão cliente: a mesma lista dos vendedores (só o que tem saldo), sem mostrar os números
+        if (showZero) return true;
         return state === 'ALL' ? w.total > 0 : w.qty[state] > 0;
-    }), [wheels, kind, state, showZero, client, picked]);
+    }), [wheels, kind, state, showZero, picked]);
 
     // Busca + aro + furação; os filtros do painel (linha, acabamento, ET) vêm depois.
     const searched = useMemo(

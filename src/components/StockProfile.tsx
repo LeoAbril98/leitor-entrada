@@ -87,7 +87,8 @@ export const ProfileSheet: React.FC<{
     const shareLink = async () => {
         const text = `Veja as rodas e pneus disponíveis na MKR Rodas: ${link}`;
         try {
-            if (navigator.share) { await navigator.share({ title: 'MKR Rodas', text, url: link }); return; }
+            // No computador copia (para colar no WhatsApp Web); no celular abre o compartilhar
+            if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) { await navigator.share({ title: 'MKR Rodas', text, url: link }); return; }
             await navigator.clipboard.writeText(link);
             toast.success('Link copiado: cole na conversa');
         } catch (err) {

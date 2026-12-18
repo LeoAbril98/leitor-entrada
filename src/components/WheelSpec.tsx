@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Info, Loader2, Pencil, Trash2, Weight } from 'lucide-react';
+import { Loader2, Pencil, Trash2, Weight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { deleteWheelSpec, saveWheelSpec, WheelSpec } from '../lib/supabase';
 import type { StockWheel } from '../utils/stockSearch';
 import { cn } from '../utils';
 
-const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Plano' } as const;
-const ASSENTAMENTO_SUB = { conico: '60°', esferico: 'arredondado', plano: 'c/ arruela' } as const;
+const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Reto' } as const;
+/** Opções oferecidas ao preencher (esférico fica só p/ fichas antigas) */
+const OPCOES_ASSENTAMENTO = ['conico', 'plano'] as const;
+const ASSENTAMENTO_SUB = { conico: '60°', esferico: 'arredondado', plano: '' } as const;
 const mm = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 /** Ficha da roda: a do aro dela vale por cima da que vale para todos os aros do modelo. */
@@ -63,7 +65,7 @@ export const SpecPanel: React.FC<{
     if (w.kind !== 'roda') return null;
     if (editing) return <SpecEditor wheel={w} spec={spec} onDone={changed => { setEditing(false); if (changed) onSaved(); }} />;
 
-    const filled = spec && (spec.cubo || spec.carga_kg || spec.assentamento || spec.aneis || spec.obs);
+    const filled = spec && (spec.cubo || spec.carga_kg || spec.assentamento || spec.aneis);
     if (!filled && !canEdit) return null;
     const Seat = spec?.assentamento ? SeatIcons[spec.assentamento] : null;
 
@@ -109,7 +111,7 @@ export const SpecPanel: React.FC<{
                             <p className="mt-1.5 text-[15px] font-black text-zinc-900 dark:text-white leading-none whitespace-nowrap">
                                 {spec.assentamento ? ASSENTAMENTO[spec.assentamento] : '—'}
                             </p>
-                            {spec.assentamento && <p className="mt-0.5 text-[11px] font-bold text-zinc-500 leading-none">{ASSENTAMENTO_SUB[spec.assentamento]}</p>}
+                            {spec.assentamento && ASSENTAMENTO_SUB[spec.assentamento] && <p className="mt-0.5 text-[11px] font-bold text-zinc-500 leading-none">{ASSENTAMENTO_SUB[spec.assentamento]}</p>}
                             <p className={label}>Assentamento</p>
                         </div>
                     </div>
@@ -122,11 +124,6 @@ export const SpecPanel: React.FC<{
                         </div>
                     )}
 
-                    {spec.obs && (
-                        <p className="flex gap-1.5 items-start px-1 text-[12.5px] font-semibold text-zinc-600 dark:text-zinc-300 leading-snug">
-                            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-400" /> {spec.obs}
-                        </p>
-                    )}
                 </>
             ) : (
                 <div className="flex items-center gap-2.5 pr-20 py-0.5">
@@ -164,7 +161,6 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
     const [aneis, setAneis] = useState(spec?.aneis ?? '');
     const [carga, setCarga] = useState(spec?.carga_kg != null ? String(spec.carga_kg) : '');
     const [assento, setAssento] = useState<WheelSpec['assentamento']>(spec?.assentamento ?? null);
-    const [obs, setObs] = useState(spec?.obs ?? '');
     // Para todos os aros do modelo (nesta furação) ou só para este aro
     const [allAros, setAllAros] = useState(spec ? spec.aro === '' : false);
     const [busy, setBusy] = useState(false);
@@ -176,7 +172,7 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
                 modelo: w.model, aro: allAros ? '' : w.aro, furacao: w.furacao,
                 cubo: num(cubo), cubo_tipo: tipo, aneis: aneis.trim() || null,
                 carga_kg: num(carga) != null ? Math.round(num(carga)!) : null,
-                assentamento: assento, obs: obs.trim() || null,
+                assentamento: assento, obs: null,
             };
             await saveWheelSpec(next);
             // Mudou de "este aro" para "todos" (ou o contrário): tira a ficha antiga para não ficarem duas
@@ -231,19 +227,14 @@ const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; onDone: 
             </div>
 
             <div>
-                <Label icon={React.createElement(SeatIcons.conico, { className: 'w-4 h-4' })}>Assentamento do parafuso</Label>
+                <Label icon={React.createElement(SeatIcons.conico, { className: 'w-4 h-4' })}>Assentamento</Label>
                 <div className="flex gap-2">
-                    {(Object.keys(ASSENTAMENTO) as (keyof typeof ASSENTAMENTO)[]).map(k => (
+                    {OPCOES_ASSENTAMENTO.map(k => (
                         <Choice key={k} on={assento === k} onClick={() => setAssento(assento === k ? null : k)}>
                             {React.createElement(SeatIcons[k], { className: 'w-6 h-6' })}{ASSENTAMENTO[k]}
                         </Choice>
                     ))}
                 </div>
-            </div>
-
-            <div>
-                <Label icon={<Info className="w-4 h-4" />}>Observação</Label>
-                <input placeholder="Opcional" value={obs} onChange={e => setObs(e.target.value)} className={field} />
             </div>
 
             <div className="flex gap-2 pt-1">

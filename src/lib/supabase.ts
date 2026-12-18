@@ -1126,6 +1126,13 @@ export async function getPriceTable(): Promise<PriceTable | null> {
   return data ? { titulo: data.titulo, secoes: (data.secoes || []) as PriceSection[] } : null;
 }
 
+/** Grava a tabela da aba Preços inteira (tela Tabela de preços no admin). */
+export async function savePriceTable(table: PriceTable) {
+  const { error } = await supabase.from('precos_tabela')
+    .upsert({ id: 'atual', titulo: table.titulo, secoes: table.secoes, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+  if (error) throw error;
+}
+
 /** Ficha técnica da roda (supabase/rodas_ficha.sql). aro '' = vale para todos os aros do modelo. */
 export interface WheelSpec {
   modelo: string; aro: string; furacao: string;

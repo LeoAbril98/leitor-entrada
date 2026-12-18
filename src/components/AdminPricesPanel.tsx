@@ -15,7 +15,8 @@ const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', curren
 function parseMoney(text: string): number | null {
     const clean = text.replace(/[^\d.,]/g, '');
     if (!clean) return null;
-    const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
+    // Com vírgula, ou com ponto de milhar ("1.900", "12.350"), o ponto é milhar
+    const normalized = clean.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(clean) ? clean.replace(/\./g, '').replace(',', '.') : clean;
     const value = Number(normalized);
     return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
 }

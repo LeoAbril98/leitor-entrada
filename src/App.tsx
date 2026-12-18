@@ -18,11 +18,12 @@ const RomaneioModule = lazy(() => import('./components/RomaneioModule').then(m =
 const SCLoadOrderModule = lazy(() => import('./components/SCLoadOrderModule').then(m => ({ default: m.SCLoadOrderModule })));
 const AdminRomaneioPanel = lazy(() => import('./components/AdminRomaneioPanel').then(m => ({ default: m.AdminRomaneioPanel })));
 const AdminSpecsPanel = lazy(() => import('./components/AdminSpecsPanel').then(m => ({ default: m.AdminSpecsPanel })));
+const AdminPriceTablePanel = lazy(() => import('./components/AdminPriceTablePanel').then(m => ({ default: m.AdminPriceTablePanel })));
 const AdminPricesPanel = lazy(() => import('./components/AdminPricesPanel').then(m => ({ default: m.AdminPricesPanel })));
 const StockModule = lazy(() => import('./components/StockModule').then(m => ({ default: m.StockModule })));
 const LabelsModule = lazy(() => import('./components/LabelsModule').then(m => ({ default: m.LabelsModule })));
 
-type AppMode = 'menu' | 'stock' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio' | 'admin-prices' | 'admin-specs';
+type AppMode = 'menu' | 'stock' | 'counting' | 'locator' | 'pendencies' | 'sc-load-order' | 'cm-load-order' | 'update-wheels' | 'conference' | 'romaneio' | 'labels' | 'admin-login' | 'admin-dashboard' | 'admin-management' | 'admin-panel' | 'admin-history' | 'admin-settings' | 'admin-complete' | 'admin-romaneio' | 'admin-prices' | 'admin-specs' | 'admin-price-table';
 
 // Endereço de cada tela. Todos com um único nível para continuar funcionando com base './'.
 const ROUTES: Record<AppMode, string> = {
@@ -47,6 +48,7 @@ const ROUTES: Record<AppMode, string> = {
   'admin-romaneio': '/admin-romaneio',
   'admin-prices': '/admin-precos',
   'admin-specs': '/admin-fichas',
+  'admin-price-table': '/admin-tabela-precos',
 };
 
 // Endereços antigos que continuam aceitos.
@@ -59,7 +61,7 @@ const ROUTE_ALIASES: Record<string, AppMode> = {
 // Telas admin que, abertas direto pelo endereço, pedem a senha.
 // '/pendencia-completa' continua com acesso direto, como já era, e libera o painel
 // (antes o "voltar" dela já levava ao painel admin sem senha).
-const PROTECTED_ADMIN: AppMode[] = ['admin-dashboard', 'admin-management', 'admin-panel', 'admin-settings', 'admin-romaneio', 'admin-prices', 'admin-specs'];
+const PROTECTED_ADMIN: AppMode[] = ['admin-dashboard', 'admin-management', 'admin-panel', 'admin-settings', 'admin-romaneio', 'admin-prices', 'admin-specs', 'admin-price-table'];
 const ADMIN_UNLOCK_KEY = '@MK_ADMIN_UNLOCKED';
 const HISTORY_BACK_KEY = '@MK_ADMIN_HISTORY_BACK';
 
@@ -232,6 +234,7 @@ export default function App() {
               if (mod === 'romaneio') navigate('admin-romaneio');
               if (mod === 'prices') navigate('admin-prices');
               if (mod === 'specs') navigate('admin-specs');
+              if (mod === 'price-table') navigate('admin-price-table');
             }}
             onLogout={() => {
               sessionStorage.removeItem(ADMIN_UNLOCK_KEY);
@@ -241,6 +244,8 @@ export default function App() {
         );
       case 'admin-prices':
         return <AdminPricesPanel onBack={() => goBack('admin-dashboard')} />;
+      case 'admin-price-table':
+        return <AdminPriceTablePanel onBack={() => goBack('admin-dashboard')} />;
       case 'admin-specs':
         return <AdminSpecsPanel onBack={() => goBack('admin-dashboard')} />;
       case 'admin-romaneio':

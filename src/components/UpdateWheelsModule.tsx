@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Toaster, toast } from 'react-hot-toast';
+import { toast } from 'react-hot-toast';
 import { 
     ArrowLeft, MapPin, RefreshCcw, Save, Trash2, CheckCircle2, 
     Download, History, Barcode, Search, Eraser, X, 
@@ -248,25 +248,27 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors pb-20">
-            <Toaster position="top-center" />
+        <div className="min-h-[100dvh] bg-[#F2F5FB] dark:bg-[#090D16] transition-colors pb-10">
 
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 shadow-sm transition-colors">
-                <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                        <button onClick={onBackToMenu} className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-200 shadow-sm font-bold flex items-center gap-2 transition-all">
-                            <ArrowLeft className="w-5 h-5" /> <span className="hidden sm:inline">Menu</span>
+            <header className="ios-glass border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-20 pt-safe shadow-xs transition-colors">
+                <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <button onClick={onBackToMenu} className="lg:hidden h-10 w-10 sm:w-auto sm:px-3 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-200 font-bold flex items-center justify-center gap-1.5 transition-all shrink-0">
+                            <ArrowLeft className="w-5 h-5" /> <span className="hidden sm:inline text-xs">Menu</span>
                         </button>
-                        <h1 className="text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                            <RefreshCcw className="text-indigo-500 w-6 h-6" /> ATUALIZAR RODAS
+                        <h1 className="text-base sm:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2 truncate">
+                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                                <RefreshCcw className="w-4 h-4" />
+                            </span>
+                            <span className="truncate">Sincronizar Locais</span>
                         </h1>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <button 
                             onClick={() => setIsMuted(!isMuted)} 
                             className={cn(
-                                "p-3 rounded-xl transition-all",
+                                "h-10 w-10 flex items-center justify-center rounded-xl transition-all",
                                 isMuted ? "bg-red-50 text-red-500 dark:bg-red-900/20" : "bg-slate-100 text-slate-500 dark:bg-slate-800"
                             )}
                             title={isMuted ? "Desativar Mudo" : "Ativar Mudo"}
@@ -277,7 +279,7 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
                         <button 
                             onClick={() => setView(view === 'history' ? 'scanning' : 'history')} 
                             className={cn(
-                                "p-3 rounded-xl transition-all",
+                                "h-10 w-10 flex items-center justify-center rounded-xl transition-all",
                                 view === 'history' ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 dark:bg-slate-800"
                             )}
                             title="Histórico de Exportações"
@@ -286,19 +288,19 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
                         </button>
 
                         {view === 'scanning' ? (
-                            <button onClick={() => setView('consolidated')} disabled={readings.length === 0} className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-black flex items-center gap-2 disabled:opacity-50 shadow-lg shadow-indigo-100 dark:shadow-none transition-all active:scale-95">
-                                <CheckCircle2 className="w-5 h-5" /> Finalizar ({readings.length})
+                            <button onClick={() => setView('consolidated')} disabled={readings.length === 0} className="h-10 px-3.5 sm:px-5 bg-indigo-600 text-white rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 disabled:opacity-50 shadow-sm transition-all active:scale-95">
+                                <CheckCircle2 className="w-4 h-4" /> Finalizar ({readings.length})
                             </button>
                         ) : (
-                            <button onClick={() => setView('scanning')} className="px-6 py-2.5 bg-slate-800 text-white dark:bg-slate-700 rounded-xl font-black flex items-center gap-2 shadow-lg transition-all active:scale-95">
-                                <Barcode className="w-5 h-5" /> Voltar
+                            <button onClick={() => setView('scanning')} className="h-10 px-3.5 sm:px-5 bg-slate-800 text-white dark:bg-slate-700 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
+                                <Barcode className="w-4 h-4" /> Voltar
                             </button>
                         )}
                     </div>
                 </div>
             </header>
 
-            <main className="max-w-6xl mx-auto px-4 mt-8">
+            <main className="max-w-6xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-7">
                 <AnimatePresence mode="wait">
                     {view === 'scanning' ? (
                         <motion.div key="scanning" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
@@ -374,7 +376,7 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
                                     </button>
                                 </div>
                                 
-                                <div className="max-h-[600px] overflow-y-auto">
+                                <div className="max-h-[600px] overflow-y-auto overflow-x-auto">
                                     {tab === 'all' ? (
                                         <table className="w-full text-left">
                                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -548,10 +550,10 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
                                                     const ws = XLSX.utils.json_to_sheet(h.data.map(item => ({ 'Roda': item.roda, 'Locais': item.locais.join(', ') })));
                                                     const wb = XLSX.utils.book_new();
                                                     XLSX.utils.book_append_sheet(wb, ws, "Histórico Atualização");
-                                                    XLSX.writeFile(wb, `historico_rodas_${new Date(h.timestamp).toISOString()}.xlsx`);
+                                                    XLSX.writeFile(wb, `historico_rodas_${new Date(h.timestamp).toISOString().split('T')[0]}.xlsx`);
                                                     toast.success('Histórico exportado!');
                                                 }}
-                                                className="px-6 py-3 bg-slate-100 dark:bg-slate-800 text-slate-600 rounded-2xl font-black flex items-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all opacity-0 group-hover:opacity-100"
+                                                className="px-4 sm:px-6 py-2.5 sm:py-3 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all opacity-100 lg:opacity-0 lg:group-hover:opacity-100 shrink-0"
                                             >
                                                 Baixar Novamente
                                             </button>
@@ -571,6 +573,6 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
 
 const ChevronRight = ({ className }: { className?: string }) => (
     <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="9 5l7 7-7 7" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
     </svg>
 );

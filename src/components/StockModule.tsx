@@ -177,6 +177,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [headerH, setHeaderH] = useState(0);
     const headerRef = useRef<HTMLElement>(null);
     const compactRef = useRef(false);
+    // Faixa escondida aberta de novo sem subir: pela setinha (celular) ou passando o mouse (computador)
+    const [peek, setPeek] = useState(false);
+    const peekRef = useRef(false);
+    const setPeekBoth = (v: boolean) => { peekRef.current = v; setPeek(v); };
 
     // Seleção de várias rodas para mandar juntas no WhatsApp
     const [selecting, setSelecting] = useState(false);
@@ -335,6 +339,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 else if (run < -80) next = false;
             }
             if (next !== compactRef.current) { compactRef.current = next; setCompact(next); run = 0; }
+            // Aberta pela setinha: volta a esconder quando continua descendo a lista
+            if (peekRef.current && (!next || run > 120)) { peekRef.current = false; setPeek(false); run = 0; }
         };
         const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
         window.addEventListener('scroll', onScroll, { passive: true });
@@ -453,7 +459,11 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         <div className="min-h-screen bg-[#F2F2F3] dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 transition-colors pb-10">
             <Toaster position="top-center" />
             {/* HEADER + FILTROS (fixos no topo) */}
-            <header ref={headerRef} className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 fixed top-0 inset-x-0 z-20 shadow-sm">
+            <header
+                ref={headerRef}
+                onMouseEnter={e => { if (e.nativeEvent instanceof MouseEvent && window.matchMedia?.('(hover: hover)').matches && compactRef.current) setPeekBoth(true); }}
+                onMouseLeave={() => { if (peekRef.current && window.matchMedia?.('(hover: hover)').matches) setPeekBoth(false); }}
+                className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 fixed top-0 inset-x-0 z-20 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0 shrink-0">
@@ -566,7 +576,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                     </div>
 
                     {/* Aro, furação e filial: somem ao rolar para baixo */}
-                    <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-out', compact || prices ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')} aria-hidden={compact || prices}>
+                    <div className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-out', (compact && !peek) || prices ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')} aria-hidden={(compact && !peek) || prices}>
                     <div className="overflow-hidden min-h-0">
                     <ChipRow label="Aro">
                         {aroChips.map(aro => (
@@ -621,6 +631,17 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         {ets.map(e => <ActiveTag key={`e${e}`} onRemove={() => setEts(x => toggle(x, e))}>{`ET ${e}`}</ActiveTag>)}
                         {showZero && <ActiveTag onRemove={() => setShowZero(false)}>Com zerados</ActiveTag>}
                     </div>
+                )}
+                {/* Setinha: abre (ou fecha) a faixa de aro/furação sem precisar subir */}
+                {compact && !prices && (
+                    <button
+                        onClick={() => setPeekBoth(!peek)}
+                        className="absolute left-1/2 -translate-x-1/2 top-full -mt-px h-6 pl-2.5 pr-3 rounded-b-xl bg-white/95 dark:bg-zinc-900/95 border border-t-0 border-zinc-200/80 dark:border-zinc-800 shadow-sm flex items-center gap-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400"
+                        aria-label={peek ? 'Esconder aro e furação' : 'Mostrar aro e furação'}
+                    >
+                        <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', peek && 'rotate-180')} />
+                        {peek ? 'Esconder' : kind === 'pneu' ? 'Aro e medida' : 'Aro e furação'}
+                    </button>
                 )}
             </header>
 

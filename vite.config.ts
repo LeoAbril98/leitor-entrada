@@ -11,6 +11,10 @@ export default defineConfig(({mode}) => {
   validatePublicSupabaseEnv(env);
   // Site separado só do Estoque (segundo projeto no Vercel com VITE_APP_MODE=estoque)
   const stockSite = env.VITE_APP_MODE === 'estoque';
+  // Site dos clientes (terceiro projeto no Vercel com VITE_APP_MODE=catalogo)
+  const catalogSite = env.VITE_APP_MODE === 'catalogo';
+  const siteName = catalogSite ? 'MKR Rodas · Catálogo' : 'MKR Rodas · Estoque';
+  const shortName = catalogSite ? 'MKR Catálogo' : 'MKR Estoque';
   return {
     base: './',
     plugins: [
@@ -23,9 +27,9 @@ export default defineConfig(({mode}) => {
       },
       {
         name: 'stock-site-html',
-        transformIndexHtml: (html: string) => stockSite
-          ? html.replace(/<title>[^<]*<\/title>/, '<title>MKR Rodas · Estoque</title>')
-              .replace(/(apple-mobile-web-app-title" content=")[^"]*/, '$1MKR Estoque')
+        transformIndexHtml: (html: string) => stockSite || catalogSite
+          ? html.replace(/<title>[^<]*<\/title>/, `<title>${siteName}</title>`)
+              .replace(/(apple-mobile-web-app-title" content=")[^"]*/, `$1${shortName}`)
           : html,
       },
       react(), 
@@ -37,9 +41,9 @@ export default defineConfig(({mode}) => {
           cleanupOutdatedCaches: true,
         },
         manifest: {
-          name: stockSite ? 'MKR Rodas · Estoque' : 'Leitor Contagem',
-          short_name: stockSite ? 'MKR Estoque' : 'Leitor',
-          description: stockSite ? 'Estoque de rodas e pneus MKR por filial' : 'App para controle de contagens e volumes',
+          name: stockSite || catalogSite ? siteName : 'Leitor Contagem',
+          short_name: stockSite || catalogSite ? shortName : 'Leitor',
+          description: catalogSite ? 'Catálogo de rodas MKR' : stockSite ? 'Estoque de rodas e pneus MKR por filial' : 'App para controle de contagens e volumes',
           theme_color: '#ffffff',
           background_color: '#ffffff',
           display: 'standalone',

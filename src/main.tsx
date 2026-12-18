@@ -119,9 +119,9 @@ const updateSW = registerSW({
   }
 });
 
-// VITE_APP_MODE=estoque gera o site separado só do Estoque. O valor é fixado no build,
-// então o código do outro lado nem entra no pacote publicado.
-const Root = lazy(() => import.meta.env.VITE_APP_MODE === 'estoque' ? import('./StockSite.tsx') : import('./App.tsx'));
+// VITE_APP_MODE=estoque gera o site separado só do Estoque; =catalogo, o site dos clientes.
+// O valor é fixado no build, então o código do outro lado nem entra no pacote publicado.
+const Root = lazy(() => ['estoque', 'catalogo'].includes(import.meta.env.VITE_APP_MODE) ? import('./StockSite.tsx') : import('./App.tsx'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

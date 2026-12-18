@@ -21,7 +21,9 @@ export default function StockSite() {
         });
     }, []);
 
-    // /cliente: versão para clientes, sem valores e sem quantidades
-    const client = window.location.pathname.replace(/\/+$/, '') === '/cliente';
+    // Versão para clientes, sem valores e sem quantidades: o site do catálogo inteiro
+    // (VITE_APP_MODE=catalogo) ou o endereço /cliente do site do estoque
+    const client = import.meta.env.VITE_APP_MODE === 'catalogo'
+        || window.location.pathname.replace(/\/+$/, '') === '/cliente';
     return <StockModule onBackToMenu={() => {}} standalone client={client} />;
 }

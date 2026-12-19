@@ -187,6 +187,19 @@ def _campo(rec, *tags):
     return ""
 
 
+def _locais(rec):
+    """Junta todas as prateleiras do item (RGM961 tem det-prateleira e det-prateleira2..6),
+    sem repetir e ignorando as vazias (\"__________\")."""
+    vistos = []
+    tags = ["det-localizacao-1", "det-prateleira"] + [f"det-prateleira{n}" for n in range(2, 7)]
+    for tag in tags:
+        for parte in _get_text(rec.find(tag)).split(","):
+            parte = parte.strip()
+            if parte and not re.fullmatch(r"[-_ ]+", parte) and parte not in vistos:
+                vistos.append(parte)
+    return ", ".join(vistos)
+
+
 # Deposito -> campo enviado ao Supabase (supabase/estoque_detalhes.sql).
 # ALMOX = rodas boas (quantidade, ja inclui as reservadas); DEF = com defeito; CONS = consignado.
 DEPOSITOS = {"ALMOX": "quantidade", "DEF": "defeito", "CONS": "consignado"}
@@ -206,7 +219,7 @@ def parse_records(records):
             "codigo": codigo,
             "descricao": _campo(rec, "det-desc-produto", "det-descricao"),
             "quantidade": parse_qty_br(_campo(rec, "det-qtde", "det-quantidade")),
-            "local": _campo(rec, "det-localizacao-1", "det-prateleira"),
+            "local": _locais(rec),
             "deposito": _campo(rec, "det-deposito").upper(),
             "reservado": parse_qty_br(_campo(rec, "det-qtde-reservada", "det-reservados")),
         })

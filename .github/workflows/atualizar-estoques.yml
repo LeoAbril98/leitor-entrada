@@ -1,11 +1,8 @@
 name: Atualizar estoques (robô MK)
 
 on:
-  schedule:
-    # Horário em UTC. 11h–21h UTC = 8h–18h de Brasília, segunda a sábado.
-    - cron: "17 11-21 * * 1-6"
-    # Teste: 19/12 às 14:28 de Brasília (17:28 UTC). Remover depois.
-    - cron: "28 17 19 12 *"
+  # Disparado de hora em hora pelo cron-job.org (8h-18h, seg-sáb, Brasília).
+  # O agendamento do GitHub foi retirado por pular horários.
   workflow_dispatch:
     inputs:
       estado:

@@ -87,6 +87,7 @@ import {
     photoMap,
     setPhotoOverrides
 } from '../utils/photoUtils';
+import { finishFromCode } from '../utils/finishes';
 import { SketchModal } from './SketchModal';
 import { AudioRecorderModal } from './AudioRecorderModal';
 import { AudioPlayerModal } from './AudioPlayerModal';
@@ -1212,7 +1213,9 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
     const getFields = (item: CompleteWheelRow) => {
         const descUpper = item.descricao.toUpperCase();
-        const { modelCode: model, finishAbbr: acabamento } = getModelAndFinish(descUpper);
+        const { modelCode: model, finishAbbr: descFinish } = getModelAndFinish(descUpper);
+        // Sigla do fim do código (BD, BDS…); a da descrição só se o código não tiver
+        const acabamento = finishFromCode(item.codigo, model) || descFinish;
 
         // Linha: Prefixo alfabético do modelo (ex: C, G, E)
         const linha = model.match(/^[A-Z]+/i)?.[0] || "";
@@ -1914,7 +1917,8 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             return;
         }
 
-        const { modelCode, finishAbbr } = getModelAndFinish(descricao);
+        const { modelCode, finishAbbr: descFinish } = getModelAndFinish(descricao);
+        const finishAbbr = finishFromCode(codigo, modelCode) || descFinish;
         const modelPhotos = (photoMap as Record<string, Record<string, string>>)[modelCode] || {};
 
         setPhotoTarget({

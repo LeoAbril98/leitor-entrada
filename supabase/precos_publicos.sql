@@ -1,4 +1,4 @@
--- TEMPORÁRIO: deixa os preços abertos para leitura sem login (só para mostrar).
+-- Preços públicos para leitura (o Estoque não pede login). Já rodado no Supabase.
 -- Gravar continua exigindo login. Para fechar de novo: rode supabase/precos_protegidos.sql
 -- e troque LOGIN_OBRIGATORIO para true em src/lib/auth.ts.
 grant select on public.item_precos, public.precos_pdf, public.precos_tabela to anon;

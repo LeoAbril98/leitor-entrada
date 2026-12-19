@@ -1,5 +1,5 @@
 import { StockItem } from '../types';
-import { sortedFinishKeys } from './photoUtils';
+import { getFinishLabel, sortedFinishKeys } from './photoUtils';
 
 export interface ParsedWheelVariation {
     item: StockItem;
@@ -136,7 +136,8 @@ export function parseWheelVariation(item: StockItem): ParsedWheelVariation {
         tala: extractTala(item.descricao),
         et: extractET(item.descricao),
         furacao: extractFuracao(item.descricao),
-        acabamento: extractAcabamento(item.descricao),
+        // Nome padrão pela sigla do código (BDS = BLACK DIAMOND SMOKE), igual para todas as variações
+        acabamento: getFinishLabel(item.descricao, item.codigo)?.name || extractAcabamento(item.descricao),
     };
 }
 

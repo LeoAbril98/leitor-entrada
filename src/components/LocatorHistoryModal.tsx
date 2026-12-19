@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { History, X, Trash2, MapPin, Package2, ArrowRight, Barcode } from 'lucide-react';
-import { getWheelPhotoUrl } from '../utils/photoUtils';
+import { finishLabelText, getWheelPhotoUrl } from '../utils/photoUtils';
 
 export interface LocatorHistoryItem {
     id: string;
@@ -143,6 +143,9 @@ export const LocatorHistoryModal: React.FC<LocatorHistoryModalProps> = ({
                                                 {item.descricao}
                                             </h4>
                                             <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                                {finishLabelText(item.descricao, item.codigo) && (
+                                                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{finishLabelText(item.descricao, item.codigo)}</span>
+                                                )}
                                                 <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 flex items-center gap-0.5">
                                                     <Barcode className="w-3 h-3 text-slate-400" />
                                                     #{item.codigo}

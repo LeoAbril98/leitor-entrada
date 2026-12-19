@@ -1,12 +1,13 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, SlidersHorizontal, Sun, SunMoon, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, WheelSpec } from '../lib/supabase';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
+import { FINISH_NAMES } from '../utils/finishes';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import { PriceSheet } from './PriceSheet';
@@ -120,7 +121,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [chipAros, setChipAros] = useState<string[]>(() => listParam('aro'));
     const [chipFuras, setChipFuras] = useState<string[]>(() => listParam('fura'));
     const [state, setState] = useState<StockState | 'ALL'>('ALL');
-    const [showZero, setShowZero] = useState(false);
+    // Zeradas aparecem por padrão (0 0 0); o filtro "Só com estoque" esconde
+    const [onlyStock, setOnlyStock] = useState(false);
     const [limit, setLimit] = useState(PAGE);
     const [zoom, setZoom] = useState<StockWheel | null>(null);
     // Fichas técnicas (cubo, anel, carga, assentamento): abertas para todos, guardadas no aparelho
@@ -140,6 +142,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     }, []);
     const zoomCardRef = useRef<HTMLDivElement>(null);
     const [lines, setLines] = useState<string[]>(() => listParam('linha'));
+    const [acabs, setAcabs] = useState<string[]>(() => listParam('acab'));
+    // Situação: '' todas, 'em' só em linha, 'fora' só fora de linha (F.L)
+    const [situacao, setSituacao] = useState<'' | 'em' | 'fora'>(() => { const v = listParam('situacao')[0]; return v === 'em' || v === 'fora' ? v : ''; });
     const [ets, setEts] = useState<string[]>(() => listParam('et'));
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
@@ -236,8 +241,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         return () => { cancelled = true; };
     }, [client, userId, session === undefined, attempt]);
 
-    // Ao sair: volta para todas as filiais e esconde os zerados (não dá para ver quantidades)
-    useEffect(() => { if (hideQty) { setState('ALL'); setShowZero(false); } }, [hideQty]);
+    // Sem quantidades (cliente): todas as filiais e sem o filtro de estoque
+    useEffect(() => { if (hideQty) { setState('ALL'); setOnlyStock(false); } }, [hideQty]);
 
     useEffect(() => { loadSpecs(); }, [loadSpecs, attempt]);
 
@@ -251,10 +256,12 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         if (picked.length) return picked.includes(w.codigo);
         // Outras marcas (fora das linhas MKR) não fazem parte do catálogo: ficam fora da lista e da busca.
         if (w.kind === 'roda' && lineOf(w) === 'OUTRAS') return false;
-        // Versão cliente: a mesma lista dos vendedores (só o que tem saldo), sem mostrar os números
-        if (showZero) return true;
-        return state === 'ALL' ? w.total > 0 : w.qty[state] > 0;
-    }), [wheels, kind, state, showZero, picked]);
+        // Cliente: o catálogo inteiro (sem selo; quantidades não aparecem)
+        if (client) return true;
+        // Filial escolhida: o que tem saldo nela. Todas: tudo, zeradas inclusive, ou só com estoque.
+        if (state !== 'ALL') return w.qty[state] > 0;
+        return !onlyStock || w.total > 0;
+    }), [wheels, kind, state, onlyStock, client, picked]);
 
     // Busca + aro + furação; os filtros do painel (linha, acabamento, ET) vêm depois.
     const searched = useMemo(
@@ -262,20 +269,29 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         [base, parsed, chipAros, chipFuras]
     );
     const byLine = useMemo(() => lines.length ? searched.filter(w => lines.includes(lineOf(w))) : searched, [searched, lines]);
-    const results = useMemo(() => ets.length ? byLine.filter(w => ets.includes(w.et)) : byLine, [byLine, ets]);
+    const byAcab = useMemo(() => acabs.length ? byLine.filter(w => acabs.includes(acabKey(w))) : byLine, [byLine, acabs]);
+    const byEt = useMemo(() => ets.length ? byAcab.filter(w => ets.includes(w.et)) : byAcab, [byAcab, ets]);
+    const results = useMemo(() => !situacao ? byEt : byEt.filter(w => !!w.foraDeLinha === (situacao === 'fora')), [byEt, situacao]);
+    const flCount = useMemo(() => byEt.filter(w => w.foraDeLinha).length, [byEt]);
 
     // Opções do painel: só o que existe com os filtros anteriores, mais usadas primeiro.
     const lineOptions = useMemo(() => {
         const counts = countBy(searched, w => [lineOf(w)]);
         return LINE_FILTERS.filter(l => counts.has(l) || lines.includes(l)).map(l => [l, counts.get(l) || 0] as const);
     }, [searched, lines]);
+    // Acabamento pela sigla do código (B, BD e BDS são opções separadas), em ordem alfabética
+    const acabOptions = useMemo(() => {
+        const counts = countBy(byLine, w => [acabKey(w)]);
+        acabs.forEach(a => counts.has(a) || counts.set(a, 0));
+        return [...counts.entries()].filter(([a]) => a).sort((a, b) => a[0].localeCompare(b[0]));
+    }, [byLine, acabs]);
     const etOptions = useMemo(() => {
-        const counts = countBy(byLine, w => [w.et]);
+        const counts = countBy(byAcab, w => [w.et]);
         ets.forEach(e => counts.has(e) || counts.set(e, 0));
         return [...counts.entries()].sort((a, b) => Number(a[0]) - Number(b[0]));
-    }, [byLine, ets]);
+    }, [byAcab, ets]);
 
-    const panelCount = lines.length + ets.length + (showZero ? 1 : 0);
+    const panelCount = lines.length + acabs.length + ets.length + (situacao ? 1 : 0) + (onlyStock ? 1 : 0);
 
     const aroChips = useMemo(() => {
         const counts = countBy(base, w => [w.aro]);
@@ -312,7 +328,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         else setChipFuras(list => toggle(list, fura));
     };
 
-    const clearPanel = () => { setLines([]); setEts([]); setShowZero(false); };
+    const clearPanel = () => { setLines([]); setAcabs([]); setEts([]); setSituacao(''); setOnlyStock(false); };
     const clearAll = () => { setQuery(''); setChipAros([]); setChipFuras([]); clearPanel(); };
     const switchKind = (next: StockKind) => {
         if (prices) { setView('stock'); setQuery(''); window.scrollTo({ top: 0 }); }
@@ -418,6 +434,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             if (chipAros.length) p.set('aro', chipAros.join(','));
             if (chipFuras.length) p.set('fura', chipFuras.join(','));
             if (lines.length) p.set('linha', lines.join(','));
+            if (acabs.length) p.set('acab', acabs.join(','));
+            if (situacao) p.set('situacao', situacao);
             if (ets.length) p.set('et', ets.join(','));
         }
         const qs = p.toString().replace(/%2C/gi, ',');
@@ -445,7 +463,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     };
 
     // Volta ao topo da lista e recomeça a paginação quando o filtro muda.
-    useEffect(() => { setLimit(PAGE); }, [parsed, chipAros, chipFuras, state, showZero, lines, ets, kind, picked]);
+    useEffect(() => { setLimit(PAGE); }, [parsed, chipAros, chipFuras, state, onlyStock, lines, acabs, ets, situacao, kind, picked]);
 
     useEffect(() => {
         const el = sentinel.current;
@@ -512,9 +530,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         <button
                             onClick={() => setProfileOpen(true)}
                             className="h-10 w-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0"
-                            aria-label={client ? 'Aparência' : 'Perfil'}
+                            aria-label={client ? 'Aparência' : 'Ajustes'}
+                            title={client ? 'Aparência' : 'Ajustes'}
                         >
-                            {client ? <SunMoon className="w-5 h-5" /> : <UserRound className="w-5 h-5" />}
+                            {client ? <SunMoon className="w-5 h-5" /> : <Settings className="w-5 h-5" />}
                         </button>
                         </div>
                     </div>
@@ -633,8 +652,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 {panelCount > 0 && !prices && (
                     <div className="max-w-5xl mx-auto px-4 pb-2.5 -mt-0.5 flex gap-1.5 overflow-x-auto no-scrollbar">
                         {lines.map(l => <ActiveTag key={`l${l}`} onRemove={() => setLines(x => toggle(x, l))}>{lineLabel(l)}</ActiveTag>)}
+                        {acabs.map(a => <ActiveTag key={`a${a}`} onRemove={() => setAcabs(x => toggle(x, a))}>{acabName(a) ? `${a} · ${acabName(a)}` : a}</ActiveTag>)}
                         {ets.map(e => <ActiveTag key={`e${e}`} onRemove={() => setEts(x => toggle(x, e))}>{`ET ${e}`}</ActiveTag>)}
-                        {showZero && <ActiveTag onRemove={() => setShowZero(false)}>Com zerados</ActiveTag>}
+                        {situacao && <ActiveTag onRemove={() => setSituacao('')}>{situacao === 'fora' ? 'Fora de linha' : 'Em linha'}</ActiveTag>}
+                        {onlyStock && <ActiveTag onRemove={() => setOnlyStock(false)}>Só com estoque</ActiveTag>}
                     </div>
                 )}
                 {/* Setinha: abre (ou fecha) a faixa de aro/furação sem precisar subir */}
@@ -690,7 +711,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                     <div className="mt-12 flex flex-col items-center text-center gap-2 text-zinc-500 px-6">
                         <Search className="w-10 h-10 text-zinc-300 dark:text-zinc-700" />
                         <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{noun.none}</p>
-                        <p className="text-xs">{noun.hint}{!showZero && !hideQty && ', ou mostre os zerados'}.</p>
+                        <p className="text-xs">{noun.hint}{onlyStock && !hideQty && ', ou tire o “Só com estoque”'}.</p>
                         {hasFilters && (
                             <button onClick={clearAll} className="mt-2 h-9 px-4 rounded-xl bg-mkr-600 text-white text-xs font-bold">Limpar filtros</button>
                         )}
@@ -859,6 +880,16 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                     ))}
                                 </FilterSection>
 
+                                <FilterSection title="Acabamento">
+                                    {acabOptions.map(([a, n]) => (
+                                        <Chip key={a} active={acabs.includes(a)} onClick={() => setAcabs(x => toggle(x, a))} title={acabName(a) || undefined}>
+                                            <span className="font-black">{a}</span>
+                                            {acabName(a) && <span className={`ml-1 text-[10px] font-semibold ${acabs.includes(a) ? 'text-white/75' : 'text-zinc-400'}`}>{acabName(a).toLowerCase()}</span>}
+                                            <Count n={n} active={acabs.includes(a)} />
+                                        </Chip>
+                                    ))}
+                                </FilterSection>
+
                                 <FilterSection title="ET (offset)">
                                     {etOptions.map(([e, n]) => (
                                         <Chip key={e} active={ets.includes(e)} onClick={() => setEts(x => toggle(x, e))} mono>
@@ -867,19 +898,29 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                     ))}
                                 </FilterSection>
 
+                                {(flCount > 0 || situacao) && (
+                                <FilterSection title="Situação">
+                                    <Chip active={situacao === 'em'} onClick={() => setSituacao(v => v === 'em' ? '' : 'em')}>
+                                        Em linha <Count n={byEt.length - flCount} active={situacao === 'em'} />
+                                    </Chip>
+                                    <Chip active={situacao === 'fora'} onClick={() => setSituacao(v => v === 'fora' ? '' : 'fora')}>
+                                        Fora de linha <Count n={flCount} active={situacao === 'fora'} />
+                                    </Chip>
+                                </FilterSection>
+                                )}
                                 </>}
                                 {!hideQty && (
                                 <FilterSection title="Estoque">
                                         <button
-                                            onClick={() => setShowZero(v => !v)}
+                                            onClick={() => setOnlyStock(v => !v)}
                                             className={cn(
                                                 'h-9 px-3 rounded-full text-xs font-bold border shrink-0 transition-colors',
-                                                showZero
+                                                onlyStock
                                                     ? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent'
                                                     : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
                                             )}
                                         >
-                                            {showZero ? 'Mostrando zerados' : 'Mostrar zerados'}
+                                            Só com estoque
                                         </button>
                                     </FilterSection>
                                 )}
@@ -1159,6 +1200,11 @@ const Count: React.FC<{ n: number; active: boolean }> = ({ n, active }) => (
     <span className={cn('ml-1 text-[11px] font-semibold tabular-nums', active ? 'text-white/75' : 'text-zinc-400')}>{n}</span>
 );
 
+/** Acabamento para o filtro: a sigla do código (BD, BDS, HG…); sem sigla, o texto sem o "F.L" */
+const acabKey = (w: StockWheel) => w.acabSigla || w.acabamento.replace(/\s*F\.?L\.?\*?$/i, '').trim();
+/** Nome por extenso da sigla, para a dica do filtro */
+const acabName = (key: string) => FINISH_NAMES[key] && FINISH_NAMES[key] !== key ? FINISH_NAMES[key] : '';
+
 const ActiveTag: React.FC<{ onRemove: () => void; children: React.ReactNode }> = ({ onRemove, children }) => (
     <button
         onClick={onRemove}
@@ -1175,9 +1221,10 @@ const ChipRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label
     </div>
 );
 
-const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; children: React.ReactNode }> = ({ active, onClick, mono, children }) => (
+const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; title?: string; children: React.ReactNode }> = ({ active, onClick, mono, title, children }) => (
     <button
         onClick={onClick}
+        title={title}
         aria-pressed={active}
         className={cn(
             'h-8 px-3 rounded-full text-[13px] font-bold whitespace-nowrap border transition-all active:scale-95 shrink-0',
@@ -1314,6 +1361,9 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
             <p className={cn('mt-0.5 font-semibold text-zinc-500 dark:text-zinc-400 leading-snug line-clamp-2', client ? 'text-[13.5px]' : 'text-[12.5px]')}>
                 {w.kind === 'pneu' ? w.acabamento || 'Pneu' : wheelLine(w)}
             </p>
+            {w.foraDeLinha && (
+                <span className="mt-1 self-start px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Fora de linha</span>
+            )}
             {w.preco && !client && (
                 <p className="mt-1 flex items-baseline gap-x-2 gap-y-0 flex-wrap leading-tight">
                     <span className="text-[18px] font-black text-zinc-900 dark:text-white tabular-nums">{brl(w.preco.jogo)}<span className="text-[12px] font-bold text-zinc-500 dark:text-zinc-400 ml-1">jogo (4 un)</span></span>

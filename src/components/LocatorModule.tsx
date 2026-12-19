@@ -30,7 +30,7 @@ import { LocatorHistoryModal, LocatorHistoryItem } from './LocatorHistoryModal';
 import { OtherBranchStock } from './OtherBranchStock';
 import { getInventory, getCountingCodeLinks, getCachedCountingCodeLinks, saveCountingCodeLink, CountingCodeLinks } from '../lib/supabase';
 import { StockItem } from '../types';
-import { getWheelPhotoUrl } from '../utils/photoUtils';
+import { finishLabelText, getWheelPhotoUrl } from '../utils/photoUtils';
 import { getRomaneios, fetchAndSyncRomaneios, Romaneio } from '../services/romaneioService';
 import { getSCOrderedWheels, SCOrderedWheel } from '../services/scLoadOrderService';
 import { romaneioOrigin } from '../utils/romaneioOrigin';
@@ -468,6 +468,9 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                                             <h2 className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight leading-snug line-clamp-2">
                                                 {scannedItem.descricao}
                                             </h2>
+                                            {finishLabelText(scannedItem.descricao, scannedItem.codigo) && (
+                                                <span className="inline-block mt-1.5 px-2 py-0.5 rounded-lg text-[11px] font-black uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{finishLabelText(scannedItem.descricao, scannedItem.codigo)}</span>
+                                            )}
                                         </div>
                                     </div>
 
@@ -709,6 +712,9 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                             <h3 className="text-lg font-black text-slate-800 dark:text-slate-100 text-center">
                                 {scannedItem.descricao}
                             </h3>
+                            {finishLabelText(scannedItem.descricao, scannedItem.codigo) && (
+                                <p className="text-xs font-black uppercase tracking-wide text-center text-slate-500 dark:text-slate-400 mt-1">{finishLabelText(scannedItem.descricao, scannedItem.codigo)}</p>
+                            )}
                             <p className="text-sm font-mono text-center text-slate-400 mt-1">
                                 #{scannedItem.codigo}
                             </p>

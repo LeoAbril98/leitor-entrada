@@ -2,7 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMe
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
-import { findTireSpec, TirePanel, tireCatalogPhoto } from './TireSpec';
+import { findTireSpec, TirePanel, tireCatalogPhoto, tireOwnPhotos } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
@@ -63,6 +63,8 @@ function indexTires(wheels: StockWheel[]) {
 // então não vai no WhatsApp.
 function photoOf(w: StockWheel): ReturnType<typeof getWheelPhotoDetails> & { borrowed?: boolean } {
     const photo = getWheelPhotoDetails(w.descricao, w.codigo);
+    const own = w.kind === 'pneu' ? tireOwnPhotos(w.codigo)[0] : null;
+    if (own) return { ...photo, url: own.url, isPlaceholder: false, borrowed: false };
     if (w.kind !== 'pneu' || !photo.isPlaceholder) return photo;
     const cat = tireCatalogPhoto(w.codigo);
     if (cat) return { ...photo, url: cat, isPlaceholder: false };
@@ -1032,7 +1034,7 @@ const wheelLine = (w: StockWheel) => w.kind === 'pneu'
 async function photoFile(w: StockWheel): Promise<File | null> {
     let photo = getWheelPhotoDetails(w.descricao, w.codigo); // nunca a emprestada
     // Pneu: a foto do catálogo é do mesmo modelo, pode ir
-    const cat = w.kind === 'pneu' && photo.isPlaceholder ? tireCatalogPhoto(w.codigo) : null;
+    const cat = w.kind === 'pneu' ? (tireOwnPhotos(w.codigo)[0]?.url ?? (photo.isPlaceholder ? tireCatalogPhoto(w.codigo) : null)) : null;
     if (cat) photo = { ...photo, url: new URL(cat, location.origin).href, isPlaceholder: false };
     if (photo.isPlaceholder) return null;
     try {

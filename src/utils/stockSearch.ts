@@ -145,6 +145,19 @@ export function parseTire(descricao: string) {
 
 // Mesma ordem do relatório "Estoque sem preço": polidas primeiro,
 // depois as linhas C, E, F, G, I, M, R, S, L, K e por fim as demais marcas.
+/** Rodas tiradas do Estoque (catálogo do cliente e da equipe) e do CSV */
+export const CATALOG_HIDDEN = new Set([
+    'F2501870S863HD', // F250 18X7 8X170 HD
+    'F2502085S875HD', // F250 20X8,5 8X170 HD
+    'F25022878170HD', // F250 22X8,7 8X170 HD
+    'F841570499SD',   // F84 15X7 4X99 SD
+]);
+
+/** Ocultas do Estoque (cliente e equipe) e do CSV: os códigos acima, a GAÚCHA e as rodas brutas */
+export const hiddenFromStock = (w: StockWheel) =>
+    CATALOG_HIDDEN.has(String(w.codigo).toUpperCase().trim()) ||
+    w.kind === 'roda' && (/^GAUCHA/i.test(w.model) || w.acabSigla === 'BRUTA' || /\bBRUTA\b/i.test(w.acabamento || ''));
+
 export const LINE_ORDER = ['C', 'E', 'F', 'G', 'I', 'M', 'R', 'S', 'L', 'K'];
 
 export const LINE_FILTERS = ['POLIDAS', ...LINE_ORDER, 'OUTRAS'];
@@ -179,7 +192,7 @@ const byText = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: 
 const byRaw = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const talaNumber = (medida: string) => Number(medida.split('X')[1]?.replace(',', '.').split('-')[0]) || 0;
 // 'C9' → 'C09', como no cadastro
-const systemModel = (model: string) => model.toUpperCase().replace(/^([A-Z]+)(\d)(?!\d)/, '$10$2');
+export const systemModel = (model: string) => model.toUpperCase().replace(/^([A-Z]+)(\d)(?!\d)/, '$10$2');
 
 export function compareWheels(a: StockWheel, b: StockWheel) {
     if (a.kind === 'pneu' || b.kind === 'pneu') {
@@ -216,7 +229,8 @@ export function parseStockQuery(query: string): ParsedQuery {
     const parsed: ParsedQuery = { aros: [], furacoes: [], medidas: [], pneus: [], words: [] };
     const tokens = normalize(query).replace(/["”']/g, ' ').split(/[\s;]+/).filter(Boolean);
     for (const raw of tokens) {
-        const token = raw.replace(/^R(?=\d{2}$)/, '').replace(/\*/g, 'X');
+        // "R15" = aro 15 (como no pneu); "R72" é o modelo R72, não vira o número 72
+        const token = raw.replace(/^R(?=(1[2-9]|2[0-8])$)/, '').replace(/\*/g, 'X');
         if (token === 'ARO' || token === ',') continue;
         if (/^(1[2-9]|2[0-8])$/.test(token)) { parsed.aros.push(token); continue; }
         const pneu = token.match(/^(\d{3})\/(\d{2})(?:Z?R(\d{2}))?$/);
@@ -242,5 +256,20 @@ export function matchesStockQuery(wheel: StockWheel, q: ParsedQuery, extraAros: 
     }
     if (furas.length && !wheel.furacaoKeys.some(key => furas.includes(key))) return false;
     if (pneus.length && !pneus.includes(wheel.pneu)) return false;
-    return q.words.every(word => wheel.search.includes(word));
+    return q.words.every(word => matchesWord(wheel, word));
 }
+
+/**
+ * Modelo ou código ("R72", "M41", "M411560B4A32BDS"): o modelo começa com ele, ou alguma palavra
+ * começa com ele — "R72" não acha um número 72 no meio de outro código.
+ * Número solto ("72"): só no começo de uma palavra (ET, tala). Texto ("BLAC"): em qualquer lugar.
+ */
+function matchesWord(wheel: StockWheel, word: string) {
+    if (/^[A-Z]+\d/.test(word)) {
+        if (wheel.model && (wheel.model.startsWith(word) || systemModel(wheel.model).startsWith(word))) return true;
+        return new RegExp(`(^|[^A-Z0-9])${escapeRe(word)}`).test(wheel.search);
+    }
+    if (/^\d/.test(word)) return new RegExp(`(^|[^0-9,])${escapeRe(word)}`).test(wheel.search);
+    return wheel.search.includes(word);
+}
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

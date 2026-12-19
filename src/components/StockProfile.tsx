@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Copy, Eye, EyeOff, Loader2, LogIn, LogOut, Moon, QrCode, Settings, Share2, Sun, SunMoon, Tag, X } from 'lucide-react';
+import { Copy, Download, Eye, FileDown, EyeOff, Loader2, LogIn, LogOut, Moon, QrCode, Settings, Share2, Sun, SunMoon, Tag, X } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import { LOGIN_OBRIGATORIO, signIn, signOut } from '../lib/auth';
 import QRCode from 'qrcode';
@@ -88,7 +88,11 @@ export const ProfileSheet: React.FC<{
     session?: Session | null;
     mode: SalesMode;
     onMode: (m: SalesMode) => void;
-}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode }) => {
+    /** Baixa o relatório no formato do RGM568 com os dados do site */
+    onDownloadCsv?: () => void;
+    /** PDF com fotos do que está na lista (filtros valem) */
+    onDownloadPdf?: () => void;
+}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode, onDownloadCsv, onDownloadPdf }) => {
     const [qr, setQr] = useState('');
     const link = clientLink();
 
@@ -195,6 +199,27 @@ export const ProfileSheet: React.FC<{
         </section>
     );
 
+    const reportSection = onDownloadCsv && !client ? (
+        <section>
+            <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">Relatório</h3>
+            {onDownloadPdf && (
+                <button
+                    onClick={onDownloadPdf}
+                    className="mb-2 w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                    <FileDown className="w-4 h-4" /> Baixar PDF com fotos
+                </button>
+            )}
+            <button
+                onClick={onDownloadCsv}
+                className="w-full h-12 rounded-2xl border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-600 flex items-center justify-center gap-2"
+            >
+                <Download className="w-4 h-4" /> Baixar CSV do estoque
+            </button>
+            <p className="mt-1.5 text-[12px] font-semibold text-zinc-400 leading-snug">O PDF leva o que está na lista agora (busca e filtros valem). O CSV sai no formato do relatório RGM568, com todo o estoque.</p>
+        </section>
+    ) : null;
+
     const themeSection = (
         <section>
             <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">Aparência</h3>
@@ -259,6 +284,7 @@ export const ProfileSheet: React.FC<{
                             <div className="flex-1 overflow-y-auto grid grid-cols-[1fr_300px]">
                                 <div className="p-6 space-y-7">
                                     {accountSection}
+                                    {reportSection}
                                     {themeSection}
                                 </div>
                                 <div className="p-6 bg-zinc-50 dark:bg-zinc-950/40 border-l border-zinc-100 dark:border-zinc-800 rounded-br-[24px]">
@@ -269,6 +295,7 @@ export const ProfileSheet: React.FC<{
                             <div className={cn('flex-1 overflow-y-auto space-y-6 overscroll-contain', desktop ? 'p-6' : 'px-5 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]')}>
                                 {!client && accountSection}
                                 {!client && linkSection}
+                                {reportSection}
                                 {themeSection}
                             </div>
                         )}

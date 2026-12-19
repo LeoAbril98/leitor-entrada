@@ -18,6 +18,7 @@ import {
     Truck,
     AlertTriangle,
     WifiOff,
+    Loader2,
     Link2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -50,7 +51,16 @@ interface LocatorModuleProps {
 
 export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) => {
     const [inputValue, setInputValue] = useState('');
-    const [stock, setStock] = useState<StockItem[]>([]);
+    // Abre na hora com a última cópia salva no aparelho; a atualizada chega em seguida
+    const [stock, setStock] = useState<StockItem[]>(() => {
+        try {
+            const cached = JSON.parse(localStorage.getItem('@MK_INVENTORY_CACHE') || '[]');
+            return Array.isArray(cached) ? cached : [];
+        } catch { return []; }
+    });
+    const [loadingStock, setLoadingStock] = useState(true);
+    // Código bipado enquanto o estoque ainda baixava: busca assim que chegar
+    const pendingCode = useRef<string | null>(null);
     const [scannedItem, setScannedItem] = useState<StockItem | null>(null);
     const [scanError, setScanError] = useState(false);
     const [isManualAddOpen, setIsManualAddOpen] = useState(false);
@@ -109,6 +119,8 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
                 setStaleSince(data && data.length > 0 && !(lastSyncAt >= startedAt - 1000) ? (lastSync || 'desconhecida') : null);
             } catch (err) {
                 console.error('Erro ao buscar do Supabase', err);
+            } finally {
+                setLoadingStock(false);
             }
         };
         fetchStock();
@@ -267,6 +279,14 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
             return;
         }
 
+        // Ainda baixando o estoque: não diz "não encontrado"; procura quando terminar
+        if (loadingStock) {
+            pendingCode.current = scanned;
+            setInputValue('');
+            toast.loading(`Carregando o estoque… ${scanned} aparece assim que terminar`, { id: 'locator-pending' });
+            return;
+        }
+
         setScannedItem(null);
         setLinkedFrom(null);
         setNotFoundCode(scanned);
@@ -278,6 +298,15 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
         toast.error(`Código não encontrado: ${scanned}`);
         setInputValue('');
     };
+
+    useEffect(() => {
+        if (loadingStock || !pendingCode.current) return;
+        const code = pendingCode.current;
+        pendingCode.current = null;
+        toast.dismiss('locator-pending');
+        lookupCode(code);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadingStock, stock]);
 
     const handleSearch = (e?: React.FormEvent) => {
         e?.preventDefault();
@@ -359,6 +388,20 @@ export const LocatorModule: React.FC<LocatorModuleProps> = ({ onBackToMenu }) =>
             </header>
 
             <main className="max-w-5xl mx-auto px-4 mt-3 sm:mt-6">
+                {/* Baixando o estoque: sem cópia salva, avisa grande; com cópia, só um aviso discreto */}
+                {loadingStock && (
+                    stock.length === 0 ? (
+                        <div className="mb-3 flex items-center gap-2.5 px-3.5 py-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border-2 border-indigo-200 dark:border-indigo-800/60 text-indigo-900 dark:text-indigo-200">
+                            <Loader2 className="w-5 h-5 shrink-0 animate-spin" />
+                            <p className="text-xs sm:text-sm font-bold leading-snug">Baixando o estoque… pode bipar: o código aparece assim que terminar.</p>
+                        </div>
+                    ) : (
+                        <div className="mb-3 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400">
+                            <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+                            <p className="text-[11px] sm:text-xs font-bold">Atualizando o estoque…</p>
+                        </div>
+                    )
+                )}
                 {/* Sem internet: os dados são da última cópia salva */}
                 {staleSince && (
                     <div className="mb-3 flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300/70 dark:border-amber-700/50 text-amber-900 dark:text-amber-200">

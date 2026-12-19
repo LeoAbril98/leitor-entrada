@@ -6,13 +6,14 @@ import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
-import { buildStockWheels, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
+import { buildStockWheels, hiddenFromStock, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FINISH_NAMES } from '../utils/finishes';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
 import { PriceSheet } from './PriceSheet';
 import { CarSheet } from './CarSheet';
 import { clientLink, ProfileSheet, SalesMode, ThemeMode } from './StockProfile';
+import { downloadReportCsv } from '../utils/stockCsv';
 import toast, { Toaster } from 'react-hot-toast';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
@@ -256,6 +257,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         if (picked.length) return picked.includes(w.codigo);
         // Outras marcas (fora das linhas MKR) não fazem parte do catálogo: ficam fora da lista e da busca.
         if (w.kind === 'roda' && lineOf(w) === 'OUTRAS') return false;
+        // Tiradas do catálogo (cliente e equipe)
+        if (hiddenFromStock(w)) return false;
         // Cliente: o catálogo inteiro (sem selo; quantidades não aparecem)
         if (client) return true;
         // Filial escolhida: o que tem saldo nela. Todas: tudo, zeradas inclusive, ou só com estoque.
@@ -949,6 +952,27 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 session={session}
                 mode={mode}
                 onMode={setMode}
+                // Com preços sempre (também no modo visita, que esconde os preços da tela)
+                onDownloadCsv={rows ? () => downloadReportCsv(wheelsFromSnapshot(rows, priceData?.manual ?? {}, priceData?.pdf ?? {})) : undefined}
+                onDownloadPdf={rows ? async () => {
+                    if (kind !== 'roda' || !results.some(w => (w.qty.PR || 0) + (w.qty.SC || 0) > 0)) {
+                        toast.error('Nenhuma roda com estoque na lista para o PDF.');
+                        return;
+                    }
+                    setProfileOpen(false);
+                    const id = toast.loading('Gerando o PDF…');
+                    try {
+                        const { downloadStockPdf } = await import('../utils/stockPdf');
+                        await downloadStockPdf(results, {
+                            prices: showPrices,
+                            onProgress: (d, t) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
+                        });
+                        toast.success('PDF baixado', { id });
+                    } catch (err) {
+                        console.error(err);
+                        toast.error('Não deu para gerar o PDF.', { id });
+                    }
+                } : undefined}
             />
 
             {/* FOTO AMPLIADA */}
@@ -1255,7 +1279,10 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
     }
     const empty = photo.isPlaceholder || failed;
     return (
-        <div className={cn('relative rounded-2xl bg-gradient-to-b from-zinc-50 to-zinc-200/70 dark:from-zinc-800 dark:to-zinc-950 border border-zinc-200/70 dark:border-zinc-700/70 flex items-center justify-center overflow-hidden', className)}>
+        // As fotos já vêm com fundo branco: o quadro também é branco e a foto vai até a borda (sem moldura cinza em volta)
+        <div className={cn('relative rounded-2xl flex items-center justify-center overflow-hidden', empty
+            ? 'border border-zinc-200/70 dark:border-zinc-700/70 bg-gradient-to-b from-zinc-50 to-zinc-200/70 dark:from-zinc-800 dark:to-zinc-950'
+            : 'bg-white border-2 border-zinc-300 dark:border-zinc-600 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.25)]', className)}>
             {photo.borrowed && !empty && (
                 <span className="absolute inset-x-0 bottom-0 z-10 bg-zinc-900/75 text-white text-[8px] font-black uppercase tracking-wider text-center py-0.5 pointer-events-none">Ilustrativa</span>
             )}
@@ -1273,43 +1300,69 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
                     onError={() => setFailed(true)}
                     draggable
                     style={{ WebkitTouchCallout: 'default', WebkitUserDrag: 'element' } as React.CSSProperties}
-                    className="w-full h-full object-contain p-1.5 drop-shadow-md select-auto"
+                    className="w-full h-full object-contain select-auto"
                 />
             )}
         </div>
     );
 };
 
-/** Faixa amarela só quando há rodas com defeito (fora do número acima). Toque abre o total por filial. */
-const ExtraStrip: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
-    const [open, setOpen] = useState(false);
-    const states = STATES.filter(({ id }) => (w.extra?.[id]?.d || 0) > 0);
-    if (!states.length) return null;
-    const def = states.reduce((t, { id }) => t + w.extra![id]!.d, 0);
+/**
+ * Saldo por filial. A filial com rodas com defeito (fora do número) fica amarela, com setinha:
+ * o toque abre embaixo o total dela (boas + com defeito).
+ */
+const QtyGrid: React.FC<{ wheel: StockWheel; focus?: StockState | 'ALL' }> = ({ wheel: w, focus }) => {
+    const [open, setOpen] = useState<StockState | null>(null);
+    const defOf = (id: StockState) => w.extra?.[id]?.d || 0;
+    const openState = open && defOf(open) > 0 ? STATES.find(s => s.id === open) : undefined;
     return (
-        <div className="mt-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200">
-            <button
-                onClick={e => { e.stopPropagation(); setOpen(v => !v); }}
-                className="w-full min-h-9 px-2.5 py-1.5 flex items-center gap-1.5 text-left text-[13px] font-black"
-                aria-expanded={open}
-            >
-                <span className="flex-1 leading-snug">⚠ {fmt(def)} com defeito</span>
-                <ChevronDown className={cn('w-4 h-4 shrink-0 transition-transform', open && 'rotate-180')} />
-            </button>
-            {open && (
-                <ul className="px-2.5 pb-2 space-y-1">
-                    {states.map(({ id, Flag }) => {
-                        const d = w.extra![id]!.d, boas = w.qty[id] || 0;
-                        return (
-                            <li key={id} className="flex items-start gap-1.5 text-[12.5px] font-bold">
-                                <span className="flex items-center gap-1 w-10 shrink-0 text-[11px] font-black uppercase"><Flag className="w-4 h-3" />{id}</span>
-                                <span className="leading-snug">Total {fmt(boas + d)}: {fmt(boas)} {boas === 1 ? 'boa' : 'boas'} · {fmt(d)} com defeito</span>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
-        </div>
+        <>
+            <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
+                {STATES.map(({ id, Flag }) => {
+                    const n = w.qty[id];
+                    const d = defOf(id);
+                    const content = (
+                        <>
+                            <span className={cn('flex items-center gap-1 text-[11px] font-black uppercase tracking-wide', d ? 'text-amber-800 dark:text-amber-300' : 'text-zinc-500 dark:text-zinc-400')}>
+                                <Flag className="w-4.5 h-3.5" />{id}
+                            </span>
+                            <span className="flex items-center gap-0.5 text-[20px] font-black tabular-nums leading-none text-zinc-900 dark:text-white">
+                                {fmt(n)}
+                                {d > 0 && <ChevronDown className={cn('w-3.5 h-3.5 text-amber-700 dark:text-amber-300 transition-transform', open === id && 'rotate-180')} />}
+                            </span>
+                        </>
+                    );
+                    const cls = cn(
+                        'h-14 rounded-xl flex flex-col items-center justify-center gap-1 border transition-colors',
+                        d > 0
+                            ? cn('bg-amber-50 dark:bg-amber-950/40', open === id || focus === id ? 'border-amber-400 dark:border-amber-700' : 'border-amber-200 dark:border-amber-900/60')
+                            : cn(focus === id ? 'border-mkr-400 dark:border-mkr-700' : 'border-transparent', n > 0 ? 'bg-zinc-100 dark:bg-zinc-800/80' : 'bg-zinc-50/50 dark:bg-zinc-800/30 opacity-50')
+                    );
+                    return d > 0 ? (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={e => { e.stopPropagation(); setOpen(v => v === id ? null : id); }}
+                            aria-expanded={open === id}
+                            className={cn(cls, 'active:scale-95')}
+                            title={`${id}: ${fmt(n)} boas · ${fmt(d)} com defeito`}
+                        >
+                            {content}
+                        </button>
+                    ) : (
+                        <div key={id} className={cls} title={`${id}: ${fmt(n)} un`}>{content}</div>
+                    );
+                })}
+            </div>
+            {openState && (() => {
+                const d = defOf(openState.id), boas = w.qty[openState.id] || 0;
+                return (
+                    <p className="mt-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-[12.5px] font-bold leading-snug">
+                        {openState.id}: total {fmt(boas + d)} · {fmt(boas)} {boas === 1 ? 'boa' : 'boas'} · {fmt(d)} com defeito
+                    </p>
+                );
+            })()}
+        </>
     );
 };
 
@@ -1380,29 +1433,9 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
                     </div>
                 </div>
             ) : null) : (
-            <div className="mt-auto pt-2.5 grid grid-cols-3 gap-1.5">
-                {STATES.map(({ id, Flag }) => {
-                    const n = w.qty[id];
-                    return (
-                        <div
-                            key={id}
-                            className={cn(
-                                'h-14 rounded-xl flex flex-col items-center justify-center gap-1 border transition-colors',
-                                focus === id ? 'border-mkr-400 dark:border-mkr-700' : 'border-transparent',
-                                n > 0 ? 'bg-zinc-100 dark:bg-zinc-800/80' : 'bg-zinc-50/50 dark:bg-zinc-800/30 opacity-50'
-                            )}
-                            title={`${id}: ${fmt(n)} un`}
-                        >
-                            <span className="flex items-center gap-1 text-[11px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                <Flag className="w-4.5 h-3.5" />{id}
-                            </span>
-                            <span className="text-[20px] font-black tabular-nums leading-none text-zinc-900 dark:text-white">{fmt(n)}</span>
-                        </div>
-                    );
-                })}
-            </div>
+            <QtyGrid wheel={w} focus={focus} />
             )}
-            {!client && w.extra && <ExtraStrip wheel={w} />}
+
         </div>
     </article>
 ));

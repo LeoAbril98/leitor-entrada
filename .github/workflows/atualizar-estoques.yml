@@ -4,6 +4,8 @@ on:
   schedule:
     # Horário em UTC. 11h–21h UTC = 8h–18h de Brasília, segunda a sábado.
     - cron: "17 11-21 * * 1-6"
+    # Teste: 19/12 às 14:05 de Brasília (17:05 UTC). Remover depois.
+    - cron: "5 17 19 12 *"
   workflow_dispatch:
     inputs:
       estado:

@@ -1159,6 +1159,20 @@ export interface WheelSpec {
   carga_kg: number | null; assentamento: 'conico' | 'esferico' | 'plano' | null; obs: string | null;
 }
 
+/** Ficha técnica do pneu (supabase/pneus_ficha.sql), por código do item. */
+export interface TireSpec {
+  codigo: string; modelo: string | null; indice: string | null; carga: string | null;
+  velocidade_kmh: number | null; eficiencia: string | null; aderencia: string | null;
+  ruido_db: number | null; obs: string | null;
+}
+
+export async function getTireSpecs(): Promise<TireSpec[]> {
+  const { data, error } = await supabase.from('pneus_ficha')
+    .select('codigo, modelo, indice, carga, velocidade_kmh, eficiencia, aderencia, ruido_db, obs').limit(5000);
+  if (error) throw error;
+  return (data || []) as TireSpec[];
+}
+
 export async function getWheelSpecs(): Promise<WheelSpec[]> {
   const { data, error } = await supabase.from('rodas_ficha')
     .select('modelo, aro, furacao, cubo, cubo_tipo, aneis, carga_kg, assentamento, obs').limit(5000);

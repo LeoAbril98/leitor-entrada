@@ -1,7 +1,8 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
-import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, WheelSpec } from '../lib/supabase';
+import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
+import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
@@ -133,7 +134,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [rings, setRings] = useState<Ring[]>(() => {
         try { return JSON.parse(localStorage.getItem('@MK_RING_CACHE_v1') || '[]'); } catch { return []; }
     });
+    const [tireSpecs, setTireSpecs] = useState<TireSpec[]>(() => {
+        try { return JSON.parse(localStorage.getItem('@MK_TIRE_SPEC_CACHE_v1') || '[]'); } catch { return []; }
+    });
     const loadSpecs = useCallback(() => {
+        getTireSpecs()
+            .then(list => { setTireSpecs(list); try { localStorage.setItem('@MK_TIRE_SPEC_CACHE_v1', JSON.stringify(list)); } catch { /* sem espaço */ } })
+            .catch(err => console.warn('Fichas de pneus indisponíveis (rodou pneus_ficha.sql?):', err));
         getWheelSpecs()
             .then(list => { setSpecs(list); try { localStorage.setItem('@MK_SPEC_CACHE_v1', JSON.stringify(list)); } catch { /* sem espaço */ } })
             .catch(err => console.warn('Fichas técnicas indisponíveis (rodou rodas_ficha.sql?):', err));
@@ -998,6 +1005,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                 <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
                                 <p data-share-hide className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
                                 <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
+                                <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
                             <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para mandar a foto ou o card completo.</p>
                             <ZoomShare key={zoom.codigo} wheel={zoom} cardRef={zoomCardRef} onClose={() => setZoom(null)} />

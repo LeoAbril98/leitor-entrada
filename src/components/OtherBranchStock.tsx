@@ -29,9 +29,9 @@ export const OtherBranchStock: React.FC<{ codigo: string }> = ({ codigo }) => {
     }, [open, codigo, attempt]);
 
     return (
-        <details className="group mt-3 border-t border-slate-200 dark:border-slate-700 pt-2"
+        <details className="group mt-3 border-t border-zinc-200 dark:border-zinc-700 pt-2"
             onToggle={event => setOpen(event.currentTarget.open)}>
-            <summary className="flex items-center gap-1.5 list-none cursor-pointer text-[11px] leading-snug text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-emerald-600 [&::-webkit-details-marker]:hidden">
+            <summary className="flex items-center gap-1.5 list-none cursor-pointer text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-mkr-600 [&::-webkit-details-marker]:hidden">
                 <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0 transition-transform group-open:rotate-180" />
                 <span>Estoque em outras filiais</span>
             </summary>
@@ -39,15 +39,15 @@ export const OtherBranchStock: React.FC<{ codigo: string }> = ({ codigo }) => {
                 {stocks ? <>
                     <dl className="space-y-2">
                         {stocks.map(stock => <div key={stock.origem} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                            <dt className="text-slate-500 dark:text-slate-400">{stock.origem === 'SC' ? 'SC' : 'Campinas'}</dt>
-                            <dd className="font-semibold text-slate-700 dark:text-slate-200">{stock.unavailable ? 'Indisponível' : stock.quantidade === null ? 'Sem registro' : `${stock.quantidade.toLocaleString('pt-BR')} un`}</dd>
+                            <dt className="text-zinc-500 dark:text-zinc-400">{stock.origem === 'SC' ? 'SC' : 'Campinas'}</dt>
+                            <dd className="font-semibold text-zinc-700 dark:text-zinc-200">{stock.unavailable ? 'Indisponível' : stock.quantidade === null ? 'Sem registro' : `${stock.quantidade.toLocaleString('pt-BR')} un`}</dd>
                         </div>)}
                     </dl>
                     {stocks.some(stock => stock.unavailable) && <button type="button" onClick={() => setAttempt(value => value + 1)}
-                        className="flex items-center gap-1 mt-3 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200" title="Consultar estoques novamente">
+                        className="flex items-center gap-1 mt-3 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200" title="Consultar estoques novamente">
                         <RefreshCw aria-hidden="true" className="w-3 h-3" />Tentar novamente
                     </button>}
-                </> : <p role="status" className="text-slate-500">Consultando estoques...</p>}
+                </> : <p role="status" className="text-zinc-500">Consultando estoques...</p>}
             </div>}
         </details>
     );

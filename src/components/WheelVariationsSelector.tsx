@@ -50,24 +50,24 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
     };
 
     return (
-        <div className="bg-gradient-to-br from-indigo-50/50 via-slate-50 to-white dark:from-slate-900/90 dark:via-slate-800/60 dark:to-slate-900 p-3.5 sm:p-4 rounded-3xl border-2 border-indigo-200/70 dark:border-indigo-900/50 mb-4 shadow-sm relative overflow-hidden">
+        <div className="bg-gradient-to-br from-mkr-50/50 via-zinc-50 to-white dark:from-zinc-900/90 dark:via-zinc-800/60 dark:to-zinc-900 p-3.5 sm:p-4 rounded-3xl border-2 border-mkr-200/70 dark:border-mkr-900/50 mb-4 shadow-sm relative overflow-hidden">
             {/* CABEÇALHO */}
-            <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-indigo-100 dark:border-slate-700/60">
+            <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-mkr-100 dark:border-zinc-700/60">
                 <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <div className="w-6 h-6 rounded-lg bg-mkr-600 text-white flex items-center justify-center shadow-sm">
                         <Layers className="w-3.5 h-3.5" />
                     </div>
                     <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black uppercase tracking-wider text-indigo-950 dark:text-indigo-200">
+                        <span className="text-xs font-black uppercase tracking-wider text-mkr-950 dark:text-mkr-200">
                             Variações do Modelo
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white font-mono font-black text-[11px]">
+                        <span className="px-2 py-0.5 rounded-full bg-mkr-600 text-white font-mono font-black text-[11px]">
                             {model}
                         </span>
                     </div>
                 </div>
 
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-mkr-100 dark:bg-mkr-950/80 text-mkr-700 dark:text-mkr-300 border border-mkr-200/60 dark:border-mkr-800/60">
                     {totalVariations} opções
                 </span>
             </div>
@@ -78,11 +78,11 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                 {availableMedidas.length > 0 && (
                     <div>
                         <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                                 Aro / Tala
                             </span>
                             {currentVariation.medida && (
-                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+                                <span className="text-[10px] font-bold text-mkr-600 dark:text-mkr-400 font-mono">
                                     {currentVariation.medida}
                                 </span>
                             )}
@@ -96,8 +96,8 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         type="button"
                                         onClick={() => handleSelect('medida', medida)}
                                         className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${isCurrent
-                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            ? 'bg-mkr-600 text-white shadow-md shadow-mkr-600/30 ring-2 ring-mkr-600/30'
+                                            : 'bg-white dark:bg-zinc-800 hover:bg-mkr-50 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700'
                                             }`}
                                     >
                                         {medida}
@@ -112,11 +112,11 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                 {availableFuracoes.length > 0 && (
                     <div>
                         <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                                 Furação
                             </span>
                             {currentVariation.furacao && (
-                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+                                <span className="text-[10px] font-bold text-mkr-600 dark:text-mkr-400 font-mono">
                                     {currentVariation.furacao}
                                 </span>
                             )}
@@ -130,8 +130,8 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         type="button"
                                         onClick={() => handleSelect('furacao', furacao)}
                                         className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${isCurrent
-                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            ? 'bg-mkr-600 text-white shadow-md shadow-mkr-600/30 ring-2 ring-mkr-600/30'
+                                            : 'bg-white dark:bg-zinc-800 hover:bg-mkr-50 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700'
                                             }`}
                                     >
                                         {furacao}
@@ -146,11 +146,11 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                 {availableETs.length > 0 && (
                     <div>
                         <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                                 Offset (ET)
                             </span>
                             {currentVariation.et && (
-                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+                                <span className="text-[10px] font-bold text-mkr-600 dark:text-mkr-400 font-mono">
                                     ET {currentVariation.et}
                                 </span>
                             )}
@@ -164,8 +164,8 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         type="button"
                                         onClick={() => handleSelect('et', et)}
                                         className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight font-mono transition-all active:scale-95 ${isCurrent
-                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            ? 'bg-mkr-600 text-white shadow-md shadow-mkr-600/30 ring-2 ring-mkr-600/30'
+                                            : 'bg-white dark:bg-zinc-800 hover:bg-mkr-50 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700'
                                             }`}
                                     >
                                         ET {et}
@@ -180,11 +180,11 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                 {availableAcabamentos.length > 0 && (
                     <div>
                         <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                                 Acabamento
                             </span>
                             {currentVariation.acabamento && (
-                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                <span className="text-[10px] font-bold text-mkr-600 dark:text-mkr-400">
                                     {siglaOf(currentVariation.acabamento) ? `${siglaOf(currentVariation.acabamento)} · ` : ''}{currentVariation.acabamento}
                                 </span>
                             )}
@@ -198,14 +198,14 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                         type="button"
                                         onClick={() => handleSelect('acabamento', acabamento)}
                                         className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black tracking-tight transition-all active:scale-95 ${isCurrent
-                                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-600/30'
-                                            : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                            ? 'bg-mkr-600 text-white shadow-md shadow-mkr-600/30 ring-2 ring-mkr-600/30'
+                                            : 'bg-white dark:bg-zinc-800 hover:bg-mkr-50 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700'
                                             }`}
                                     >
                                         {siglaOf(acabamento) ? (
                                             <>
                                                 <span className="text-[13px]">{siglaOf(acabamento)}</span>
-                                                <span className={`ml-1.5 text-[10px] font-semibold lowercase ${isCurrent ? 'text-white/75' : 'text-slate-400'}`}>{acabamento}</span>
+                                                <span className={`ml-1.5 text-[10px] font-semibold lowercase ${isCurrent ? 'text-white/75' : 'text-zinc-400'}`}>{acabamento}</span>
                                             </>
                                         ) : acabamento}
                                     </button>

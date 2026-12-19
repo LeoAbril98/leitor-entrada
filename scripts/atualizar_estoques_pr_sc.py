@@ -68,7 +68,8 @@ def abrir_relatorio_estoque(page, programa_id="#SGM428_008", timeout=60000):
 
 def gerar_xml_e_baixar(grupo_ini="050", grupo_fin="051", situacao="A", headless=False,
                       empresa=MK_EMPRESA, usuario=MK_USUARIO, senha=MK_SENHA,
-                      nome_arquivo="inventario_pr.xml", programa_id="#SGM428_008"):
+                      nome_arquivo="inventario_pr.xml", programa_id="#SGM428_008",
+                      marcar_obsoletos=False):
     if not senha:
         raise RuntimeError(f"Configure a senha no .env para {empresa}.")
     with sync_playwright() as p:
@@ -86,17 +87,20 @@ def gerar_xml_e_baixar(grupo_ini="050", grupo_fin="051", situacao="A", headless=
             page.get_by_role("textbox", name="Senha do Usuário").fill(senha)
             page.get_by_role("button", name="Acessar").click()
 
-            print("2) Abrindo relatorio SGM428...", flush=True)
+            print(f"2) Abrindo relatorio {programa_id.lstrip('#')}...", flush=True)
             iframe = abrir_relatorio_estoque(page, programa_id=programa_id)
 
-            print(f"3) Preenchendo filtros (Grupo: {grupo_ini} a {grupo_fin}, Situação: {situacao})...", flush=True)
+            print(f"3) Preenchendo filtros (Grupo: {grupo_ini} a {grupo_fin}, Situação: {situacao or '-'})...", flush=True)
             iframe.get_by_role("textbox", name="Grupo", exact=True).click()
             iframe.get_by_role("textbox", name="Grupo", exact=True).fill(grupo_ini)
             
             iframe.get_by_title("Grupo Fin", exact=True).click()
             iframe.get_by_title("Grupo Fin", exact=True).fill(grupo_fin)
             
-            iframe.get_by_label("Situação Item - Ambos A -").select_option(situacao)
+            if situacao:
+                iframe.get_by_label("Situação Item - Ambos A -").select_option(situacao)
+            if marcar_obsoletos:
+                iframe.locator("label").filter(has_text="Imprime Itens Obsoletos?").locator("i").click()
 
             print("4) Clicando em Gerar e aguardando processamento...", flush=True)
             iframe.get_by_role("button", name="Gerar").click()
@@ -183,6 +187,19 @@ def _campo(rec, *tags):
     return ""
 
 
+def _locais(rec):
+    """Junta todas as prateleiras do item (RGM961 tem det-prateleira e det-prateleira2..6),
+    sem repetir e ignorando as vazias (\"__________\")."""
+    vistos = []
+    tags = ["det-localizacao-1", "det-prateleira"] + [f"det-prateleira{n}" for n in range(2, 7)]
+    for tag in tags:
+        for parte in _get_text(rec.find(tag)).split(","):
+            parte = parte.strip()
+            if parte and not re.fullmatch(r"[-_ ]+", parte) and parte not in vistos:
+                vistos.append(parte)
+    return ", ".join(vistos)
+
+
 # Deposito -> campo enviado ao Supabase (supabase/estoque_detalhes.sql).
 # ALMOX = rodas boas (quantidade, ja inclui as reservadas); DEF = com defeito; CONS = consignado.
 DEPOSITOS = {"ALMOX": "quantidade", "DEF": "defeito", "CONS": "consignado"}
@@ -202,7 +219,7 @@ def parse_records(records):
             "codigo": codigo,
             "descricao": _campo(rec, "det-desc-produto", "det-descricao"),
             "quantidade": parse_qty_br(_campo(rec, "det-qtde", "det-quantidade")),
-            "local": _campo(rec, "det-localizacao-1", "det-prateleira"),
+            "local": _locais(rec),
             "deposito": _campo(rec, "det-deposito").upper(),
             "reservado": parse_qty_br(_campo(rec, "det-qtde-reservada", "det-reservados")),
         })
@@ -211,7 +228,8 @@ def parse_records(records):
 
     items, ignorados = [], set()
     for l in linhas:
-        campo = DEPOSITOS.get(l["deposito"])
+        # Sem deposito = erro de cadastro no MK; conta como ALMOX (ex.: LING000037).
+        campo = DEPOSITOS.get(l["deposito"] or "ALMOX")
         if not campo:
             ignorados.add(l["deposito"] or "(vazio)")
             continue
@@ -345,9 +363,12 @@ def enviar_para_supabase(meta, items):
 # =========================
 # PIPELINE COMPLETO
 # =========================
-def pipeline_atualizar(grupo_ini="050", grupo_fin="051", situacao="A", deposito="ALMOX", headless=False):
+def pipeline_atualizar(grupo_ini="050", grupo_fin="051", situacao=None, deposito="ALMOX", headless=False):
     try:
-        xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao=situacao, headless=headless)
+        # PR: relatorio RGM961 (atalho SGM961_005), marcando "Imprime Itens Obsoletos?".
+        xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao=situacao, headless=headless,
+                                      programa_id=os.getenv("MK_PR_PROGRAMA", "#SGM961_005"),
+                                      marcar_obsoletos=True)
         
         print("6) Fazendo o parse do XML...", flush=True)
         empresa, filial, equipe, depositos_xml, items = parse_xml_items(xml_path)

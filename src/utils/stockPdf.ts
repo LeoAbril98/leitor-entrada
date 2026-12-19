@@ -1,0 +1,229 @@
+import { FINISH_NAMES } from './finishes';
+import { getWheelPhotoDetails } from './photoUtils';
+import { StockWheel, modelName } from './stockSearch';
+
+/**
+ * PDF do estoque no padrão do relatório antigo (RGM568 com fotos): foto da roda à esquerda e,
+ * ao lado, uma linha por medida com modelo, aro, furação, ET, acabamento, preços e quantidade.
+ * Uma foto por modelo + acabamento. Gera no próprio aparelho com o que está na tela (filtros valem).
+ */
+
+type RGB = [number, number, number];
+const RED: RGB = [198, 40, 40];
+const INK: RGB = [24, 24, 27];
+const MUTED: RGB = [113, 113, 122];
+const LINE: RGB = [228, 228, 231];
+const ZEBRA: RGB = [248, 248, 249];
+const AMBER_BG: RGB = [254, 243, 199];
+const AMBER_INK: RGB = [146, 64, 14];
+const RED_BG: RGB = [254, 236, 236];
+
+const PAGE_W = 210, PAGE_H = 297, MARGIN = 10;
+const ROW_H = 6.6, PHOTO_W = 30, MIN_GROUP_H = 30;
+// Colunas depois da foto (mm); somam 190 - 32 = 158
+const COLS = [
+    { key: 'modelo', label: 'MODELO', w: 16, align: 'left' },
+    { key: 'aro', label: 'ARO', w: 16, align: 'center' },
+    { key: 'pcd', label: 'FURAÇÃO', w: 22, align: 'center' },
+    { key: 'et', label: 'ET', w: 8, align: 'center' },
+    { key: 'acab', label: 'ACABAMENTO', w: 44, align: 'left' },
+    { key: 'unit', label: 'UNITÁRIO', w: 17, align: 'right' },
+    { key: 'jogo', label: 'JOGO', w: 19, align: 'right' },
+    { key: 'pr', label: 'PR', w: 9, align: 'center' },
+    { key: 'sc', label: 'SC', w: 9, align: 'center' },
+] as const;
+
+const money = (n?: number) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const finishText = (w: StockWheel) => {
+    const name = FINISH_NAMES[w.acabSigla];
+    if (!w.acabSigla || !name) return w.acabamento;
+    return w.acabSigla === 'P' || w.acabSigla === name ? name : `${w.acabSigla} (${name})`;
+};
+
+/** Foto reduzida (JPEG) para o PDF não ficar pesado; null se não der para baixar */
+async function loadImage(url: string, maxPx = 260, crop?: [number, number, number, number]): Promise<{ data: string; w: number; h: number } | null> {
+    try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) return null;
+        const bmp = await createImageBitmap(await res.blob());
+        const [sx, sy, sw, sh] = crop ? [crop[0] * bmp.width, crop[1] * bmp.height, crop[2] * bmp.width, crop[3] * bmp.height] : [0, 0, bmp.width, bmp.height];
+        const scale = Math.min(1, maxPx / Math.max(sw, sh));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw * scale);
+        canvas.height = Math.round(sh * scale);
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        return { data: canvas.toDataURL('image/jpeg', 0.82), w: canvas.width, h: canvas.height };
+    } catch {
+        return null;
+    }
+}
+
+export interface StockPdfOptions {
+    /** Mostra preços (no modo visita/cliente não) */
+    prices: boolean;
+    onProgress?: (done: number, total: number) => void;
+}
+
+export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgress }: StockPdfOptions) {
+    const { jsPDF } = await import('jspdf');
+    // Quantidades de PR e SC (colunas próprias); entra no PDF o que tem saldo em uma delas
+    const qtyOf = (w: StockWheel) => (w.qty.PR || 0) + (w.qty.SC || 0);
+    const rows = wheels.filter(w => w.kind === 'roda' && qtyOf(w) > 0);
+
+    // Grupos: mesmo modelo e acabamento em sequência (a lista já vem na ordem do relatório)
+    const groups: StockWheel[][] = [];
+    for (const w of rows) {
+        const last = groups[groups.length - 1];
+        if (last && last[0].model === w.model && (last[0].acabSigla || last[0].acabamento) === (w.acabSigla || w.acabamento)) last.push(w);
+        else groups.push([w]);
+    }
+
+    // Fotos, várias ao mesmo tempo
+    const photoUrls = groups.map(g => {
+        const d = getWheelPhotoDetails(g[0].descricao, g[0].codigo);
+        return d.isPlaceholder ? '' : d.url;
+    });
+    const unique = [...new Set(photoUrls.filter(Boolean))];
+    const images = new Map<string, Awaited<ReturnType<typeof loadImage>>>();
+    let done = 0;
+    onProgress?.(0, unique.length);
+    const queue = [...unique];
+    await Promise.all(Array.from({ length: 8 }, async () => {
+        while (queue.length) {
+            const url = queue.shift()!;
+            images.set(url, await loadImage(url));
+            onProgress?.(++done, unique.length);
+        }
+    }));
+    // Logo sem a margem branca do arquivo
+    const logo = await loadImage('/logo.PNG', 600, [0.12, 0.29, 0.76, 0.44]);
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    let y = 0;
+
+    const header = (first: boolean) => {
+        y = MARGIN;
+        if (logo) doc.addImage(logo.data, 'JPEG', MARGIN, y, 38, 38 * logo.h / logo.w);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(first ? 15 : 12);
+        doc.setTextColor(...INK);
+        doc.text('Estoque de rodas', PAGE_W / 2, y + 5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(...MUTED);
+        doc.text(`Quantidades em PR e SC  ·  ${new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`, PAGE_W / 2, y + 10, { align: 'center' });
+        doc.setFontSize(8.5);
+        doc.setTextColor(...INK);
+        doc.text('MKR Rodas Exclusivas', PAGE_W - MARGIN, y + 3, { align: 'right' });
+        doc.setTextColor(...MUTED);
+        doc.text('(41) 3021-8680', PAGE_W - MARGIN, y + 7, { align: 'right' });
+        doc.text('@mkrrodas  |  mkrrodas', PAGE_W - MARGIN, y + 11, { align: 'right' });
+        y += 15;
+        doc.setFillColor(...RED);
+        doc.rect(MARGIN, y, PAGE_W - 2 * MARGIN, 0.8, 'F');
+        y += 3;
+        // Cabeçalho da tabela
+        doc.setFillColor(...INK);
+        doc.roundedRect(MARGIN, y, PAGE_W - 2 * MARGIN, 7, 1.2, 1.2, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(255, 255, 255);
+        doc.text('FOTO', MARGIN + PHOTO_W / 2, y + 4.6, { align: 'center' });
+        let x = MARGIN + PHOTO_W;
+        for (const c of COLS) {
+            if (!prices && (c.key === 'unit' || c.key === 'jogo')) { x += c.w; continue; }
+            const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
+            doc.text(c.label, tx, y + 4.6, { align: c.align as 'left' | 'right' | 'center' });
+            x += c.w;
+        }
+        y += 9;
+    };
+
+    header(true);
+    const bottom = PAGE_H - 14;
+
+    groups.forEach((g, gi) => {
+        const h = Math.max(MIN_GROUP_H, g.length * ROW_H + 2);
+        if (y + h > bottom) { doc.addPage(); header(false); }
+        // Foto
+        const img = photoUrls[gi] ? images.get(photoUrls[gi]) : null;
+        const box = PHOTO_W - 4;
+        if (img) {
+            const ratio = img.w / img.h;
+            const iw = ratio >= 1 ? box : box * ratio, ih = ratio >= 1 ? box / ratio : box;
+            doc.addImage(img.data, 'JPEG', MARGIN + 2 + (box - iw) / 2, y + 1 + (Math.min(h - 2, box) - Math.min(ih, h - 2)) / 2, iw, Math.min(ih, h - 2));
+        } else {
+            doc.setFillColor(...ZEBRA);
+            doc.roundedRect(MARGIN + 2, y + 1, box, Math.min(box, h - 2), 2, 2, 'F');
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7);
+            doc.setTextColor(...MUTED);
+            doc.text('sem foto', MARGIN + PHOTO_W / 2, y + 1 + Math.min(box, h - 2) / 2, { align: 'center' });
+        }
+        // Linhas
+        g.forEach((w, i) => {
+            const ry = y + 1 + i * ROW_H;
+            const qty = qtyOf(w);
+            const low = qty < 4; // PR + SC: menos de um jogo (4 un) → linha toda em vermelho
+            if (low) { doc.setFillColor(...RED_BG); doc.rect(MARGIN + PHOTO_W, ry, PAGE_W - 2 * MARGIN - PHOTO_W, ROW_H, 'F'); }
+            else if (i % 2 === 1) { doc.setFillColor(...ZEBRA); doc.rect(MARGIN + PHOTO_W, ry, PAGE_W - 2 * MARGIN - PHOTO_W, ROW_H, 'F'); }
+            const values: Record<string, string> = {
+                modelo: modelName(w.model),
+                aro: (w.medida || w.aro).replace(/,0\b/, ''),
+                pcd: w.furacao,
+                et: w.et,
+                acab: finishText(w),
+                unit: money(w.preco?.unit),
+                jogo: money(w.preco?.jogo),
+                pr: String(w.qty.PR || 0),
+                sc: String(w.qty.SC || 0),
+            };
+            let x = MARGIN + PHOTO_W;
+            for (const c of COLS) {
+                if (!prices && (c.key === 'unit' || c.key === 'jogo')) { x += c.w; continue; }
+                const bold = c.key === 'modelo' || c.key === 'jogo' || c.key === 'pr' || c.key === 'sc';
+                doc.setFont('helvetica', bold ? 'bold' : 'normal');
+                doc.setFontSize(9.2);
+                doc.setTextColor(...(low ? RED : INK));
+                let text = values[c.key] || '';
+                const maxW = c.w - 3 - (c.key === 'acab' && w.foraDeLinha ? 8 : 0);
+                // Acabamento comprido: diminui a letra até caber (sem cortar o nome)
+                if (c.key === 'acab') for (let fs = 9.2; fs > 6.6 && doc.getTextWidth(text) > maxW; fs -= 0.2) doc.setFontSize(fs);
+                if (c.key === 'acab' && doc.getTextWidth(text) > maxW) text = text.replace(/\bBORDA\b/g, 'B.').replace(/\bDIAMANTADA\b/g, 'DIAM.');
+                while (text.length > 1 && doc.getTextWidth(text) > maxW) text = text.slice(0, -1);
+                const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
+                doc.text(text, tx, ry + ROW_H - 2.1, { align: c.align as 'left' | 'right' | 'center' });
+                if (c.key === 'acab' && w.foraDeLinha) {
+                    doc.setFillColor(...AMBER_BG);
+                    doc.roundedRect(x + c.w - 8, ry + 1.2, 7, ROW_H - 2.4, 0.8, 0.8, 'F');
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(6.5);
+                    doc.setTextColor(...AMBER_INK);
+                    doc.text('F.L', x + c.w - 4.5, ry + ROW_H - 2.4, { align: 'center' });
+                }
+                x += c.w;
+            }
+        });
+        y += h;
+        doc.setDrawColor(...LINE);
+        doc.setLineWidth(0.25);
+        doc.line(MARGIN, y, PAGE_W - MARGIN, y);
+        y += 1;
+    });
+
+    // Rodapé com página x / y
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+        doc.setPage(p);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(...MUTED);
+        doc.text(`${rows.length} itens  ·  em vermelho: menos de um jogo (PR + SC abaixo de 4 un)  ·  F.L = fora de linha`, MARGIN, PAGE_H - 7);
+        doc.text(`Página ${p} / ${pages}`, PAGE_W - MARGIN, PAGE_H - 7, { align: 'right' });
+    }
+
+    doc.save(`ESTOQUE-MKR-${new Date().toLocaleDateString('sv-SE')}.pdf`);
+}

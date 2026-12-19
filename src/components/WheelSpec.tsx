@@ -4,6 +4,34 @@ import toast from 'react-hot-toast';
 import { deleteWheelSpec, Ring, saveRing, saveWheelSpec, WheelSpec } from '../lib/supabase';
 import type { StockWheel } from '../utils/stockSearch';
 import { cn } from '../utils';
+import { FINISH_NAMES } from '../utils/finishes';
+
+/** Medida, furação, ET e acabamento da roda: aparecem sempre na ficha, com ou sem ficha técnica */
+const BasicsRow: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
+    const nome = w.acabSigla ? FINISH_NAMES[w.acabSigla] : '';
+    const items: { label: string; value: string; sub?: string }[] = [
+        { label: 'Aro', value: (w.medida || w.aro).replace(/,0\b/, '') },
+        { label: 'Furação', value: w.furacao },
+        { label: 'ET', value: w.et || '—' },
+    ];
+    return (
+        <div className="grid grid-cols-[1fr_1fr_0.7fr_1.6fr] gap-1.5">
+            {items.map(i => (
+                <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1.5 py-2 flex flex-col items-center justify-center text-center min-w-0">
+                    <p className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{i.value}</p>
+                    <p className="mt-1.5 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight">{i.label}</p>
+                </div>
+            ))}
+            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-2 py-2 flex flex-col items-center justify-center text-center min-w-0">
+                <p className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">
+                    {w.acabSigla && nome && nome !== w.acabSigla ? w.acabSigla : (nome || w.acabamento || '—')}
+                </p>
+                {w.acabSigla && nome && nome !== w.acabSigla && <p className="mt-0.5 text-[10px] font-bold text-zinc-500 leading-tight">{nome}</p>}
+                <p className="mt-1 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight">Acabamento</p>
+            </div>
+        </div>
+    );
+};
 
 const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Reto' } as const;
 /** Opções oferecidas ao preencher (esférico fica só p/ fichas antigas) */
@@ -102,7 +130,11 @@ export const SpecPanel: React.FC<{
     if (editing) return <SpecEditor wheel={w} spec={spec} rings={rings} onDone={changed => { setEditing(false); if (changed) onSaved(); }} />;
 
     const filled = spec && (spec.cubo || spec.carga_kg || spec.assentamento || spec.aneis);
-    if (!filled && !canEdit) return null;
+    if (!filled && !canEdit) return (
+        <section className="mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2">
+            <BasicsRow wheel={w} />
+        </section>
+    );
     const Seat = spec?.assentamento ? SeatIcons[spec.assentamento] : null;
 
     const card = 'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1.5 pt-2.5 pb-2 flex flex-col items-center text-center min-w-0';
@@ -116,21 +148,22 @@ export const SpecPanel: React.FC<{
     return (
         <section data-share-hide={filled ? undefined : true} className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
             {canEdit && (
-                <button data-share-hide onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', filled ? 'ml-auto' : 'absolute top-2.5 right-2.5')}>
+                <button data-share-hide onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', 'ml-auto')}>
                     <Pencil className="w-3 h-3" /> {filled ? 'Editar ficha' : 'Preencher'}
                 </button>
             )}
 
+            <BasicsRow wheel={w} />
             {filled ? (
                 <>
                     <div className="grid grid-cols-3 gap-1.5">
                         {/* Cubo e furação, como a legenda do catálogo */}
                         <div className={card}>
                             <HubBadge furos={Number(w.furacao[0])} className="w-9 h-9" />
-                            <p className="mt-1.5 text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{w.furacao}</p>
-                            {spec.cubo != null && (
-                                <p className="mt-1 text-[13px] font-black text-zinc-700 dark:text-zinc-200 leading-none border-b-2 border-orange-500 pb-0.5 whitespace-nowrap">{mm(spec.cubo)} mm</p>
-                            )}
+                            {/* A furação já está na linha de cima: aqui só o cubo */}
+                            {spec.cubo != null ? (
+                                <p className="mt-1.5 text-[15px] font-black text-zinc-900 dark:text-white leading-none border-b-2 border-orange-500 pb-0.5 whitespace-nowrap">{mm(spec.cubo)} mm</p>
+                            ) : <p className="mt-1.5 text-[15px] font-black text-zinc-900 dark:text-white leading-none">—</p>}
                             <p className={label}>
                                 {spec.cubo_tipo === 'anel' ? <span className="text-orange-600 dark:text-orange-400">Cubo aberto para anel</span>
                                     : spec.cubo_tipo === 'especifico' ? 'Cubo específico' : 'Cubo'}

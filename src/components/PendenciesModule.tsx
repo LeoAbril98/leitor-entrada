@@ -32,6 +32,7 @@ import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { getWheelPhotoUrl, getModelAndFinish } from '../utils/photoUtils';
+import { finishFromCode } from '../utils/finishes';
 import { SketchModal } from './SketchModal';
 import { AudioRecorderModal } from './AudioRecorderModal';
 import { AudioPlayerModal } from './AudioPlayerModal';
@@ -283,7 +284,7 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                 break;
         }
 
-        const photoUrl = getWheelPhotoUrl(item.descricao);
+        const photoUrl = getWheelPhotoUrl(item.descricao, item.codigo);
 
         setModalConfig({ item, factory, currentQty, stockQty, pendencyQty, photoUrl });
         setIsModalOpen(true);
@@ -883,8 +884,10 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
     const getFields = (item: StockItem) => {
         const descUpper = item.descricao.toUpperCase();
 
-        const { modelCode: model, finishAbbr: acabamento } = getModelAndFinish(descUpper);
-        
+        const { modelCode: model, finishAbbr: descFinish } = getModelAndFinish(descUpper);
+        // Sigla do fim do código (BD, BDS…); a da descrição só se o código não tiver
+        const acabamento = finishFromCode(item.codigo, model) || descFinish;
+
         // Linha: Prefixo alfabético do modelo (ex: C, G, E)
         const linha = model.match(/^[A-Z]+/i)?.[0] || "";
 

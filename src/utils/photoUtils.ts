@@ -1,3 +1,4 @@
+import { FINISH_NAMES, finishFromCode } from './finishes';
 export { default as photoMap } from '../data/photoMap.json';
 import photoMap from '../data/photoMap.json';
 
@@ -223,7 +224,9 @@ export function subscribePhotos(cb: () => void) {
 export const getPhotoVersion = () => photoVersion;
 
 /** Como o acabamento aparece no nome do arquivo da foto, quando difere da sigla */
-const FINISH_IN_FILE: Record<string, string> = { P: 'P|POLIDA' };
+const FINISH_IN_FILE: Record<string, string> = { P: 'P|POLIDA', OV: 'OV|OURO', B: 'B|BLACK', GV: 'GV|GOLD(?! LIP)', GVL: 'GVL|GOLD LIP' };
+/** Fotos com emblema de outra marca (FORD, GM…) ou de frente: só se não houver outra do acabamento */
+const ALT_PHOTO = /\b(FRENTE|FORD|GM|VW|FIAT|HONDA|HYUNDAI|NISSAN|TOYOTA|JEEP|RENAULT|KR|AUDI|BBS|BMW|BYD|HAVAL|MERCEDES|PORSCHE|RAM|VOLVO|OZ RACING)\b| - /i;
 
 /**
  * Extrai o código do modelo e o acabamento de uma descrição.
@@ -269,6 +272,20 @@ export function getModelAndFinish(description: string) {
 
     return { modelCode, finishAbbr };
 }
+
+/** Acabamento padrão de uma roda (sigla do fim do código; sem ela, o reconhecido na descrição) */
+export function getFinishLabel(description: string, itemCodigo?: string): { sigla: string; name: string } | null {
+    if (!description) return null;
+    const { modelCode, finishAbbr } = getModelAndFinish(description);
+    const sigla = finishFromCode(itemCodigo, modelCode) || finishAbbr;
+    return FINISH_NAMES[sigla] ? { sigla, name: FINISH_NAMES[sigla] } : null;
+}
+
+/** Etiqueta "BDS · BLACK DIAMOND SMOKE" para as telas que mostram a descrição crua */
+export const finishLabelText = (description: string, itemCodigo?: string) => {
+    const f = getFinishLabel(description, itemCodigo);
+    return !f ? '' : f.sigla === f.name ? f.name : `${f.sigla} · ${f.name}`;
+};
 
 export type PhotoStatusType = 
     | 'override_item'   // Override manual salvo especificamente para este código
@@ -346,7 +363,12 @@ export function getWheelPhotoDetails(description: string, itemCodigo?: string): 
     }
 
     const descUpper = description.toUpperCase().replace(/\s+/g, ' ').trim();
-    const { modelCode, finishAbbr } = getModelAndFinish(descUpper);
+    const { modelCode, finishAbbr: descFinish } = getModelAndFinish(descUpper);
+    // A sigla do fim do código manda: a descrição escreve o acabamento de vários jeitos e trocava
+    // um pelo outro (BDS virava BD). A da descrição só vale para código sem sigla.
+    const codeFinish = finishFromCode(itemCodigo, modelCode);
+    const finishAbbr = codeFinish || descFinish;
+    const finishes = finishAbbr ? [finishAbbr] : [];
     const modelPhotos = (photoMap as Record<string, Record<string, string>>)[modelCode] || {};
     const availablePhotosCount = Object.keys(modelPhotos).length;
 
@@ -372,9 +394,8 @@ export function getWheelPhotoDetails(description: string, itemCodigo?: string): 
     }
 
     // 1. Override por Modelo / Acabamento
-    if (finishAbbr && photoOverrides[modelCode]?.[finishAbbr]) {
-        return {
-            url: photoOverrides[modelCode][finishAbbr],
+    const modelOverride = (finish: string): WheelPhotoDetails | null => !photoOverrides[modelCode]?.[finish] ? null : {
+            url: photoOverrides[modelCode][finish],
             status: 'override_model',
             statusLabel: 'Grupo Customizado',
             modelCode,
@@ -384,11 +405,28 @@ export function getWheelPhotoDetails(description: string, itemCodigo?: string): 
             availablePhotosCount,
             hasOverride: true,
             overrideScope: 'model'
-        };
-    }
+    };
+    const firstOverride = finishes[0] ? modelOverride(finishes[0]) : null;
+    if (firstOverride) return firstOverride;
+
+    // Foto trocada no admin de outra roda do mesmo modelo e acabamento (ex.: M41 15X6 BDS usa a da M41 18X8 BDS)
+    const peerCode = finishAbbr && Object.keys(itemOverrides).find(c => c !== itemCodigo && finishFromCode(c, modelCode) === finishAbbr);
+    const peerPhoto = (): WheelPhotoDetails | null => !peerCode ? null : {
+            url: itemOverrides[peerCode],
+            status: 'fallback',
+            statusLabel: 'Foto do mesmo acabamento',
+            modelCode,
+            finishAbbr,
+            aro: itemAro,
+            isPlaceholder: false,
+            availablePhotosCount,
+            hasOverride: false
+    };
 
     // 2. Modelo sem nenhuma foto cadastrada no photoMap
     if (availablePhotosCount === 0) {
+        const peer = peerPhoto();
+        if (peer) return peer;
         return {
             url: placeholder,
             status: 'none',
@@ -404,11 +442,14 @@ export function getWheelPhotoDetails(description: string, itemCodigo?: string): 
 
     // 3. Tentar encontrar a melhor foto para o acabamento correspondente
     let bestPath = "";
-    if (finishAbbr) {
-        const finishRegex = new RegExp(`\\b(${FINISH_IN_FILE[finishAbbr] || finishAbbr})\\b`, 'i');
-        const photosForFinish = Object.entries(modelPhotos).filter(([_, path]) => {
-            return finishRegex.test(path);
-        });
+    for (const [i, finish] of finishes.entries()) {
+        if (bestPath) break;
+        const override = i > 0 ? modelOverride(finish) : null;
+        if (override) return override;
+        const finishRegex = new RegExp(`\\b(${FINISH_IN_FILE[finish] || finish})\\b`, 'i');
+        const allForFinish = Object.entries(modelPhotos).filter(([name]) => finishRegex.test(name));
+        const plain = allForFinish.filter(([name]) => !ALT_PHOTO.test(name));
+        const photosForFinish = plain.length ? plain : allForFinish;
 
         if (photosForFinish.length > 0) {
             // Nota cada foto: mesmo aro (diâmetro), mesma tala (aceita faixa tipo 15X7-8) e mesmo nº de furos
@@ -452,8 +493,12 @@ export function getWheelPhotoDetails(description: string, itemCodigo?: string): 
         };
     }
 
+    // 3b. Nenhuma foto do acabamento no photoMap: a de outra roda do mesmo acabamento, se houver
+    const peer = peerPhoto();
+    if (peer) return peer;
+
     // 4. Fallback: Qualquer foto do modelo (Genérica / Provisória)
-    const fallbackPath = Object.values(modelPhotos)[0];
+    const fallbackPath = (Object.entries(modelPhotos).find(([name]) => !ALT_PHOTO.test(name)) || Object.entries(modelPhotos)[0])?.[1];
     if (fallbackPath) {
         return {
             url: normalizePhotoPath(fallbackPath),

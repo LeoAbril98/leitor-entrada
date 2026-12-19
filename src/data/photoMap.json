@@ -58,6 +58,10 @@
     "C9 15X8 5F BRUTA": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA C/C9/C9 15X8 5F BRUTA.webp",
     "C9 17X7 4F HD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA C/C9/C9 17X7 4F HD.webp"
   },
+  "COM LOGO": {
+    "T2 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA T/COM LOGO/T2 4F BD.webp",
+    "T2 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA T/COM LOGO/T2 5F BD.webp"
+  },
   "E47": {
     "E47 17 4X130 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA E/E47/E47 17 4X130 BD.webp"
   },
@@ -141,7 +145,9 @@
     "F1 17X7 4F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F1/F1 17X7 4F B.webp",
     "F1 17X7 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F1/F1 17X7 4F HG.webp",
     "F1 17X7 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F1/F1 17X7 5F B.webp",
-    "F1 17X7 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F1/F1 17X7 5F HG.webp"
+    "F1 17X7 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F1/F1 17X7 5F HG.webp",
+    "F1 4F GOLD LIP": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA F/F1/F1 4F GOLD LIP.webp",
+    "F1 4F GOLD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA F/F1/F1 4F GOLD.webp"
   },
   "F2": {
     "F2 20 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F2/F2 20 5F B.webp",
@@ -157,7 +163,8 @@
   "F5": {
     "F5 20 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F5/F5 20 5F BD.webp",
     "F5 20 5F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F5/F5 20 5F GS.webp",
-    "F5 20 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F5/F5 20 5F HG.webp"
+    "F5 20 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA F/F5/F5 20 5F HG.webp",
+    "F5 18 e 20 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA F/F5/F5 18 e 20 4F HG.webp"
   },
   "G07": {
     "G7 17 4F SS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G07/G7 17 4F SS.webp",
@@ -168,7 +175,9 @@
   },
   "G109": {
     "MKR (2)": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G109/MKR 2.webp",
-    "MKR (3)": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G109/MKR 3.webp"
+    "MKR (3)": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G109/MKR 3.webp",
+    "G109 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G109/G109 BD.webp",
+    "G109 SD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G109/G109 SD.webp"
   },
   "G11": {
     "G11 19 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G11/G11 19 5F BD.webp"
@@ -177,7 +186,9 @@
     "G125 ESTEPE": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G125/G125 ESTEPE.webp"
   },
   "G130": {
-    "G130 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G130/G130 BD.webp"
+    "G130 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G130/G130 BD.webp",
+    "G130 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G130/G130 4F BD.webp",
+    "G130 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G130/G130 5F BD.webp"
   },
   "G140": {
     "G140 17 4F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G140/G140 17 4F B.webp",
@@ -191,6 +202,14 @@
   "G15": {
     "G15 5X112 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G15/G15 5X112 BD.webp",
     "G15 5X205 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G15/G15 5X205 BD.webp"
+  },
+  "G1527": {
+    "G1527 15 BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G1527/G1527 15 BLACK.webp",
+    "G1527 15 GB": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G1527/G1527 15 GB.webp",
+    "G1527 15 SS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G1527/G1527 15 SS.webp"
+  },
+  "G1532": {
+    "G1532 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G1532/G1532 4F BD.webp"
   },
   "G16": {
     "G16 16 6X139 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G16/G16 16 6X139 BD.webp"
@@ -217,7 +236,9 @@
   },
   "G2010": {
     "MKR (1)": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G2010/MKR 1.webp",
-    "MKR": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G2010/MKR.webp"
+    "MKR": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G2010/MKR.webp",
+    "G2010 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G2010/G2010 BD.webp",
+    "G2010 BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G2010/G2010 BDS.webp"
   },
   "G3": {
     "G3 14 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G3/G3 14 4F HG.webp"
@@ -230,7 +251,18 @@
     "G37 17 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G37/G37 17 5F B.webp",
     "G37 17 5F GB": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G37/G37 17 5F GB.webp",
     "G37 17 5F OURO": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G37/G37 17 5F OURO.webp",
-    "MKR": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G37/MKR.webp"
+    "MKR": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G37/MKR.webp",
+    "G37 17 5F SS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G37/G37 17 5F SS.webp"
+  },
+  "G38": {
+    "G38 17x7 4F BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G38/G38 17x7 4F BLACK.webp",
+    "G38 17x7 4F SS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G38/G38 17x7 4F SS.webp"
+  },
+  "G40": {
+    "G40 4F BFD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G40/G40 4F BFD.webp",
+    "G40 4F GD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G40/G40 4F GD.webp",
+    "G40 4F OV": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G40/G40 4F OV.webp",
+    "G40 4F SD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA G/G40/G40 4F SD.webp"
   },
   "G6": {
     "G6 18 4F SS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA G/G6/G6 18 4F SS.webp"
@@ -470,7 +502,8 @@
     "K71 14-15 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K71/K71 14-15 4F BD.webp",
     "K71 14-15 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K71/K71 14-15 5F BD.webp",
     "K71 18 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K71/K71 18 4F BD.webp",
-    "K71 18 5F BD 1": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K71/K71 18 5F BD 1.webp"
+    "K71 18 5F BD 1": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K71/K71 18 5F BD 1.webp",
+    "K71 18 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K71/K71 18 5F BD.webp"
   },
   "K72": {
     "K72 15-17 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K72/K72 15-17 4F BD.webp",
@@ -598,7 +631,20 @@
   },
   "K76": {
     "K76 14 BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K76/K76 14 BLACK.webp",
-    "K76 14 HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K76/K76 14 HG.webp"
+    "K76 14 HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA K/K76/K76 14 HG.webp",
+    "K76 15 4x100 GOLD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K76/K76 15 4x100 GOLD.webp",
+    "K76 15 5x100 BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K76/K76 15 5x100 BLACK.webp",
+    "K76 15 5x100 HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K76/K76 15 5x100 HG.webp"
+  },
+  "K77": {
+    "K77 4F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 4F Black.webp",
+    "K77 4F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 4F GS.webp",
+    "K77 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 4F HG.webp",
+    "K77 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 5F BD.webp",
+    "K77 5F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 5F BDS.webp",
+    "K77 5F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 5F Black.webp",
+    "K77 5F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 5F GS.webp",
+    "K77 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA K/K77/K77 5F HG.webp"
   },
   "L1": {
     "L1 14 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA L/L1/L1 14 BD.webp",
@@ -622,7 +668,8 @@
   },
   "M10": {
     "M10 14-15 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M10/M10 14-15 5F BD.webp",
-    "M10 14-15 5F FBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M10/M10 14-15 5F FBD.webp"
+    "M10 14-15 5F FBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M10/M10 14-15 5F FBD.webp",
+    "M10 17 5x114 POLIDA": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M10/M10 17 5x114 POLIDA.webp"
   },
   "M11": {
     "M11 15 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M11/M11 15 4F BD.webp",
@@ -671,7 +718,8 @@
     "M15 5F HD FORD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M15/HD/M15 5F HD FORD.webp",
     "M15 5F HD NISSAN": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M15/HD/M15 5F HD NISSAN.webp",
     "M15 5F HD VW": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M15/HD/M15 5F HD VW.webp",
-    "M15 5F HD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M15/HD/M15 5F HD.webp"
+    "M15 5F HD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M15/HD/M15 5F HD.webp",
+    "M15 6F GFD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M15/M15 6F GFD.webp"
   },
   "M16": {
     "M16 13 4X100 B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M16/ARO 13 NOVO/M16 13 4X100 B.webp",
@@ -816,7 +864,8 @@
     "M29 18 6F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M29/M29 18 6F BF.webp",
     "M29 18 6F BFD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M29/M29 18 6F BFD.webp",
     "M29 18 6F GF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M29/M29 18 6F GF.webp",
-    "M29 18 6F GFD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M29/M29 18 6F GFD.webp"
+    "M29 18 6F GFD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M29/M29 18 6F GFD.webp",
+    "M29 18 6F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M29/M29 18 6F BDS.webp"
   },
   "M30": {
     "M30 17-8 4F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M30/M30 17-8 4F B.webp",
@@ -831,7 +880,15 @@
     "M30 19-20 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M30/M30 19-20 5F B.webp",
     "M30 19-20 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M30/M30 19-20 5F BD.webp",
     "M30 19-20 5F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M30/M30 19-20 5F GS.webp",
-    "M30 19-20 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M30/M30 19-20 5F HG.webp"
+    "M30 19-20 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M30/M30 19-20 5F HG.webp",
+    "M30 15 5x100 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15 5x100 BD.webp",
+    "M30 15x6 4F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 4F B.webp",
+    "M30 15x6 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 4F BD.webp",
+    "M30 15x6 4F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 4F BDS.webp",
+    "M30 15x6 4F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 4F GS.webp",
+    "M30 15x6 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 4F HG.webp",
+    "M30 15x6 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 5F HG.webp",
+    "M30 15x6 5x100 BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M30/M30 15x6 5x100 BLACK.webp"
   },
   "M31": {
     "M31 17 5F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M31/ARO 17/M31 17 5F BF.webp",
@@ -870,7 +927,8 @@
     "M33 20-22 6F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M33/M33 20-22 6F BF.webp",
     "M33 20-22 6F BFD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M33/M33 20-22 6F BFD.webp",
     "M33 20-22 6F FGF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M33/M33 20-22 6F FGF.webp",
-    "M33 20-22 6F GBL": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M33/M33 20-22 6F GBL.webp"
+    "M33 20-22 6F GBL": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M33/M33 20-22 6F GBL.webp",
+    "M33 5F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M33/M33 5F Black.webp"
   },
   "M34": {
     "M34 20 B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M34/M34 20 B.webp",
@@ -950,7 +1008,66 @@
     "M37 20 6F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M37/M37 20 6F BF.webp",
     "M37 20 6F GF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M37/M37 20 6F GF.webp",
     "M37 20 6F GOLD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M37/M37 20 6F GOLD.webp",
-    "M37 20 6F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M37/M37 20 6F HG.webp"
+    "M37 20 6F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M37/M37 20 6F HG.webp",
+    "M37 20 6F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M37/M37 20 6F BDS.webp",
+    "M37 22 5F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M37/M37 22 5F BDS.webp",
+    "M37 22 5F BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M37/M37 22 5F BLACK.webp",
+    "M37 22 6F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M37/M37 22 6F BDS.webp",
+    "M37 22 6F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M37/M37 22 6F BF.webp",
+    "M37 22 6F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M37/M37 22 6F HG.webp"
+  },
+  "M38": {
+    "M38 15x4 4x100": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M38/M38 15x4 4x100.webp",
+    "M38 15x4 5x114": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M38/M38 15x4 5x114.webp",
+    "M38 15x7 4x100 BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M38/M38 15x7 4x100 BLACK.webp",
+    "M38 15x7 5x114 BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M38/M38 15x7 5x114 BLACK.webp",
+    "M38 4F LBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M38/M38 4F LBD.webp",
+    "M38 5F LBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M38/M38 5F LBD.webp"
+  },
+  "M39": {
+    "M39 4F black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M39/M39 4F black.webp",
+    "M39 5F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M39/M39 5F Black.webp"
+  },
+  "M40": {
+    "M40 17 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M40/M40 17 5F BD.webp",
+    "M40 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M40/M40 4F BD.webp"
+  },
+  "M41": {
+    "M41 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 4F BD.webp",
+    "M41 4F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 4F BDS.webp",
+    "M41 4F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 4F Black.webp",
+    "M41 4F Gold": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 4F Gold.webp",
+    "M41 4F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 4F GS.webp",
+    "M41 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 4F HG.webp",
+    "M41 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 5F BD.webp",
+    "M41 5F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 5F BDS.webp",
+    "M41 5F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 5F Black.webp",
+    "M41 5F GS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 5F GS.webp",
+    "M41 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M41/M41 5F HG.webp"
+  },
+  "M42": {
+    "M42 20 6F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 6F BF.webp",
+    "M42 20 6F BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 6F BLACK.webp",
+    "M42 20 6F GOLD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 6F GOLD.webp",
+    "M42 20 6F LBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 6F LBD.webp",
+    "M42 20 8F BF": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 8F BF.webp",
+    "M42 20 8F BLACK": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 8F BLACK.webp",
+    "M42 20 8F GOLD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M42/M42 20 8F GOLD.webp"
+  },
+  "M43": {
+    "M43 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 5F BD.webp",
+    "M43 5F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 5F BDS.webp",
+    "M43 5F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 5F Black.webp",
+    "M43 6F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 6F BD.webp",
+    "M43 6F BDS": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 6F BDS.webp",
+    "M43 6F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 6F Black.webp",
+    "M43 6F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M43/M43 6F HG.webp"
+  },
+  "M44": {
+    "M44 4F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M44/M44 4F Black.webp",
+    "M44 4F LBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M44/M44 4F LBD.webp",
+    "M44 5F Black": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M44/M44 5F Black.webp",
+    "M44 5F LBD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA M/M44/M44 5F LBD.webp"
   },
   "M47": {
     "M47 15 HD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA M/M47/M47 15 HD.webp"
@@ -1414,7 +1531,8 @@
     "S18 15-17-18 4F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S18/S18 15-17-18 4F HG.webp",
     "S18 15-17-18 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S18/S18 15-17-18 5F B.webp",
     "S18 15-17-18 5F GB": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S18/S18 15-17-18 5F GB.webp",
-    "S18 15-17-18 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S18/S18 15-17-18 5F HG.webp"
+    "S18 15-17-18 5F HG": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S18/S18 15-17-18 5F HG.webp",
+    "S18 15-17-18 4F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S18/S18 15-17-18 4F B.webp"
   },
   "S19": {
     "S19 15-17-18 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S19/S19 15-17-18 4F BD.webp",
@@ -1622,17 +1740,21 @@
   },
   "S61": {
     "S61 17 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S61/S61 17 5F B.webp",
-    "S61 17 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S61/S61 17 5F BD.webp"
+    "S61 17 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S61/S61 17 5F BD.webp",
+    "S61 16 4x100 BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S61/S61 16 4x100 BD.webp"
   },
   "S62": {
     "S62 17 4F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S62/S62 17 4F B.webp",
     "S62 17 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S62/S62 17 4F BD.webp",
     "S62 17 5F B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S62/S62 17 5F B.webp",
-    "S62 17 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S62/S62 17 5F BD.webp"
+    "S62 17 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA S/S62/S62 17 5F BD.webp",
+    "S62 GD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S62/S62 GD.webp"
   },
-  "COM LOGO": {
-    "T2 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA T/COM LOGO/T2 4F BD.webp",
-    "T2 5F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA T/COM LOGO/T2 5F BD.webp"
+  "S63": {
+    "S63 15 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S63/S63 15 4F BD.webp",
+    "S63 15 4F GD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S63/S63 15 4F GD.webp",
+    "S63 15 4X100 B": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S63/S63 15 4X100 B.webp",
+    "S63 15 4X100 HD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/uploads/catalogo/LINHA S/S63/S63 15 4X100 HD.webp"
   },
   "SEM LOGO": {
     "T2 4F BD": "https://udgntgnjsncuzrgifwpa.supabase.co/storage/v1/object/public/fotos/LINHA T/SEM LOGO/T2/T2 4F BD.webp",

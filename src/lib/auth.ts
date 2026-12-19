@@ -3,9 +3,10 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
 /**
- * false: preços e quantidades abertos sem login (temporário, para mostrar).
+ * false (decidido em 19/12/2026): o Estoque não pede login; preços e quantidades são públicos
+ * (no banco, liberados por supabase/precos_publicos.sql).
  * Para voltar a exigir: true aqui e rodar de novo supabase/precos_protegidos.sql.
- * A tela Preços do admin (edição) pede login sempre.
+ * Gravar preços e fichas (telas do admin) continua pedindo login.
  */
 export const LOGIN_OBRIGATORIO = false;
 

@@ -5,6 +5,12 @@ import {
     getModelVariations,
     findBestVariationMatch
 } from '../utils/wheelVariations';
+import { FINISH_NAMES } from '../utils/finishes';
+
+// Nome padrão → sigla (BLACK DIAMOND → BD), para mostrar como no filtro do Estoque
+const SIGLA_OF: Record<string, string> = {};
+Object.entries(FINISH_NAMES).forEach(([sigla, name]) => { if (!SIGLA_OF[name]) SIGLA_OF[name] = sigla; });
+const siglaOf = (acabamento: string) => SIGLA_OF[acabamento] && SIGLA_OF[acabamento] !== acabamento ? SIGLA_OF[acabamento] : '';
 
 interface WheelVariationsSelectorProps {
     currentItem: StockItem;
@@ -179,12 +185,12 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                             </span>
                             {currentVariation.acabamento && (
                                 <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                                    {currentVariation.acabamento}
+                                    {siglaOf(currentVariation.acabamento) ? `${siglaOf(currentVariation.acabamento)} · ` : ''}{currentVariation.acabamento}
                                 </span>
                             )}
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                            {availableAcabamentos.map(acabamento => {
+                            {[...availableAcabamentos].sort((a, b) => (siglaOf(a) || a).localeCompare(siglaOf(b) || b)).map(acabamento => {
                                 const isCurrent = acabamento === currentVariation.acabamento;
                                 return (
                                     <button
@@ -196,7 +202,12 @@ export const WheelVariationsSelector: React.FC<WheelVariationsSelectorProps> = (
                                             : 'bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
                                             }`}
                                     >
-                                        {acabamento}
+                                        {siglaOf(acabamento) ? (
+                                            <>
+                                                <span className="text-[13px]">{siglaOf(acabamento)}</span>
+                                                <span className={`ml-1.5 text-[10px] font-semibold lowercase ${isCurrent ? 'text-white/75' : 'text-slate-400'}`}>{acabamento}</span>
+                                            </>
+                                        ) : acabamento}
                                     </button>
                                 );
                             })}

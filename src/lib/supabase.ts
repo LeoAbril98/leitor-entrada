@@ -41,10 +41,29 @@ export async function getInventory() {
       return await localDb.getLocalInventory();
     }
 
+    // Sabe quantas linhas são e baixa todas as páginas ao mesmo tempo (antes: uma depois da outra)
+    const { count, error: countError } = await supabase
+      .from('inventario_itens')
+      .select('*', { count: 'exact', head: true });
+    if (!countError && count != null) {
+      const pages = Math.max(1, Math.ceil(count / pageSize));
+      const results = await Promise.all(Array.from({ length: pages }, (_, p) =>
+        supabase.from('inventario_itens').select('*').order('id').range(p * pageSize, (p + 1) * pageSize - 1)
+      ));
+      for (const { data, error } of results) {
+        if (error) throw error;
+        allData.push(...(data || []));
+      }
+      // Se entrou linha nova entre a contagem e as páginas, busca o resto
+      page = pages;
+      hasMore = allData.length === pages * pageSize;
+    }
+
     while (hasMore) {
       const { data, error } = await supabase
         .from('inventario_itens')
         .select('*')
+        .order('id')
         .range(page * pageSize, (page + 1) * pageSize - 1)
 
       if (error) {

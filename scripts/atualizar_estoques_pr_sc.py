@@ -152,9 +152,11 @@ def parse_xml_items(xml_path: Path):
         root = tree.getroot()
     except Exception as e:
         print(f"❌ ERRO CRÍTICO AO LER O XML: {e}", flush=True)
-        with open(xml_path, 'r', encoding='utf-8', errors='ignore') as f:
-            conteudo = f.read(500)
-        print(f"⚠️ CONTEÚDO DO ARQUIVO BAIXADO:\n{conteudo}", flush=True)
+        # Na nuvem os logs sao publicos: nao mostrar o conteudo do relatorio.
+        if not os.getenv("GITHUB_ACTIONS"):
+            with open(xml_path, 'r', encoding='utf-8', errors='ignore') as f:
+                conteudo = f.read(500)
+            print(f"⚠️ CONTEÚDO DO ARQUIVO BAIXADO:\n{conteudo}", flush=True)
         raise RuntimeError(f"Falha ao ler XML. Arquivo inválido ou corrompido.")
 
     header = root.find("header")

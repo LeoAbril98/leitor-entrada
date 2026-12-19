@@ -228,7 +228,8 @@ def parse_records(records):
 
     items, ignorados = [], set()
     for l in linhas:
-        campo = DEPOSITOS.get(l["deposito"])
+        # Sem deposito = erro de cadastro no MK; conta como ALMOX (ex.: LING000037).
+        campo = DEPOSITOS.get(l["deposito"] or "ALMOX")
         if not campo:
             ignorados.add(l["deposito"] or "(vazio)")
             continue

@@ -103,7 +103,7 @@ def gerar_xml_e_baixar(grupo_ini="050", grupo_fin="051", situacao="A", headless=
 
             print("5) Aguardando o relatório carregar e o link XML aparecer...", flush=True)
             link_xml = iframe.get_by_role("link", name="Download no formato XML")
-            link_xml.wait_for(state="visible", timeout=120000)
+            link_xml.wait_for(state="visible", timeout=300000)
             
             page.wait_for_timeout(2000)
 
@@ -472,12 +472,15 @@ def atualizar_estoques(estado="todos", headless=False):
         if estado not in ("todos", "ambos") and estado.upper() != uf:
             continue
         print(f"Atualizando estoque {uf}...", flush=True)
-        try:
-            resultados[uf] = tarefa()
-            print(f"Estoque {uf} atualizado: {resultados[uf]['itens']} itens.", flush=True)
-        except Exception:
-            falhas[uf] = traceback.format_exc()
-            print(f"Falha no estoque {uf}:\n{falhas[uf]}", flush=True)
+        for tentativa in (1, 2):
+            try:
+                resultados[uf] = tarefa()
+                falhas.pop(uf, None)
+                print(f"Estoque {uf} atualizado: {resultados[uf]['itens']} itens.", flush=True)
+                break
+            except Exception:
+                falhas[uf] = traceback.format_exc()
+                print(f"Falha no estoque {uf} (tentativa {tentativa}/2):\n{falhas[uf]}", flush=True)
     if falhas:
         raise RuntimeError(
             "Atualizacao incompleta. Estados com falha: " + ", ".join(falhas)

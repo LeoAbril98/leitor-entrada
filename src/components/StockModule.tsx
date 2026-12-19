@@ -2,7 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMe
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
-import { findTireSpec, TirePanel, tireCatalogPhoto } from './TireSpec';
+import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
@@ -64,8 +64,6 @@ function indexTires(wheels: StockWheel[]) {
 function photoOf(w: StockWheel): ReturnType<typeof getWheelPhotoDetails> & { borrowed?: boolean } {
     const photo = getWheelPhotoDetails(w.descricao, w.codigo);
     if (w.kind !== 'pneu' || !photo.isPlaceholder) return photo;
-    const cat = tireCatalogPhoto(w.codigo);
-    if (cat) return { ...photo, url: cat, isPlaceholder: false };
     for (const peer of tireGroups.get(tireKey(w)) || []) {
         if (peer.codigo === w.codigo) continue;
         const other = getWheelPhotoDetails(peer.descricao, peer.codigo);
@@ -1030,10 +1028,7 @@ const wheelLine = (w: StockWheel) => w.kind === 'pneu'
 
 /** Baixa a foto da roda como arquivo; null se não tiver foto ou falhar. */
 async function photoFile(w: StockWheel): Promise<File | null> {
-    let photo = getWheelPhotoDetails(w.descricao, w.codigo); // nunca a emprestada
-    // Pneu: a foto do catálogo é do mesmo modelo, pode ir
-    const cat = w.kind === 'pneu' && photo.isPlaceholder ? tireCatalogPhoto(w.codigo) : null;
-    if (cat) photo = { ...photo, url: new URL(cat, location.origin).href, isPlaceholder: false };
+    const photo = getWheelPhotoDetails(w.descricao, w.codigo); // nunca a emprestada
     if (photo.isPlaceholder) return null;
     try {
         const blob = await fetch(photo.url, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error(); return r.blob(); });

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BookOpen, X, Gauge, Fuel, CloudRain, Volume2, Weight, Tag, Timer } from 'lucide-react';
+import React from 'react';
+import { Gauge, Fuel, CloudRain, Volume2, Weight, Tag, Timer } from 'lucide-react';
 import type { TireSpec } from '../lib/supabase';
 import type { StockWheel } from '../utils/stockSearch';
 
@@ -8,17 +8,6 @@ const LETTER: Record<string, string> = {
     A: 'bg-green-700', B: 'bg-green-500', C: 'bg-lime-500', D: 'bg-yellow-400 !text-zinc-900',
     E: 'bg-amber-500', F: 'bg-orange-600', G: 'bg-red-600',
 };
-
-/** Pneus com foto e página do catálogo em public/pneus (<código>.webp e <código>-catalogo.webp). */
-const CATALOGO = new Set([
-    'LEAO000002', 'LING000037', 'LING000038', 'NA0000007', 'NA000007',
-    'NA000026', 'NA000028', 'NA0001', 'NA0002', 'NA001',
-    'NA0010', 'NA0011', 'NA0019', 'NA003', 'NA004',
-    'NA006', 'NA008', 'NA009', 'ROADC000157', 'ROADC000158'
-]);
-const norm = (c: string) => String(c || '').trim().toUpperCase();
-export const tireCatalogPhoto = (codigo: string) => CATALOGO.has(norm(codigo)) ? `/pneus/${norm(codigo)}.webp` : null;
-export const tireCatalogCard = (codigo: string) => CATALOGO.has(norm(codigo)) ? `/pneus/${norm(codigo)}-catalogo.webp` : null;
 
 export function findTireSpec(specs: TireSpec[], w: StockWheel): TireSpec | null {
     const code = String(w.codigo || '').trim().toUpperCase();
@@ -37,12 +26,9 @@ const Letter: React.FC<{ v: string | null }> = ({ v }) => v
 
 /** Ficha do pneu, no mesmo desenho da ficha das rodas. */
 export const TirePanel: React.FC<{ wheel: StockWheel; spec: TireSpec | null }> = ({ wheel: w, spec }) => {
-    const [open, setOpen] = useState(false);
-    const cardUrl = tireCatalogCard(w.codigo);
-    if (w.kind !== 'pneu' || (!spec && !cardUrl)) return null;
+    if (w.kind !== 'pneu' || !spec) return null;
     return (
         <section className="mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
-            {spec && <>
             {(spec.modelo || spec.obs) && (
                 <p className="px-1 flex items-center gap-1.5 text-[12px] font-bold text-zinc-600 dark:text-zinc-300 leading-snug">
                     <Tag className="w-3.5 h-3.5 shrink-0 text-mkr-600 dark:text-red-400" />
@@ -83,19 +69,6 @@ export const TirePanel: React.FC<{ wheel: StockWheel; spec: TireSpec | null }> =
                     </div>
                 </>}
             </div>
-            </>}
-            {cardUrl && (
-                <button type="button" data-share-hide onClick={() => setOpen(true)}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 py-2 text-[12px] font-black text-mkr-600 dark:text-red-400 active:scale-[0.98] transition">
-                    <BookOpen className="w-4 h-4" /> Ver no catálogo
-                </button>
-            )}
-            {open && cardUrl && (
-                <div className="fixed inset-0 z-[120] bg-black/80 flex items-center justify-center p-4" onClick={e => { e.stopPropagation(); setOpen(false); }}>
-                    <button type="button" aria-label="Fechar" className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
-                    <img src={cardUrl} alt={`Catálogo ${w.descricao}`} className="max-w-full max-h-full rounded-2xl shadow-2xl bg-white" />
-                </div>
-            )}
         </section>
     );
 };

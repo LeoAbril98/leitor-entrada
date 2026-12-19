@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, X, ChevronLeft, ChevronRight, Gauge, Fuel, CloudRain, Volume2, Weight, Tag, Timer } from 'lucide-react';
+import { BookOpen, X, Gauge, Fuel, CloudRain, Volume2, Weight, Tag, Timer } from 'lucide-react';
 import type { TireSpec } from '../lib/supabase';
 import type { StockWheel } from '../utils/stockSearch';
 
@@ -17,15 +17,7 @@ const CATALOGO = new Set([
     'NA006', 'NA008', 'NA009', 'ROADC000157', 'ROADC000158'
 ]);
 const norm = (c: string) => String(c || '').trim().toUpperCase();
-/** Fotos da loja (pasta PNEUS/<medida> do iCloud) em public/pneus/<código>/<vista>.webp; a primeira é a principal. */
-const FOTOS: Record<string, string[]> = {
-    LING000037: ['lado', 'frente', 'desenho', 'medida'],
-};
-const VISTA: Record<string, string> = { lado: 'Lado', frente: 'Frente', desenho: 'Desenho', medida: 'Medida' };
-export const tireOwnPhotos = (codigo: string) =>
-    (FOTOS[norm(codigo)] || []).map(v => ({ url: `/pneus/${norm(codigo)}/${v}.webp`, label: VISTA[v] || v }));
-export const tireCatalogPhoto = (codigo: string) =>
-    tireOwnPhotos(codigo)[0]?.url ?? (CATALOGO.has(norm(codigo)) ? `/pneus/${norm(codigo)}.webp` : null);
+export const tireCatalogPhoto = (codigo: string) => CATALOGO.has(norm(codigo)) ? `/pneus/${norm(codigo)}.webp` : null;
 export const tireCatalogCard = (codigo: string) => CATALOGO.has(norm(codigo)) ? `/pneus/${norm(codigo)}-catalogo.webp` : null;
 
 export function findTireSpec(specs: TireSpec[], w: StockWheel): TireSpec | null {
@@ -45,12 +37,9 @@ const Letter: React.FC<{ v: string | null }> = ({ v }) => v
 
 /** Ficha do pneu, no mesmo desenho da ficha das rodas. */
 export const TirePanel: React.FC<{ wheel: StockWheel; spec: TireSpec | null }> = ({ wheel: w, spec }) => {
-    const [open, setOpen] = useState<number | null>(null);
+    const [open, setOpen] = useState(false);
     const cardUrl = tireCatalogCard(w.codigo);
-    const own = tireOwnPhotos(w.codigo);
-    const views = [...own, ...(cardUrl ? [{ url: cardUrl, label: 'Catálogo' }] : [])];
-    if (w.kind !== 'pneu' || (!spec && !views.length)) return null;
-    const go = (d: number) => setOpen(i => i === null ? i : (i + d + views.length) % views.length);
+    if (w.kind !== 'pneu' || (!spec && !cardUrl)) return null;
     return (
         <section className="mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
             {spec && <>
@@ -95,34 +84,16 @@ export const TirePanel: React.FC<{ wheel: StockWheel; spec: TireSpec | null }> =
                 </>}
             </div>
             </>}
-            {own.length > 0 && (
-                <div data-share-hide className="grid grid-cols-4 gap-1.5">
-                    {own.map((v, i) => (
-                        <button key={v.url} type="button" onClick={() => setOpen(i)}
-                            className="rounded-xl overflow-hidden bg-white border border-zinc-200/80 dark:border-zinc-700/70 active:scale-95 transition">
-                            <img src={v.url} alt={v.label} loading="lazy" className="w-full aspect-square object-cover" />
-                            <span className="block text-[9px] font-black uppercase tracking-wide text-zinc-500 py-0.5">{v.label}</span>
-                        </button>
-                    ))}
-                </div>
-            )}
             {cardUrl && (
-                <button type="button" data-share-hide onClick={() => setOpen(views.length - 1)}
+                <button type="button" data-share-hide onClick={() => setOpen(true)}
                     className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 py-2 text-[12px] font-black text-mkr-600 dark:text-red-400 active:scale-[0.98] transition">
                     <BookOpen className="w-4 h-4" /> Ver no catálogo
                 </button>
             )}
-            {open !== null && views[open] && (
-                <div className="fixed inset-0 z-[120] bg-black/85 flex flex-col items-center justify-center p-4 gap-3" onClick={e => { e.stopPropagation(); setOpen(null); }}>
+            {open && cardUrl && (
+                <div className="fixed inset-0 z-[120] bg-black/80 flex items-center justify-center p-4" onClick={e => { e.stopPropagation(); setOpen(false); }}>
                     <button type="button" aria-label="Fechar" className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
-                    <img src={views[open].url} alt={`${views[open].label} ${w.descricao}`} className="max-w-full max-h-[80vh] rounded-2xl shadow-2xl bg-white" onClick={e => e.stopPropagation()} />
-                    {views.length > 1 && (
-                        <div className="flex items-center gap-3 text-white" onClick={e => e.stopPropagation()}>
-                            <button type="button" aria-label="Anterior" onClick={() => go(-1)} className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center"><ChevronLeft className="w-5 h-5" /></button>
-                            <span className="text-sm font-black min-w-24 text-center">{views[open].label} · {open + 1}/{views.length}</span>
-                            <button type="button" aria-label="Próxima" onClick={() => go(1)} className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center"><ChevronRight className="w-5 h-5" /></button>
-                        </div>
-                    )}
+                    <img src={cardUrl} alt={`Catálogo ${w.descricao}`} className="max-w-full max-h-full rounded-2xl shadow-2xl bg-white" />
                 </div>
             )}
         </section>

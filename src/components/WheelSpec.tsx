@@ -10,24 +10,28 @@ import { FINISH_NAMES } from '../utils/finishes';
 const BasicsRow: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
     const nome = w.acabSigla ? FINISH_NAMES[w.acabSigla] : '';
     const items: { label: string; value: string; sub?: string }[] = [
-        { label: 'Aro', value: (w.medida || w.aro).replace(/,0\b/, '') },
+        { label: 'Aro e tala', value: (w.medida || w.aro).replace(/,0\b/, '') },
         { label: 'Furação', value: w.furacao },
         { label: 'ET', value: w.et || '—' },
     ];
+    const temSigla = !!(w.acabSigla && nome && nome !== w.acabSigla);
     return (
-        <div className="grid grid-cols-[1fr_1.4fr_0.6fr_1.35fr] gap-1.5">
-            {items.map(i => (
-                <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1 py-2 flex flex-col items-center justify-center text-center min-w-0">
-                    <p className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{i.value}</p>
-                    <p className="mt-1.5 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight">{i.label}</p>
-                </div>
-            ))}
-            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-2 py-2 flex flex-col items-center justify-center text-center min-w-0">
-                <p className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none">
-                    {w.acabSigla && nome && nome !== w.acabSigla ? w.acabSigla : (nome || w.acabamento || '—')}
-                </p>
-                {w.acabSigla && nome && nome !== w.acabSigla && <p className="mt-0.5 text-[10px] font-bold text-zinc-500 leading-tight">{nome}</p>}
-                <p className="mt-1 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight">Acabamento</p>
+        <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-2">
+                {items.map(i => (
+                    <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1 py-2.5 flex flex-col items-center justify-center text-center min-w-0">
+                        <p className="text-[16px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{i.value}</p>
+                        <p className="mt-1.5 text-[9px] font-black uppercase tracking-[0.04em] text-zinc-400 leading-tight">{i.label}</p>
+                    </div>
+                ))}
+            </div>
+            {/* Acabamento numa barra inteira, para o nome caber sem quebrar */}
+            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2.5 flex items-center gap-2.5 min-w-0">
+                <span className="text-[9px] font-black uppercase tracking-[0.06em] text-zinc-400">Acabamento</span>
+                <span className="ml-auto min-w-0 text-right text-[15px] font-black text-zinc-900 dark:text-white leading-tight">
+                    {nome || w.acabamento || '—'}
+                    {temSigla && <span className="ml-1.5 text-[12px] font-bold text-zinc-400">({w.acabSigla})</span>}
+                </span>
             </div>
         </div>
     );

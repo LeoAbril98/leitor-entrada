@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, IdCard, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
@@ -1042,8 +1042,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                 <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
                                 <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
-                            <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para mandar a foto ou o card completo.</p>
-                            <ZoomShare key={`${zoom.codigo}-${zoomExtra?.url || ''}`} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para escolher fotos e vídeos ou mandar o card completo.</p>
+                            <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
                         </motion.div>
                     </motion.div>
                 )}
@@ -1112,128 +1112,132 @@ async function shareFiles(files: File[]) {
     }
 }
 
-/**
- * Compartilhar da foto ampliada: só a foto, ou o card completo (foto + modelo + medidas).
- * As duas imagens já são preparadas ao abrir, porque o celular só abre o compartilhar logo após o toque.
- */
 type GalleryItem = { tipo: string; label: string; url: string };
 
-const ZoomShare: React.FC<{ wheel: StockWheel; photoUrl?: string; gallery?: GalleryItem[]; cardRef: React.RefObject<HTMLDivElement | null>; onClose: () => void }> = ({ wheel: w, photoUrl, gallery = [], cardRef, onClose }) => {
-    const [open, setOpen] = useState(false);
-    // Escolher várias: fotos, vídeos e o card, mandados juntos
-    const [picking, setPicking] = useState(false);
+/**
+ * Compartilhar da foto ampliada, em duas opções:
+ * 1. Fotos e vídeos: marca quais e manda todos juntos.
+ * 2. Card completo: sempre com a foto principal + a ficha.
+ * Os arquivos são preparados antes do toque, porque o celular só abre o compartilhar logo após ele.
+ */
+const ZoomShare: React.FC<{
+    wheel: StockWheel; photoUrl?: string; gallery?: GalleryItem[];
+    cardRef: React.RefObject<HTMLDivElement | null>; onShowMain: () => void; onClose: () => void;
+}> = ({ wheel: w, photoUrl, gallery = [], cardRef, onShowMain, onClose }) => {
+    const [mode, setMode] = useState<'closed' | 'menu' | 'pick'>('closed');
     const [picked, setPicked] = useState<string[]>([]);
     const [pickFiles, setPickFiles] = useState<Record<string, File | null | undefined>>({});
-    const items = gallery.filter(g => g.url);
-    const [photo, setPhoto] = useState<File | null | undefined>(undefined);
     const [card, setCard] = useState<File | null | undefined>(undefined);
+    const items = gallery.filter(g => g.url);
+
+    // O card é fotografado ao abrir as opções, sempre com a foto principal na tela
     useEffect(() => {
-        let off = false;
-        photoFile(w, photoUrl).then(f => { if (!off) setPhoto(f); });
-        return () => { off = true; };
-    }, [w, photoUrl]);
-    // O card é fotografado ao abrir as opções (já com a ficha do jeito que está na tela)
-    useEffect(() => {
-        if (!open || !cardRef.current) return;
+        if (mode !== 'menu' || !cardRef.current) return;
+        if (photoUrl) { setCard(undefined); onShowMain(); return; } // volta para a principal e fotografa depois
         let off = false;
         setCard(undefined);
         const el = cardRef.current;
-        const imgs = [...el.querySelectorAll('img')];
-        Promise.all(imgs.map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))
-            .then(() => captureCard(el, w.codigo))
-            .then(c => { if (!off) setCard(c); })
-            .catch(err => { console.warn('Card não gerado', err); if (!off) setCard(null); });
-        return () => { off = true; };
-    }, [open, w, cardRef]);
+        const t = setTimeout(() => {
+            const imgs = [...el.querySelectorAll('img')];
+            Promise.all(imgs.map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))
+                .then(() => captureCard(el, w.codigo))
+                .then(c => { if (!off) setCard(c); })
+                .catch(err => { console.warn('Card não gerado', err); if (!off) setCard(null); });
+        }, 50);
+        return () => { off = true; clearTimeout(t); };
+    }, [mode, w, cardRef, photoUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const togglePick = (key: string) => {
-        if (picked.includes(key)) { setPicked(cur => cur.filter(k => k !== key)); return; }
-        setPicked(cur => [...cur, key]);
-        // Baixa já ao marcar: o celular só abre o compartilhar logo após o toque em Enviar
-        if (key === 'card' || pickFiles[key] !== undefined) return;
+    const load = (key: string) => {
+        if (pickFiles[key] !== undefined) return;
         const item = items.find(i => i.tipo === key);
         if (!item) return;
         (item.tipo === 'principal' ? photoFile(w) : photoFile(w, item.url))
             .then(f => setPickFiles(cur => ({ ...cur, [key]: f && new File([f], `${w.codigo}-${item.label.replace(/\s+/g, '-').toLowerCase()}.${f.name.split('.').pop()}`, { type: f.type }) })));
     };
-    const fileOf = (key: string) => key === 'card' ? card : pickFiles[key];
-    const pickedLoading = picked.some(k => fileOf(k) === undefined);
+    const togglePick = (key: string) => {
+        if (picked.includes(key)) { setPicked(cur => cur.filter(k => k !== key)); return; }
+        setPicked(cur => [...cur, key]);
+        load(key); // baixa já ao marcar
+    };
+    const openPick = () => {
+        // Já vem marcada a foto que está na tela (ou a principal)
+        const first = items.find(i => i.url === photoUrl) || items[0];
+        if (first && !picked.length) { setPicked([first.tipo]); load(first.tipo); }
+        setMode('pick');
+    };
+    const pickedLoading = picked.some(k => pickFiles[k] === undefined);
     const sendPicked = async () => {
-        const files = picked.map(fileOf).filter((f): f is File => !!f);
-        if (!files.length) { toast.error('Nada para mandar.'); return; }
-        if (await shareFiles(files)) { setPicking(false); setOpen(false); setPicked([]); }
+        const files = picked.map(k => pickFiles[k]).filter((f): f is File => !!f);
+        if (!files.length) { toast.error('Não deu para baixar o que foi marcado.'); return; }
+        if (await shareFiles(files)) setMode('closed');
     };
 
-    const option = (label: string, sub: string, icon: React.ReactNode, file: File | null | undefined, empty: string) => (
-        <button
-            onClick={async () => { if (file) { if (await shareFile(file)) setOpen(false); } else if (file === null) toast.error(empty); }}
-            disabled={file === undefined}
-            className="flex-1 min-h-[4.5rem] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex flex-col items-center justify-center gap-1 px-2 active:scale-95 transition-transform disabled:opacity-60"
-        >
-            {file === undefined ? <Loader2 className="w-5 h-5 animate-spin text-zinc-400" /> : icon}
+    const bigOption = (label: string, sub: string, icon: React.ReactNode, onClick: () => void, loading = false) => (
+        <button onClick={onClick} disabled={loading}
+            className="flex-1 min-h-[5rem] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex flex-col items-center justify-center gap-1 px-2 active:scale-95 transition-transform disabled:opacity-60">
+            {loading ? <Loader2 className="w-5 h-5 animate-spin text-zinc-400" /> : icon}
             <span className="text-[13px] font-black text-zinc-900 dark:text-white leading-tight">{label}</span>
             <span className="text-[10.5px] font-semibold text-zinc-400 leading-tight">{sub}</span>
         </button>
     );
 
-    if (open && picking) return (
+    if (mode === 'pick') return (
         <div className="mt-3 space-y-2">
             <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Marque o que vai mandar</p>
-            <div className="grid grid-cols-4 gap-2">
-                {[...items, { tipo: 'card', label: 'Card', url: '' }].map(g => {
-                    const on = picked.includes(g.tipo);
-                    const n = picked.indexOf(g.tipo) + 1;
-                    return (
-                        <button key={g.tipo} onClick={() => togglePick(g.tipo)} className="text-center">
-                            <div className={cn('relative aspect-square rounded-xl overflow-hidden border-2 bg-white flex items-center justify-center transition-colors', on ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
-                                {g.tipo === 'card' ? <IdCard className="w-7 h-7 text-mkr-600" />
-                                    : isVideoUrl(g.url) ? (
+            {items.length === 0 ? (
+                <p className="py-4 text-center text-sm font-bold text-zinc-400">{w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto'}</p>
+            ) : (
+                <div className="grid grid-cols-4 gap-2">
+                    {items.map(g => {
+                        const on = picked.includes(g.tipo);
+                        const n = picked.indexOf(g.tipo) + 1;
+                        return (
+                            <button key={g.tipo} onClick={() => togglePick(g.tipo)} className="text-center">
+                                <div className={cn('relative aspect-square rounded-xl overflow-hidden border-2 bg-white flex items-center justify-center transition-colors', on ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
+                                    {isVideoUrl(g.url) ? (
                                         <span className="relative block w-full h-full bg-black">
                                             <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
                                             <span className="absolute inset-0 flex items-center justify-center"><Play className="w-4 h-4 text-white fill-white drop-shadow" /></span>
                                         </span>
                                     ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
-                                <span className={cn('absolute top-1 right-1 w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-black',
-                                    on ? 'bg-mkr-600 border-mkr-600 text-white' : 'bg-white/90 border-zinc-300 text-transparent')}>
-                                    {on && fileOf(g.tipo) === undefined ? <Loader2 className="w-3 h-3 animate-spin" /> : n || ''}
-                                </span>
-                            </div>
-                            <p className={cn('mt-0.5 text-[10px] font-black truncate', on ? 'text-zinc-900 dark:text-white' : 'text-zinc-400')}>{g.label}</p>
-                        </button>
-                    );
-                })}
-            </div>
+                                    <span className={cn('absolute top-1 right-1 w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-black',
+                                        on ? 'bg-mkr-600 border-mkr-600 text-white' : 'bg-white/90 border-zinc-300 text-transparent')}>
+                                        {on && pickFiles[g.tipo] === undefined ? <Loader2 className="w-3 h-3 animate-spin" /> : n || ''}
+                                    </span>
+                                </div>
+                                <p className={cn('mt-0.5 text-[10px] font-black truncate', on ? 'text-zinc-900 dark:text-white' : 'text-zinc-400')}>{g.label}</p>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
             <div className="flex gap-2">
-                <button onClick={() => setPicking(false)} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
+                <button onClick={() => setMode('menu')} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
                 <button onClick={sendPicked} disabled={!picked.length || pickedLoading}
                     className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50 active:scale-95 transition-transform">
                     {pickedLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
-                    {picked.length ? `Mandar ${picked.length}` : 'Marque acima'}
+                    {picked.length ? `Enviar ${picked.length}` : 'Marque acima'}
                 </button>
             </div>
         </div>
     );
 
-    if (open) return (
+    if (mode === 'menu') return (
         <div className="mt-3 space-y-2">
             <div className="flex gap-2">
-                {option('Só a foto', 'a imagem da roda', <ImageIcon className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />, photo, w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto')}
-                {option('Card completo', 'foto + ficha técnica', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, card, 'Não foi possível montar o card')}
+                {bigOption('Fotos e vídeos', 'escolha quais mandar', <Images className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />, openPick)}
+                {bigOption('Card completo', 'foto principal + ficha', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, async () => {
+                    if (card) { if (await shareFile(card)) setMode('closed'); }
+                    else toast.error('Não foi possível montar o card');
+                }, card === undefined)}
             </div>
-            {items.length > 1 && (
-                <button onClick={() => setPicking(true)} className="w-full min-h-[3.25rem] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center gap-2 px-3 active:scale-95 transition-transform">
-                    <Images className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
-                    <span className="text-[13px] font-black text-zinc-900 dark:text-white">Escolher</span>
-                    <span className="text-[10.5px] font-semibold text-zinc-400">várias fotos e vídeos de uma vez</span>
-                </button>
-            )}
-            <button onClick={() => setOpen(false)} className="w-full h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
+            <button onClick={() => setMode('closed')} className="w-full h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
         </div>
     );
     return (
         <div className="mt-3 flex gap-2">
             <button onClick={onClose} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-700 dark:text-zinc-200">Fechar</button>
-            <button onClick={() => setOpen(true)} className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform">
+            <button onClick={() => setMode('menu')} className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform">
                 <Share2 className="w-4 h-4" /> Compartilhar
             </button>
         </div>

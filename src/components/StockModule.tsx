@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, IdCard, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, ChevronLeft, ChevronRight, IdCard, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
@@ -151,6 +151,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const zoomCardRef = useRef<HTMLDivElement>(null);
     // Fotos da roda ampliada: principal + etiqueta, real, caixa... (cadastradas no admin)
     const [zoomIdx, setZoomIdx] = useState(0);
+    const zoomTouchX = useRef<number | null>(null);
     useEffect(() => setZoomIdx(0), [zoom]);
     const galleryVersion = useSyncExternalStore(subscribePhotos, getPhotoVersion);
     const zoomGallery = useMemo(() => {
@@ -159,6 +160,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
         return list[0]?.tipo === 'principal' ? list : [{ tipo: 'principal', label: 'Principal', url: '' }, ...list];
     }, [zoom, galleryVersion]);
     const zoomExtra = zoomIdx > 0 ? zoomGallery[zoomIdx] : undefined;
+    const stepZoom = (d: number) => setZoomIdx(i => (i + d + zoomGallery.length) % zoomGallery.length);
     const [lines, setLines] = useState<string[]>(() => listParam('linha'));
     const [acabs, setAcabs] = useState<string[]>(() => listParam('acab'));
     // Situação: '' todas, 'em' só em linha, 'fora' só fora de linha (F.L)
@@ -1000,31 +1002,57 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setZoom(null)}
-                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-stretch sm:items-center justify-center sm:p-6 overflow-y-auto overscroll-contain"
                     >
                         <motion.div
                             initial={{ scale: 0.92 }}
                             animate={{ scale: 1 }}
                             exit={{ scale: 0.92 }}
-                            className="w-full max-w-sm sm:max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] p-5 shadow-2xl"
+                            className="w-full sm:max-w-md min-h-full sm:min-h-0 sm:my-auto bg-white dark:bg-zinc-900 sm:rounded-[28px] px-4 pt-[max(env(safe-area-inset-top),0.75rem)] sm:p-5 shadow-2xl flex flex-col"
                             onClick={e => e.stopPropagation()}
                         >
                             {/* O que vai na imagem do "Card completo" */}
                             <div ref={zoomCardRef}>
-                                {zoomExtra ? (
-                                    <div className={cn("w-full rounded-2xl border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")}>
-                                        {isVideoUrl(zoomExtra.url) ? (
-                                            <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
-                                        ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
-                                    </div>
-                                ) : (
-                                    <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
-                                )}
+                                {/* Foto: setas ou arrastar para o lado; altura acompanha a tela */}
+                                <div className="relative"
+                                    onTouchStart={e => { zoomTouchX.current = e.touches[0].clientX; }}
+                                    onTouchEnd={e => {
+                                        const x0 = zoomTouchX.current; zoomTouchX.current = null;
+                                        if (x0 == null || zoomGallery.length < 2) return;
+                                        const dx = e.changedTouches[0].clientX - x0;
+                                        if (Math.abs(dx) > 40) stepZoom(dx < 0 ? 1 : -1);
+                                    }}>
+                                    {zoomExtra ? (
+                                        <div className={cn("w-full h-[clamp(170px,30svh,340px)] rounded-2xl border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white")}>
+                                            {isVideoUrl(zoomExtra.url) ? (
+                                                <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
+                                            ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
+                                        </div>
+                                    ) : (
+                                        <WheelPhoto wheel={zoom} className="w-full h-[clamp(170px,30svh,340px)]" />
+                                    )}
+                                    {zoomGallery.length > 1 && (
+                                        <>
+                                            <button data-share-hide aria-label="Foto anterior" onClick={() => stepZoom(-1)}
+                                                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-700 shadow flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-90 transition-transform">
+                                                <ChevronLeft className="w-5 h-5" />
+                                            </button>
+                                            <button data-share-hide aria-label="Próxima foto" onClick={() => stepZoom(1)}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-700 shadow flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-90 transition-transform">
+                                                <ChevronRight className="w-5 h-5" />
+                                            </button>
+                                            {/* Tela baixa: bolinhas no lugar das miniaturas */}
+                                            <div data-share-hide className="absolute bottom-2 inset-x-0 flex justify-center gap-1.5 pointer-events-none [@media(min-height:780px)]:hidden">
+                                                {zoomGallery.map((g, i) => <span key={g.tipo} className={cn('h-1.5 rounded-full transition-all', zoomIdx === i ? 'w-4 bg-mkr-600' : 'w-1.5 bg-zinc-400/70')} />)}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
                                 {zoomGallery.length > 1 && (
-                                    <div data-share-hide className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
+                                    <div data-share-hide className="mt-2.5 hidden [@media(min-height:780px)]:flex gap-2 overflow-x-auto pb-0.5">
                                         {zoomGallery.map((g, i) => (
                                             <button key={g.tipo} onClick={() => setZoomIdx(i)} title={g.label} aria-label={g.label} className="shrink-0">
-                                                <div className={cn('w-16 h-16 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
+                                                <div className={cn('w-12 h-12 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
                                                     {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : isVideoUrl(g.url) ? (
                                                         <span className="relative block w-full h-full bg-black">
                                                             <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
@@ -1036,14 +1064,15 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                         ))}
                                     </div>
                                 )}
-                                <p className="mt-4 text-[15px] font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
+                                <p className="mt-3 text-[14px] font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
                                 <p data-share-hide className="text-xs font-mono text-zinc-400 mt-1">{zoom.codigo}</p>
-                                <div className="h-1" />
                                 <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
                                 <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
-                            <p className="mt-4 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
-                            <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            {/* Botões sempre à mão no rodapé */}
+                            <div className="sticky bottom-0 mt-auto -mx-4 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] bg-white dark:bg-zinc-900 sm:static sm:mx-0 sm:px-0 sm:pb-0">
+                                <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            </div>
                         </motion.div>
                     </motion.div>
                 )}

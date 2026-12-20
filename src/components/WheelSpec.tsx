@@ -19,14 +19,14 @@ const BasicsRow: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
         <div className="space-y-2">
             <div className="grid grid-cols-3 gap-2">
                 {items.map(i => (
-                    <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1 py-2.5 flex flex-col items-center justify-center text-center min-w-0">
+                    <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1 py-2 flex flex-col items-center justify-center text-center min-w-0">
                         <p className="text-[16px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{i.value}</p>
                         <p className="mt-1.5 text-[9px] font-black uppercase tracking-[0.04em] text-zinc-400 leading-tight">{i.label}</p>
                     </div>
                 ))}
             </div>
             {/* Acabamento numa barra inteira, para o nome caber sem quebrar */}
-            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2.5 flex flex-col items-center justify-center text-center min-w-0">
+            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2 flex flex-col items-center justify-center text-center min-w-0">
                 <p className="text-[16px] font-black tracking-tight text-zinc-900 dark:text-white leading-tight">
                     {nome || w.acabamento || '—'}{temSigla && <span className="ml-1.5 text-zinc-400">({w.acabSigla})</span>}
                 </p>
@@ -142,14 +142,14 @@ export const SpecPanel: React.FC<{
 
     const card = 'rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1.5 pt-2.5 pb-2 flex flex-col items-center text-center min-w-0';
     const label = 'mt-auto pt-1 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight';
-    const ico = 'w-9 h-9 shrink-0 text-mkr-600 dark:text-red-400';
+    const ico = 'w-7 h-7 shrink-0 text-mkr-600 dark:text-red-400';
     const anelMm = spec?.cubo_tipo === 'anel' ? medidaAnel(spec.aneis) : null;
     const anel = spec?.cubo_tipo === 'anel' && spec.aneis
         ? (anelMm != null ? `${spec.cubo != null ? mm(spec.cubo) + ' → ' : ''}${mm(anelMm)}` : spec.aneis.trim()) : '';
     const corAnel = corDe(rings, anelMm);
 
     return (
-        <section data-share-hide={filled ? undefined : true} className="relative mt-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-2">
+        <section data-share-hide={filled ? undefined : true} className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-2">
             {canEdit && (
                 <button data-share-hide onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', 'ml-auto')}>
                     <Pencil className="w-3 h-3" /> {filled ? 'Editar ficha' : 'Preencher'}
@@ -162,7 +162,7 @@ export const SpecPanel: React.FC<{
                     <div className="grid grid-cols-3 gap-2">
                         {/* Cubo e furação, como a legenda do catálogo */}
                         <div className={card}>
-                            <HubBadge furos={Number(w.furacao[0])} className="w-9 h-9" />
+                            <HubBadge furos={Number(w.furacao[0])} className="w-7 h-7" />
                             {/* A furação já está na linha de cima: aqui só o cubo */}
                             {spec.cubo != null ? (
                                 <p className="mt-1.5 text-[15px] font-black text-zinc-900 dark:text-white leading-none border-b-2 border-orange-500 pb-0.5 whitespace-nowrap">{mm(spec.cubo)} mm</p>

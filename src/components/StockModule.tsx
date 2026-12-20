@@ -1002,13 +1002,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setZoom(null)}
-                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-stretch sm:items-center justify-center sm:p-6 overflow-y-auto overscroll-contain"
+                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center px-3 py-[max(env(safe-area-inset-top),0.75rem)] sm:p-6 overflow-y-auto overscroll-contain"
                     >
                         <motion.div
                             initial={{ scale: 0.92 }}
                             animate={{ scale: 1 }}
                             exit={{ scale: 0.92 }}
-                            className="w-full sm:max-w-md min-h-full sm:min-h-0 sm:my-auto bg-white dark:bg-zinc-900 sm:rounded-[28px] px-4 pt-[max(env(safe-area-inset-top),0.75rem)] sm:p-5 shadow-2xl flex flex-col"
+                            className="w-full max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] px-4 pt-4 sm:px-5 sm:pt-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
                             {/* O que vai na imagem do "Card completo" */}
@@ -1072,7 +1072,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                 <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
                             {/* Botões sempre à mão no rodapé */}
-                            <div className="sticky bottom-0 mt-auto -mx-4 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] bg-white dark:bg-zinc-900 sm:static sm:mx-0 sm:px-0 sm:pb-0">
+                            <div className="sticky bottom-0 -mx-4 px-4 pb-4 sm:-mx-5 sm:px-5 sm:pb-5 rounded-b-[28px] bg-white dark:bg-zinc-900">
                                 <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
                             </div>
                         </motion.div>

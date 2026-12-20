@@ -961,23 +961,24 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 onMode={setMode}
                 // Com preços sempre (também no modo visita, que esconde os preços da tela)
                 onDownloadCsv={rows ? () => downloadReportCsv(wheelsFromSnapshot(rows, priceData?.manual ?? {}, priceData?.pdf ?? {})) : undefined}
+                // Catálogo de rodas no estilo do catálogo do Canva, com o que está na lista (busca e filtros valem)
                 onDownloadPdf={rows ? async () => {
-                    if (kind !== 'roda' || !results.some(w => (w.qty.PR || 0) + (w.qty.SC || 0) > 0)) {
+                    if (kind !== 'roda' || !results.some(w => (w.qty.PR || 0) + (w.qty.SC || 0) + (w.qty.SP || 0) > 0)) {
                         toast.error('Nenhuma roda com estoque na lista para o catálogo.');
                         return;
                     }
                     setProfileOpen(false);
-                    const id = toast.loading('Gerando o PDF…');
+                    const id = toast.loading('Gerando o catálogo…');
                     try {
-                        const { downloadStockPdf } = await import('../utils/stockPdf');
-                        await downloadStockPdf(results, {
-                            prices: showPrices,
-                            onProgress: (d, t) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
+                        const { downloadWheelCatalogPdf } = await import('../utils/wheelCatalogPdf');
+                        await downloadWheelCatalogPdf(results, {
+                            specs,
+                            onProgress: (d, t) => toast.loading(`Gerando o catálogo… fotos ${d} de ${t}`, { id }),
                         });
-                        toast.success('PDF baixado', { id });
+                        toast.success('Catálogo baixado', { id });
                     } catch (err) {
                         console.error(err);
-                        toast.error('Não deu para gerar o PDF.', { id });
+                        toast.error('Não deu para gerar o catálogo.', { id });
                     }
                 } : undefined}
                 // Catálogo de pneus: todos os pneus com estoque, sem preço, com a ficha

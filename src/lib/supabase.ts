@@ -1740,21 +1740,24 @@ export async function deletePhotoOverrideMany(codigos: string[]) {
     return true;
 }
 
-/** Vídeo da roda: vai como está (sem compactar), na pasta videos/ do bucket de fotos */
-export async function uploadVideoToStorage(file: File): Promise<string | null> {
-    if (USE_LOCAL_DB) return null;
-    try {
-        const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
-        const base = (file.name.replace(/\.[^.]+$/, '') || 'video').normalize('NFD').replace(/[^\w-]/g, '').slice(0, 40) || 'video';
-        const path = `videos/${Date.now()}_${base}.${ext}`;
-        const { error } = await supabase.storage.from('fotos')
-            .upload(path, file, { cacheControl: '3600', contentType: file.type || 'video/mp4', upsert: false });
-        if (error) throw error;
-        return supabase.storage.from('fotos').getPublicUrl(path).data.publicUrl;
-    } catch (error) {
+/**
+ * Vídeo da roda: vai como está (sem compactar), na mesma pasta uploads/ das fotos
+ * (é a única pasta do bucket que aceita envio sem login). Lança o erro do Supabase se falhar.
+ */
+export async function uploadVideoToStorage(file: File): Promise<string> {
+    if (USE_LOCAL_DB) throw new Error('Sem Supabase configurado.');
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+    const base = (file.name.replace(/\.[^.]+$/, '') || 'video').normalize('NFD').replace(/[^\w-]/g, '').slice(0, 40) || 'video';
+    const path = `uploads/${Date.now()}_video_${base}.${ext}`;
+    const { error } = await supabase.storage.from('fotos')
+        .upload(path, file, { cacheControl: '3600', contentType: file.type || 'video/mp4', upsert: false });
+    if (error) {
         console.error('Erro ao enviar vídeo:', error);
-        return null;
+        throw new Error(/mime|type/i.test(error.message)
+            ? 'O Supabase não aceita vídeo na pasta de fotos. Em Storage › fotos › Edit bucket, libere vídeos (ou deixe os tipos em branco).'
+            : `O Supabase recusou o vídeo: ${error.message}`);
     }
+    return supabase.storage.from('fotos').getPublicUrl(path).data.publicUrl;
 }
 
 export async function uploadPhotoToStorage(file: Blob, fileName: string): Promise<string | null> {

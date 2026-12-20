@@ -203,7 +203,7 @@ export const WheelPhotosModal: React.FC<{
         <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/70 sm:p-4" onClick={onClose}>
             <div
                 onClick={e => e.stopPropagation()}
-                className="w-full max-w-3xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
+                className="w-full max-w-3xl md:max-w-6xl max-h-[95vh] sm:max-h-[90vh] md:h-[88vh] overflow-hidden bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
             >
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -215,7 +215,8 @@ export const WheelPhotosModal: React.FC<{
                     <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><X className="w-5 h-5" /></button>
                 </div>
 
-                <div className="overflow-y-auto p-4 space-y-5">
+                <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden md:grid md:grid-cols-[minmax(0,1fr)_380px]">
+                <div className="p-4 space-y-5 md:overflow-y-auto">
                     {/* 1. Os espaços de foto desta roda */}
                     <section>
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Fotos desta roda · toque para trocar</p>
@@ -223,9 +224,9 @@ export const WheelPhotosModal: React.FC<{
                             {slots.map(s => {
                                 const url = s.tipo === slot && pending ? pending : currentUrl(me, s.tipo);
                                 return (
-                                    <button key={s.tipo} onClick={() => pickSlot(s.tipo)} className="shrink-0 w-16 text-center">
+                                    <button key={s.tipo} onClick={() => pickSlot(s.tipo)} className="shrink-0 w-16 md:w-24 text-center">
                                         <div className={cn(
-                                            'w-16 h-16 rounded-xl overflow-hidden flex items-center justify-center bg-white dark:bg-slate-800 border-2 transition-all',
+                                            'w-16 h-16 md:w-24 md:h-24 rounded-xl overflow-hidden flex items-center justify-center bg-white dark:bg-slate-800 border-2 transition-all',
                                             slot === s.tipo ? 'border-indigo-500 ring-2 ring-indigo-500/30' : url ? 'border-slate-200 dark:border-slate-700' : 'border-dashed border-slate-300 dark:border-slate-600'
                                         )}>
                                             {url
@@ -236,8 +237,8 @@ export const WheelPhotosModal: React.FC<{
                                     </button>
                                 );
                             })}
-                            <button onClick={addOther} className="shrink-0 w-16 text-center">
-                                <div className="w-16 h-16 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center text-slate-400 hover:border-indigo-400 hover:text-indigo-500">
+                            <button onClick={addOther} className="shrink-0 w-16 md:w-24 text-center">
+                                <div className="w-16 h-16 md:w-24 md:h-24 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center text-slate-400 hover:border-indigo-400 hover:text-indigo-500">
                                     <Plus className="w-6 h-6" />
                                 </div>
                                 <p className="mt-1 text-[11px] font-black text-slate-400">Mais uma</p>
@@ -261,7 +262,7 @@ export const WheelPhotosModal: React.FC<{
                                 </button>
                             )}
                         </div>
-                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                        <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-4 lg:grid-cols-5 gap-2">
                             <label className={cn(
                                 'aspect-square rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer text-center p-1',
                                 uploading ? 'border-slate-300 opacity-60 cursor-wait' : 'border-indigo-300 dark:border-indigo-800 hover:border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20'
@@ -286,8 +287,10 @@ export const WheelPhotosModal: React.FC<{
                         </div>
                     </section>
 
-                    {/* 3. Em quais rodas vale */}
-                    <section>
+                </div>
+
+                    {/* 3. Em quais rodas vale (no PC: coluna da direita, sempre à vista) */}
+                    <section className="px-4 pb-4 md:p-4 md:overflow-y-auto md:border-l md:border-slate-200 md:dark:border-slate-800 md:bg-slate-50/70 md:dark:bg-slate-950/40">
                         <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Vale para · {markedItems.length} marcada{markedItems.length !== 1 && 's'}</p>
                             {siblings.length > 1 && (
@@ -304,7 +307,7 @@ export const WheelPhotosModal: React.FC<{
                                 </div>
                             )}
                         </div>
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
                             {siblings.map(s => {
                                 const url = currentUrl(s, slot);
                                 const on = marked.has(s.codigo);

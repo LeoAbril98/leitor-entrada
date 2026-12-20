@@ -5,7 +5,7 @@ import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings,
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
-import { getPhotoVersion, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
+import { getExtraPhotosOf, getPhotoVersion, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, hiddenFromStock, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FINISH_NAMES } from '../utils/finishes';
@@ -1298,6 +1298,18 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; tit
     </button>
 );
 
+/** No card: avisa que a roda tem mais fotos (etiqueta, real, caixa...) para ver na foto ampliada */
+const MorePhotosBadge: React.FC<{ codigo: string }> = ({ codigo }) => {
+    useSyncExternalStore(subscribePhotos, getPhotoVersion);
+    const n = getExtraPhotosOf(codigo).length;
+    if (!n) return null;
+    return (
+        <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-full bg-zinc-900/80 text-white text-[10px] font-black px-1.5 py-0.5 shadow pointer-events-none">
+            <Images className="w-3 h-3" />+{n}
+        </span>
+    );
+};
+
 export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = ({ wheel, className }) => {
     // Refaz quando as fotos trocadas no admin chegam (elas carregam depois da lista)
     const photosVersion = useSyncExternalStore(subscribePhotos, getPhotoVersion);
@@ -1431,6 +1443,7 @@ const WheelCard: React.FC<WheelCardProps> = React.memo(({ wheel: w, focus, clien
             aria-label={selecting ? `Selecionar ${w.descricao}` : `Ampliar foto de ${w.descricao}`}
         >
             <WheelPhoto wheel={w} className="w-[100px] h-[100px] sm:w-[108px] sm:h-[108px]" />
+            {!selecting && <MorePhotosBadge codigo={w.codigo} />}
             {selecting && (
                 <span className={cn(
                     'absolute top-1.5 left-1.5 w-7 h-7 rounded-full border-2 flex items-center justify-center shadow-md transition-colors',

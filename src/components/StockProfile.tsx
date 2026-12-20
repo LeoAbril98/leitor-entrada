@@ -208,7 +208,7 @@ export const ProfileSheet: React.FC<{
                     onClick={onDownloadPdf}
                     className="mb-2 w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
                 >
-                    <FileDown className="w-4 h-4" /> Baixar PDF com fotos
+                    <FileDown className="w-4 h-4" /> Gerar catálogo de rodas
                 </button>
             )}
             {onDownloadTireCatalog && (
@@ -216,7 +216,7 @@ export const ProfileSheet: React.FC<{
                     onClick={onDownloadTireCatalog}
                     className="mb-2 w-full h-12 rounded-2xl bg-mkr-600 dark:bg-zinc-800 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
                 >
-                    <FileDown className="w-4 h-4" /> Catálogo de pneus (PDF)
+                    <FileDown className="w-4 h-4" /> Gerar catálogo de pneus
                 </button>
             )}
             <button
@@ -225,7 +225,7 @@ export const ProfileSheet: React.FC<{
             >
                 <Download className="w-4 h-4" /> Baixar CSV do estoque
             </button>
-            <p className="mt-1.5 text-[12px] font-semibold text-zinc-400 leading-snug">O PDF leva o que está na lista agora (busca e filtros valem). O CSV sai no formato do relatório RGM568, com todo o estoque.</p>
+            <p className="mt-1.5 text-[12px] font-semibold text-zinc-400 leading-snug">O catálogo de rodas leva o que está na lista agora (busca e filtros valem); o de pneus, todos os pneus com estoque. O CSV sai no formato do relatório RGM568, com todo o estoque.</p>
         </section>
     ) : null;
 

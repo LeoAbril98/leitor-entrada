@@ -963,7 +963,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 onDownloadCsv={rows ? () => downloadReportCsv(wheelsFromSnapshot(rows, priceData?.manual ?? {}, priceData?.pdf ?? {})) : undefined}
                 onDownloadPdf={rows ? async () => {
                     if (kind !== 'roda' || !results.some(w => (w.qty.PR || 0) + (w.qty.SC || 0) > 0)) {
-                        toast.error('Nenhuma roda com estoque na lista para o PDF.');
+                        toast.error('Nenhuma roda com estoque na lista para o catálogo.');
                         return;
                     }
                     setProfileOpen(false);

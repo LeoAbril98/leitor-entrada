@@ -1721,6 +1721,16 @@ export async function deleteExtraPhoto(codigos: string[], tipo: string) {
     return true;
 }
 
+/** Nova ordem das fotos extras (tipo → ordem) nas rodas dadas */
+export async function setExtraPhotoOrder(codigos: string[], ordens: { tipo: string; ordem: number }[]) {
+    if (USE_LOCAL_DB) return true;
+    const results = await Promise.all(ordens.map(o =>
+        supabase.from('rodas_fotos').update({ ordem: o.ordem, updated_at: new Date().toISOString() }).in('codigo', codigos).eq('tipo', o.tipo)));
+    const failed = results.find(r => r.error);
+    if (failed) { console.error('Erro ao reordenar fotos:', failed.error); return false; }
+    return true;
+}
+
 /** Foto principal escolhida para várias rodas de uma vez (uma linha por código em photo_overrides) */
 export async function savePhotoOverrideMany(items: { codigo: string; model: string; finish: string }[], photo_url: string) {
     if (USE_LOCAL_DB) return true;

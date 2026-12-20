@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
-import { Camera, Check, Images, Loader2, Play, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Camera, Check, ChevronLeft, ChevronRight, Images, Star, Loader2, Play, Plus, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
     deleteExtraPhoto,
@@ -8,6 +8,7 @@ import {
     getExtraPhotos,
     getPhotoOverrides,
     saveExtraPhoto,
+    setExtraPhotoOrder,
     savePhotoOverrideMany,
     uploadPhotoToStorage,
     uploadVideoToStorage,
@@ -260,6 +261,34 @@ export const WheelPhotosModal: React.FC<{
         setBusy(false);
     };
 
+    // Organizar: as fotos/vídeos extras já salvos desta roda, na ordem em que aparecem
+    const savedExtras = getExtraPhotosOf(me.codigo).filter(p => !PHOTO_SLOTS.some(s => s.tipo === p.tipo));
+    const posInExtras = savedExtras.findIndex(p => p.tipo === slot);
+    const slotUrl = currentUrl(me, slot);
+
+    const move = async (dir: -1 | 1) => {
+        const j = posInExtras + dir;
+        if (posInExtras < 0 || j < 0 || j >= savedExtras.length) return;
+        const order = savedExtras.map(p => p.tipo);
+        [order[posInExtras], order[j]] = [order[j], order[posInExtras]];
+        setBusy(true);
+        // Vale para esta roda e para as marcadas que têm as mesmas fotos
+        const codes = [...new Set([me.codigo, ...markedItems.map(m => m.codigo)])];
+        const ok = await setExtraPhotoOrder(codes, order.map((tipo, i) => ({ tipo, ordem: 10 + i })));
+        if (ok) await reload(); else toast.error('Erro ao mudar a ordem.');
+        setBusy(false);
+    };
+
+    const makeMain = async () => {
+        if (!slotUrl || isVideoUrl(slotUrl) || !markedItems.length) return;
+        setBusy(true);
+        if (await savePhotoOverrideMany(markedItems, slotUrl)) {
+            await reload();
+            toast.success(`Virou a principal em ${markedItems.length} roda${markedItems.length > 1 ? 's' : ''}.`);
+        } else toast.error('Erro ao salvar a principal.');
+        setBusy(false);
+    };
+
     const slotHasPhotoMarked = markedItems.some(m => currentUrl(m, slot));
 
     return (
@@ -311,6 +340,22 @@ export const WheelPhotosModal: React.FC<{
                                 <p className="mt-1 text-[11px] font-black text-slate-400">Mais</p>
                             </button>
                         </div>
+                        {posInExtras >= 0 && !pending && (
+                            <div className="mt-3 flex items-center gap-2 flex-wrap rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-2 py-2">
+                                <span className="text-[11px] font-black text-slate-500 mr-auto pl-1">{labelOf(slot)}</span>
+                                <button disabled={busy || posInExtras === 0} onClick={() => move(-1)} className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-200 flex items-center gap-1 disabled:opacity-30 active:scale-95">
+                                    <ChevronLeft className="w-4 h-4" /> Antes
+                                </button>
+                                <button disabled={busy || posInExtras === savedExtras.length - 1} onClick={() => move(1)} className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-200 flex items-center gap-1 disabled:opacity-30 active:scale-95">
+                                    Depois <ChevronRight className="w-4 h-4" />
+                                </button>
+                                {slotUrl && !isVideoUrl(slotUrl) && (
+                                    <button disabled={busy} onClick={makeMain} className="h-9 px-3 rounded-lg bg-indigo-600 text-white text-[11px] font-black flex items-center gap-1 active:scale-95">
+                                        <Star className="w-3.5 h-3.5" /> Usar como principal
+                                    </button>
+                                )}
+                            </div>
+                        )}
                         {legacyGroup && (
                             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 px-3 py-2">
                                 <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Tem uma foto antiga de "grupo" valendo para todo {me.model} {me.finish} sem foto própria.</p>

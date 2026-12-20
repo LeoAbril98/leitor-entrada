@@ -1000,13 +1000,13 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setZoom(null)}
-                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto"
+                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
                     >
                         <motion.div
                             initial={{ scale: 0.92 }}
                             animate={{ scale: 1 }}
                             exit={{ scale: 0.92 }}
-                            className="w-full max-w-sm my-auto bg-white dark:bg-zinc-900 rounded-[28px] p-5 shadow-2xl"
+                            className="w-full max-w-sm sm:max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] p-4 sm:p-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
                             {/* O que vai na imagem do "Card completo" */}

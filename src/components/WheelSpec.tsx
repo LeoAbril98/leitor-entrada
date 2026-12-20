@@ -15,9 +15,9 @@ const BasicsRow: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
         { label: 'ET', value: w.et || '—' },
     ];
     return (
-        <div className="grid grid-cols-[1fr_1fr_0.7fr_1.6fr] gap-1.5">
+        <div className="grid grid-cols-[1fr_1.4fr_0.6fr_1.35fr] gap-1.5">
             {items.map(i => (
-                <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1.5 py-2 flex flex-col items-center justify-center text-center min-w-0">
+                <div key={i.label} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-1 py-2 flex flex-col items-center justify-center text-center min-w-0">
                     <p className="text-[15px] font-black tracking-tight text-zinc-900 dark:text-white leading-none whitespace-nowrap">{i.value}</p>
                     <p className="mt-1.5 text-[9px] font-black uppercase tracking-[0.02em] text-zinc-400 leading-tight">{i.label}</p>
                 </div>

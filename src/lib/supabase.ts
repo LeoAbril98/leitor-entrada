@@ -1689,6 +1689,57 @@ export async function deletePhotoOverride(params: { model?: string; finish?: str
     }
 }
 
+/** Fotos extras das rodas (supabase/rodas_fotos.sql): etiqueta, foto real, na caixa e outras. */
+export interface ExtraPhoto { codigo: string; tipo: string; url: string; ordem: number }
+
+export async function getExtraPhotos(): Promise<ExtraPhoto[]> {
+    if (USE_LOCAL_DB) return [];
+    try {
+        const { data, error } = await supabase.from('rodas_fotos').select('codigo, tipo, url, ordem').limit(20000);
+        if (error) throw error;
+        return (data || []) as ExtraPhoto[];
+    } catch (err) {
+        console.warn('Fotos extras indisponíveis (rodou rodas_fotos.sql?):', err);
+        return [];
+    }
+}
+
+/** Grava a mesma foto extra (mesmo tipo) em várias rodas de uma vez */
+export async function saveExtraPhoto(codigos: string[], tipo: string, url: string, ordem: number) {
+    if (USE_LOCAL_DB) return true;
+    const now = new Date().toISOString();
+    const { error } = await supabase.from('rodas_fotos')
+        .upsert(codigos.map(codigo => ({ codigo, tipo, url, ordem, updated_at: now })), { onConflict: 'codigo,tipo' });
+    if (error) { console.error('Erro ao salvar foto extra:', error); return false; }
+    return true;
+}
+
+export async function deleteExtraPhoto(codigos: string[], tipo: string) {
+    if (USE_LOCAL_DB) return true;
+    const { error } = await supabase.from('rodas_fotos').delete().in('codigo', codigos).eq('tipo', tipo);
+    if (error) { console.error('Erro ao remover foto extra:', error); return false; }
+    return true;
+}
+
+/** Foto principal escolhida para várias rodas de uma vez (uma linha por código em photo_overrides) */
+export async function savePhotoOverrideMany(items: { codigo: string; model: string; finish: string }[], photo_url: string) {
+    if (USE_LOCAL_DB) return true;
+    const now = new Date().toISOString();
+    const { error } = await supabase.from('photo_overrides').upsert(
+        items.map(i => ({ model: i.model, finish: i.finish, photo_url, item_codigo: i.codigo, updated_at: now })),
+        { onConflict: 'model, finish, item_codigo' }
+    );
+    if (error) { console.error('Erro ao salvar fotos:', error); return false; }
+    return true;
+}
+
+export async function deletePhotoOverrideMany(codigos: string[]) {
+    if (USE_LOCAL_DB) return true;
+    const { error } = await supabase.from('photo_overrides').delete().in('item_codigo', codigos);
+    if (error) { console.error('Erro ao remover fotos:', error); return false; }
+    return true;
+}
+
 export async function uploadPhotoToStorage(file: Blob, fileName: string): Promise<string | null> {
     if (USE_LOCAL_DB) return "https://placehold.co/400x400?text=Upload+Simulado";
     try {

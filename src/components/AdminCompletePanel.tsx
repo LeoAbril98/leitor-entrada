@@ -47,10 +47,7 @@ import cloudSyncAnimation from '../assets/cloud-sync.json';
 import { cn } from '../utils';
 import LinkedItemsTable, { LinkedItem, LinkedItemLink } from './LinkedItemsTable';
 import {
-    getPhotoOverrides,
     loadPedidosFabrica,
-    savePhotoOverride,
-    uploadPhotoToStorage,
     getGlobalTags,
     addGlobalTag,
     deleteGlobalTag,
@@ -83,12 +80,11 @@ import {
 } from '../lib/supabase';
 import {
     getModelAndFinish,
-    getWheelPhotoUrl,
-    photoMap,
-    setPhotoOverrides
+    getWheelPhotoUrl
 } from '../utils/photoUtils';
 import { finishFromCode } from '../utils/finishes';
 import { SketchModal } from './SketchModal';
+import { WheelPhotosModal } from './WheelPhotosModal';
 import { AudioRecorderModal } from './AudioRecorderModal';
 import { AudioPlayerModal } from './AudioPlayerModal';
 import { saveSketch, getSketch, getAllSketches, deleteSketch, saveAudio, getAudio, getAllAudioKeys, deleteAudio } from '../lib/sketchStore';
@@ -130,10 +126,8 @@ interface UploadSlot {
 }
 
 interface PhotoTarget {
-    model: string;
-    finish: string;
-    description: string;
     codigo: string;
+    descricao: string;
 }
 
 interface MissingImportItem {
@@ -410,44 +404,6 @@ const readWorkbookAs2DArray = async (file: File): Promise<unknown[][]> => {
     return XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: true });
 };
 
-const compressImage = (file: File, maxWidth = 800, maxHeight = 800, quality = 0.7): Promise<Blob> => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target?.result as string;
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                let { width, height } = img;
-
-                if (width > height && width > maxWidth) {
-                    height = Math.round((height * maxWidth) / width);
-                    width = maxWidth;
-                } else if (height > maxHeight) {
-                    width = Math.round((width * maxHeight) / height);
-                    height = maxHeight;
-                }
-
-                canvas.width = width;
-                canvas.height = height;
-
-                const ctx = canvas.getContext('2d');
-                if (!ctx) {
-                    reject(new Error('Canvas 2D context not available'));
-                    return;
-                }
-
-                ctx.imageSmoothingEnabled = true;
-                ctx.imageSmoothingQuality = 'high';
-                ctx.drawImage(img, 0, 0, width, height);
-                canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Canvas blob conversion failed')), 'image/jpeg', quality);
-            };
-            img.onerror = reject;
-        };
-        reader.onerror = reject;
-    });
-};
 
 const loadUploadSummaries = (): Record<string, UploadSummary> => {
     try {
@@ -608,8 +564,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     const [activeSettingsTab, setActiveSettingsTab] = useState<'vinculos' | 'regras' | 'tags' | 'custo'>('vinculos');
     const [itemCosts, setItemCosts] = useState<Record<string, number>>({});
     const [itemCostsSearchQuery, setItemCostsSearchQuery] = useState('');
-    const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
-    const [isPhotoUploading, setIsPhotoUploading] = useState(false);
     const [importReport, setImportReport] = useState<ImportReport | null>(null);
     const [uploadSummaries, setUploadSummaries] = useState<Record<string, UploadSummary>>(loadUploadSummaries);
     const [codeMappings, setCodeMappings] = useState<Record<string, string>>(loadCodeMappings);
@@ -623,7 +577,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     const [resetUploadSlot, setResetUploadSlot] = useState<UploadSlot | null>(null);
     const [expandedMobileCode, setExpandedMobileCode] = useState<string | null>(null);
     const [photoTarget, setPhotoTarget] = useState<PhotoTarget | null>(null);
-    const [availablePhotos, setAvailablePhotos] = useState<string[]>([]);
     const [lastUploads, setLastUploads] = useState<Record<string, string>>({});
     const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(() => localStorage.getItem(CLOUD_SYNC_STATUS_STORAGE_KEY));
     const [globalTags, setGlobalTags] = useState<string[]>([]);
@@ -1917,69 +1870,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             return;
         }
 
-        const { modelCode, finishAbbr: descFinish } = getModelAndFinish(descricao);
-        const finishAbbr = finishFromCode(codigo, modelCode) || descFinish;
-        const modelPhotos = (photoMap as Record<string, Record<string, string>>)[modelCode] || {};
-
-        setPhotoTarget({
-            model: modelCode,
-            finish: finishAbbr,
-            description: descricao,
-            codigo
-        });
-        setAvailablePhotos(Object.values(modelPhotos));
-        setIsPhotoModalOpen(true);
-    };
-
-    const savePhotoSelection = async (url: string, scope: 'item' | 'model') => {
-        if (!photoTarget) return;
-
-        const success = await savePhotoOverride(
-            photoTarget.model,
-            photoTarget.finish,
-            url,
-            scope === 'item' ? photoTarget.codigo : undefined
-        );
-
-        if (!success) {
-            toast.error('Erro ao salvar foto.');
-            return;
-        }
-
-        const overrides = await getPhotoOverrides();
-        setPhotoOverrides(overrides);
-        setRows((current) => [...current]);
-        setDraft((current) => ({ ...current }));
-        setIsPhotoModalOpen(false);
-        toast.success(scope === 'item' ? 'Foto salva apenas para este item.' : 'Foto salva para o grupo.');
-    };
-
-    const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-
-        setIsPhotoUploading(true);
-        const toastId = toast.loading('Compactando imagem...');
-
-        try {
-            const compressedBlob = await compressImage(file, 800, 800, 0.7);
-            toast.loading('Enviando foto...', { id: toastId });
-
-            const publicUrl = await uploadPhotoToStorage(compressedBlob, file.name);
-            if (!publicUrl) {
-                toast.error('Falha no upload da foto.', { id: toastId });
-                return;
-            }
-
-            setAvailablePhotos((current) => [publicUrl, ...current]);
-            toast.success('Foto enviada. Escolha onde aplicar.', { id: toastId });
-        } catch (error) {
-            console.error(error);
-            toast.error('Erro ao processar imagem.', { id: toastId });
-        } finally {
-            setIsPhotoUploading(false);
-            event.currentTarget.value = '';
-        }
+        setPhotoTarget({ codigo, descricao });
     };
 
     const saveDraft = () => {
@@ -4495,120 +4386,16 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
                 </div>
             )}
 
-            {isPhotoModalOpen && photoTarget && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-4xl max-h-[90vh] overflow-hidden bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
-                    >
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                    <Camera className="w-5 h-5 text-indigo-500" />
-                                    Personalizar Foto
-                                </h2>
-                                <p className="mt-1 text-xs font-bold text-slate-400 uppercase tracking-widest">
-                                    {photoTarget.codigo} - {photoTarget.model} {photoTarget.finish}
-                                </p>
-                            </div>
-                            <button onClick={() => setIsPhotoModalOpen(false)} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="p-5 overflow-y-auto">
-                            <div className="grid grid-cols-1 md:grid-cols-[260px_1fr] gap-5 mb-5">
-                                <div>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Foto atual</p>
-                                    <div className="aspect-square rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-                                        <img
-                                            src={getWheelPhotoUrl(photoTarget.description, photoTarget.codigo)}
-                                            alt="Foto atual"
-                                            className="w-full h-full object-cover"
-                                            onError={(event) => (event.currentTarget.src = 'https://placehold.co/300x300/e2e8f0/64748b?text=SEM+FOTO')}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col justify-center gap-4">
-                                    <div className="bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-lg border border-indigo-100 dark:border-indigo-900/30">
-                                        <p className="text-xs text-indigo-700 dark:text-indigo-300 font-bold leading-relaxed">
-                                            Escolha uma foto abaixo ou envie uma nova. Depois aplique apenas no código {photoTarget.codigo} ou em todo o grupo {photoTarget.model} {photoTarget.finish}.
-                                        </p>
-                                    </div>
-
-                                    <label
-                                        className={cn(
-                                            'flex flex-col items-center justify-center gap-2 p-5 border-2 border-dashed rounded-lg cursor-pointer transition-all',
-                                            isPhotoUploading
-                                                ? 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/30 cursor-not-allowed'
-                                                : 'border-indigo-200 dark:border-indigo-900/50 hover:border-indigo-500 bg-indigo-50/20 dark:bg-indigo-950/10'
-                                        )}
-                                    >
-                                        {isPhotoUploading ? (
-                                            <>
-                                                <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
-                                                <span className="text-xs font-black text-indigo-600 uppercase tracking-widest">Enviando...</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Upload className="w-6 h-6 text-indigo-600" />
-                                                <span className="text-xs font-black text-slate-700 dark:text-slate-200 uppercase tracking-widest">Upload de nova foto</span>
-                                                <span className="text-[10px] text-slate-400 text-center">A imagem será compactada antes de enviar</span>
-                                            </>
-                                        )}
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            disabled={isPhotoUploading}
-                                            className="hidden"
-                                            onChange={handlePhotoUpload}
-                                        />
-                                    </label>
-                                </div>
-                            </div>
-
-                            <div className="border-t border-slate-100 dark:border-slate-800 pt-5">
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Fotos disponíveis</p>
-                                {availablePhotos.length === 0 ? (
-                                    <p className="py-8 text-center text-sm text-slate-400 font-bold">
-                                        Nenhuma foto cadastrada para esta linha. Envie uma nova foto acima.
-                                    </p>
-                                ) : (
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                        {availablePhotos.map((url, index) => (
-                                            <div key={`${url}-${index}`} className="group relative rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border-2 border-transparent hover:border-indigo-500 transition-all shadow-sm">
-                                                <div className="aspect-square w-full">
-                                                    <img
-                                                        src={url}
-                                                        alt={`Opção ${index + 1}`}
-                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                        onError={(event) => (event.currentTarget.src = 'https://placehold.co/200x200/e2e8f0/64748b?text=FOTO')}
-                                                    />
-                                                </div>
-                                                <div className="absolute inset-0 bg-slate-950/70 opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-center items-center gap-2 p-3">
-                                                    <button
-                                                        onClick={() => savePhotoSelection(url, 'item')}
-                                                        className="w-full py-2 bg-white text-indigo-600 text-[10px] font-black uppercase rounded-lg shadow-lg hover:bg-indigo-600 hover:text-white transition-all active:scale-95"
-                                                    >
-                                                        Apenas este
-                                                    </button>
-                                                    <button
-                                                        onClick={() => savePhotoSelection(url, 'model')}
-                                                        className="w-full py-2 bg-indigo-600 text-white text-[10px] font-black uppercase rounded-lg shadow-lg hover:bg-slate-900 transition-all active:scale-95"
-                                                    >
-                                                        Todo o grupo
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
+            {photoTarget && (
+                <WheelPhotosModal
+                    target={photoTarget}
+                    items={rows}
+                    onClose={() => setPhotoTarget(null)}
+                    onSaved={() => {
+                        setRows((current) => [...current]);
+                        setDraft((current) => ({ ...current }));
+                    }}
+                />
             )}
 
             {editingCode && (

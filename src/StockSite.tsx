@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { StockModule } from './components/StockModule';
-import { getPhotoOverrides } from './lib/supabase';
-import { setPhotoOverrides } from './utils/photoUtils';
+import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
+import { setExtraPhotos, setPhotoOverrides } from './utils/photoUtils';
 
 // Escolha salva (claro/escuro); sem escolha, segue o modo do celular.
 // Aplicado antes da primeira tela, para não piscar claro.
@@ -31,6 +31,8 @@ export default function StockSite() {
             try { localStorage.setItem(PHOTO_CACHE, json); } catch { /* sem espaço */ }
             setPhotoOverrides(overrides);
         });
+        // Etiqueta, foto real, na caixa... (galeria da foto ampliada)
+        getExtraPhotos().then(rows => { if (rows.length) setExtraPhotos(rows); });
     }, []);
 
     // Versão para clientes, sem valores e sem quantidades: o site do catálogo inteiro

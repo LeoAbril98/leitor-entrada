@@ -223,6 +223,36 @@ export function subscribePhotos(cb: () => void) {
 }
 export const getPhotoVersion = () => photoVersion;
 
+// Fotos extras por código (etiqueta, real, caixa, outras): supabase/rodas_fotos.sql
+export const PHOTO_SLOTS: { tipo: string; label: string }[] = [
+    { tipo: 'principal', label: 'Principal' },
+    { tipo: 'etiqueta', label: 'Etiqueta' },
+    { tipo: 'real', label: 'Foto real' },
+    { tipo: 'caixa', label: 'Na caixa' },
+];
+export const slotLabel = (tipo: string) => PHOTO_SLOTS.find(s => s.tipo === tipo)?.label || 'Outra';
+const slotOrder = (tipo: string) => { const i = PHOTO_SLOTS.findIndex(s => s.tipo === tipo); return i < 0 ? 99 : i; };
+
+let extraPhotos: Record<string, { tipo: string; url: string; ordem: number }[]> = {};
+
+export function setExtraPhotos(rows: { codigo: string; tipo: string; url: string; ordem: number }[]) {
+    const next: typeof extraPhotos = {};
+    rows.forEach(r => { (next[r.codigo] ||= []).push({ tipo: r.tipo, url: r.url, ordem: r.ordem ?? 0 }); });
+    Object.values(next).forEach(list => list.sort((a, b) => slotOrder(a.tipo) - slotOrder(b.tipo) || a.ordem - b.ordem));
+    extraPhotos = next;
+    photoVersion++;
+    photoListeners.forEach(cb => cb());
+}
+
+export const getExtraPhotosOf = (codigo?: string) => (codigo && extraPhotos[codigo]) || [];
+
+/** Todas as fotos da roda para a galeria: a principal primeiro, depois as extras */
+export function getWheelGallery(description: string, itemCodigo?: string): { tipo: string; label: string; url: string }[] {
+    const main = getWheelPhotoDetails(description, itemCodigo);
+    const list = main.isPlaceholder ? [] : [{ tipo: 'principal', label: 'Principal', url: main.url }];
+    return [...list, ...getExtraPhotosOf(itemCodigo).map(p => ({ tipo: p.tipo, label: slotLabel(p.tipo), url: p.url }))];
+}
+
 /** Como o acabamento aparece no nome do arquivo da foto, quando difere da sigla */
 const FINISH_IN_FILE: Record<string, string> = { P: 'P|POLIDA', OV: 'OV|OURO', B: 'B|BLACK', GV: 'GV|GOLD(?! LIP)', GVL: 'GVL|GOLD LIP' };
 /** Fotos com emblema de outra marca (FORD, GM…) ou de frente: só se não houver outra do acabamento */

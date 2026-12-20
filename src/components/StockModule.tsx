@@ -5,7 +5,7 @@ import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings,
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
-import { getPhotoVersion, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
+import { getPhotoVersion, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, hiddenFromStock, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FINISH_NAMES } from '../utils/finishes';
@@ -149,6 +149,16 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             .catch(err => console.warn('Anéis indisponíveis (rodou rodas_aneis.sql?):', err));
     }, []);
     const zoomCardRef = useRef<HTMLDivElement>(null);
+    // Fotos da roda ampliada: principal + etiqueta, real, caixa... (cadastradas no admin)
+    const [zoomIdx, setZoomIdx] = useState(0);
+    useEffect(() => setZoomIdx(0), [zoom]);
+    const galleryVersion = useSyncExternalStore(subscribePhotos, getPhotoVersion);
+    const zoomGallery = useMemo(() => {
+        if (!zoom) return [];
+        const list = getWheelGallery(zoom.descricao, zoom.codigo);
+        return list[0]?.tipo === 'principal' ? list : [{ tipo: 'principal', label: 'Principal', url: '' }, ...list];
+    }, [zoom, galleryVersion]);
+    const zoomExtra = zoomIdx > 0 ? zoomGallery[zoomIdx] : undefined;
     const [lines, setLines] = useState<string[]>(() => listParam('linha'));
     const [acabs, setAcabs] = useState<string[]>(() => listParam('acab'));
     // Situação: '' todas, 'em' só em linha, 'fora' só fora de linha (F.L)
@@ -1001,14 +1011,32 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         >
                             {/* O que vai na imagem do "Card completo" */}
                             <div ref={zoomCardRef}>
-                                <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
+                                {zoomExtra ? (
+                                    <div className={cn("w-full rounded-2xl bg-white border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")}>
+                                        <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />
+                                    </div>
+                                ) : (
+                                    <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
+                                )}
+                                {zoomGallery.length > 1 && (
+                                    <div data-share-hide className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                                        {zoomGallery.map((g, i) => (
+                                            <button key={g.tipo} onClick={() => setZoomIdx(i)} className="shrink-0 w-16 text-center">
+                                                <div className={cn('w-16 h-16 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
+                                                    {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
+                                                </div>
+                                                <p className={cn('mt-0.5 text-[10px] font-black truncate', zoomIdx === i ? 'text-zinc-900 dark:text-white' : 'text-zinc-400')}>{g.label}</p>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                                 <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
                                 <p data-share-hide className="text-xs font-mono text-zinc-400 mt-0.5">{zoom.codigo}</p>
                                 <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
                                 <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
                             <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para mandar a foto ou o card completo.</p>
-                            <ZoomShare key={zoom.codigo} wheel={zoom} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            <ZoomShare key={`${zoom.codigo}-${zoomExtra?.url || ''}`} wheel={zoom} photoUrl={zoomExtra?.url} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
                         </motion.div>
                     </motion.div>
                 )}
@@ -1027,11 +1055,11 @@ const wheelLine = (w: StockWheel) => w.kind === 'pneu'
     : [modelName(w.model), w.medida || `${w.aro}"`, w.furacao, w.et && `ET${w.et}`, w.acabamento].filter(Boolean).join(' ');
 
 /** Baixa a foto da roda como arquivo; null se não tiver foto ou falhar. */
-async function photoFile(w: StockWheel): Promise<File | null> {
+async function photoFile(w: StockWheel, url?: string): Promise<File | null> {
     const photo = getWheelPhotoDetails(w.descricao, w.codigo); // nunca a emprestada
-    if (photo.isPlaceholder) return null;
+    if (!url && photo.isPlaceholder) return null;
     try {
-        const blob = await fetch(photo.url, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error(); return r.blob(); });
+        const blob = await fetch(url || photo.url, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error(); return r.blob(); });
         const ext = blob.type.split('/')[1] || 'jpg';
         return new File([blob], `${w.codigo}.${ext}`, { type: blob.type });
     } catch {
@@ -1062,15 +1090,15 @@ async function shareFile(file: File) {
  * Compartilhar da foto ampliada: só a foto, ou o card completo (foto + modelo + medidas).
  * As duas imagens já são preparadas ao abrir, porque o celular só abre o compartilhar logo após o toque.
  */
-const ZoomShare: React.FC<{ wheel: StockWheel; cardRef: React.RefObject<HTMLDivElement | null>; onClose: () => void }> = ({ wheel: w, cardRef, onClose }) => {
+const ZoomShare: React.FC<{ wheel: StockWheel; photoUrl?: string; cardRef: React.RefObject<HTMLDivElement | null>; onClose: () => void }> = ({ wheel: w, photoUrl, cardRef, onClose }) => {
     const [open, setOpen] = useState(false);
     const [photo, setPhoto] = useState<File | null | undefined>(undefined);
     const [card, setCard] = useState<File | null | undefined>(undefined);
     useEffect(() => {
         let off = false;
-        photoFile(w).then(f => { if (!off) setPhoto(f); });
+        photoFile(w, photoUrl).then(f => { if (!off) setPhoto(f); });
         return () => { off = true; };
-    }, [w]);
+    }, [w, photoUrl]);
     // O card é fotografado ao abrir as opções (já com a ficha do jeito que está na tela)
     useEffect(() => {
         if (!open || !cardRef.current) return;

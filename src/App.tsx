@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HomeMenu } from './components/HomeMenu';
-import { getPhotoOverrides } from './lib/supabase';
+import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
 
 // Módulos carregados sob demanda: só baixa o código da tela que for aberta.
 const CountingModule = lazy(() => import('./components/CountingModule').then(m => ({ default: m.CountingModule })));
@@ -182,6 +182,11 @@ export default function App() {
         const { setPhotoOverrides } = await import('./utils/photoUtils');
         setPhotoOverrides(overrides);
       }
+    });
+    getExtraPhotos().then(async rows => {
+      if (!rows.length) return;
+      const { setExtraPhotos } = await import('./utils/photoUtils');
+      setExtraPhotos(rows);
     });
   }, []);
 

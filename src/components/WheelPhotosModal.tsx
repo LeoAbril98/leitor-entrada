@@ -209,7 +209,7 @@ export const WheelPhotosModal: React.FC<{
             try {
                 const url = await uploadMedia(file);
                 if (await saveExtraPhoto(codes, `outra-${start}-${String(i).padStart(2, '0')}`, url, 10 + otherSlots.length + i)) ok++;
-                else errors.push(`Não salvou ${file.name}. Já rodou o rodas_fotos.sql?`);
+                else errors.push(`Não salvou ${file.name}: o Supabase recusou. Rode de novo o rodas_fotos.sql (versão nova).`);
             } catch (err) {
                 errors.push((err as Error).message);
             }
@@ -234,7 +234,7 @@ export const WheelPhotosModal: React.FC<{
             setNewSlots(cur => cur.filter(t => t !== slot));
             toast.success(`${labelOf(slot)} salva em ${markedItems.length} roda${markedItems.length > 1 ? 's' : ''}.`);
         } else {
-            toast.error(slot === 'principal' ? 'Erro ao salvar a foto.' : 'Erro ao salvar. Já rodou o rodas_fotos.sql no Supabase?');
+            toast.error(slot === 'principal' ? 'Erro ao salvar a foto.' : 'O Supabase recusou a gravação. Rode de novo o rodas_fotos.sql (versão nova).', { duration: 8000 });
         }
         setBusy(false);
     };

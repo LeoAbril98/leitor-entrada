@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Droplets, Loader2, Pencil, Trash2, Weight } from 'lucide-react';
+import { Loader2, Pencil, Trash2, Weight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { deleteWheelSpec, Ring, saveRing, saveWheelSpec, WheelSpec } from '../lib/supabase';
 import type { StockWheel } from '../utils/stockSearch';
@@ -117,88 +117,6 @@ export const HubBadge: React.FC<{ furos: number; className?: string }> = ({ furo
 };
 
 
-/** "BLACK FOSCO" → "Black Fosco" */
-export const titleCase = (t: string) => t.toLowerCase().replace(/(^|[\s/-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
-
-// Ícones da lista da ficha (traço fino, como no catálogo)
-const AroIcon = svg(<><circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></>);
-const OffsetIcon = svg(<><path d="M3 6v12M21 6v12" /><path d="M6.5 12h11" /><path d="M9 9.5 6.5 12 9 14.5M15 9.5l2.5 2.5-2.5 2.5" /></>);
-const CuboIcon = svg(<><circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" fill="currentColor" /></>);
-const FuracaoIcon: React.FC<{ furos: number; className?: string }> = ({ furos, className }) => {
-    const n = furos >= 3 && furos <= 8 ? furos : 5;
-    return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden>
-            <circle cx="12" cy="12" r="9.5" />
-            {Array.from({ length: n }, (_, i) => {
-                const a = (i / n) * 2 * Math.PI - Math.PI / 2;
-                return <circle key={i} cx={12 + Math.cos(a) * 5.2} cy={12 + Math.sin(a) * 5.2} r="1.1" fill="currentColor" stroke="none" />;
-            })}
-        </svg>
-    );
-};
-
-/**
- * Ficha técnica da roda em lista (foto ampliada do Estoque): duas colunas com ícone, nome e valor.
- * Medidas e acabamento sempre; cubo, carga, assentamento e anel quando a ficha estiver preenchida.
- */
-export const FichaTecnica: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: Ring[] }> = ({ wheel: w, spec, rings }) => {
-    if (w.kind !== 'roda') return null;
-    const nome = w.acabSigla ? FINISH_NAMES[w.acabSigla] : '';
-    const filled = spec && (spec.cubo || spec.carga_kg || spec.assentamento || spec.aneis);
-    const anelMm = spec?.cubo_tipo === 'anel' ? medidaAnel(spec.aneis) : null;
-    const anel = spec?.cubo_tipo === 'anel' && spec.aneis
-        ? (anelMm != null ? `${mm(anelMm)} mm` : spec.aneis.trim()) : '';
-    const corAnel = corDe(rings, anelMm);
-    const Seat = spec?.assentamento ? SeatIcons[spec.assentamento] : null;
-    const ico = 'w-5 h-5 text-mkr-600 dark:text-red-400';
-
-    // Faixa escura: as três medidas que todo mundo pergunta
-    const basics = [
-        { label: 'Aro', value: (w.medida || w.aro) || '—' },
-        { label: 'Furação', value: w.furacao || '—' },
-        { label: 'ET', value: w.et || '—' },
-    ];
-    const cards: { key: string; icon: React.ReactNode; label: string; value: React.ReactNode; sub?: string }[] = [
-        { key: 'acab', icon: <Droplets className={ico} strokeWidth={1.75} />, label: 'Acabamento', value: titleCase(nome || w.acabamento || '—'), sub: w.acabSigla ? `(${w.acabSigla})` : undefined },
-    ];
-    if (filled) {
-        cards.push(
-            { key: 'cubo', icon: <CuboIcon className={ico} />, label: spec.cubo_tipo === 'anel' ? 'Cubo p/ anel' : spec.cubo_tipo === 'especifico' ? 'Cubo específico' : 'Cubo',
-                value: spec.cubo != null ? <>{mm(spec.cubo)} <small className="text-[12px] font-bold">mm</small></> : '—' },
-            { key: 'carga', icon: <Weight className={ico} strokeWidth={1.75} />, label: 'Carga máx.',
-                value: spec.carga_kg != null ? <>{spec.carga_kg.toLocaleString('pt-BR')} <small className="text-[12px] font-bold">kg</small></> : '—' },
-        );
-        if (Seat) cards.push({ key: 'seat', icon: <Seat className={ico} />, label: 'Assentamento', value: ASSENTAMENTO[spec.assentamento!], sub: ASSENTAMENTO_SUB[spec.assentamento!] || undefined });
-        if (anel) cards.push({ key: 'anel', icon: <ColorRing hex={corAnel?.hex ?? null} className="w-5 h-5" />, label: 'Anel', value: anel, sub: corAnel ? `anel ${corAnel.nome.toLowerCase()}` : undefined });
-    }
-    const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 || cards.length === 4 ? 'grid-cols-2' : 'grid-cols-3';
-
-    return (
-        <section className="mt-5 space-y-3">
-            <div className="grid grid-cols-3 rounded-2xl bg-slate-800 dark:bg-zinc-800 shadow-lg shadow-slate-900/15 py-3.5">
-                {basics.map((b, i) => (
-                    <div key={b.label} className={cn('flex flex-col items-center text-center px-1 min-w-0', i > 0 && 'border-l border-white/15')}>
-                        <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-300">{b.label}</p>
-                        <p className="mt-1 text-[19px] font-black tracking-tight text-white leading-none whitespace-nowrap">{b.value}</p>
-                        <span className="mt-2 w-7 h-[3px] rounded-full bg-mkr-500" aria-hidden />
-                    </div>
-                ))}
-            </div>
-            <div className={cn('grid gap-2.5', cols)}>
-                {cards.map(c => (
-                    <div key={c.key} className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-sm px-2 py-3 flex flex-col items-center text-center min-w-0">
-                        <span className="w-9 h-9 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center">{c.icon}</span>
-                        <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400 leading-tight">{c.label}</p>
-                        <p className="mt-0.5 text-[15px] font-bold text-zinc-900 dark:text-white leading-tight break-words">{c.value}</p>
-                        {c.sub && <p className="text-[11px] font-medium text-zinc-400 leading-tight">{c.sub}</p>}
-                    </div>
-                ))}
-            </div>
-            {!filled && <p data-share-hide className="text-center text-[12px] font-medium text-zinc-400">Cubo e carga ainda não cadastrados.</p>}
-        </section>
-    );
-};
-
 /** Ficha técnica na foto ampliada. Com login, dá para preencher ou corrigir ali mesmo. */
 export const SpecPanel: React.FC<{
     wheel: StockWheel;
@@ -228,7 +146,7 @@ export const SpecPanel: React.FC<{
     const corAnel = corDe(rings, anelMm);
 
     return (
-        <section data-share-hide={filled ? undefined : true} className="relative mt-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2 space-y-1.5">
+        <section data-share-hide={filled ? undefined : true} className="relative mt-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-2">
             {canEdit && (
                 <button data-share-hide onClick={() => setEditing(true)} className={cn('h-7 px-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-500 dark:text-zinc-300 flex items-center gap-1', 'ml-auto')}>
                     <Pencil className="w-3 h-3" /> {filled ? 'Editar ficha' : 'Preencher'}
@@ -238,7 +156,7 @@ export const SpecPanel: React.FC<{
             <BasicsRow wheel={w} />
             {filled ? (
                 <>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 gap-2">
                         {/* Cubo e furação, como a legenda do catálogo */}
                         <div className={card}>
                             <HubBadge furos={Number(w.furacao[0])} className="w-9 h-9" />

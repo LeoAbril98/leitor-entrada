@@ -1,9 +1,9 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, ChevronLeft, Copy, Share, IdCard, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, IdCard, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
 import { findTireSpec, TirePanel } from './TireSpec';
-import { FichaTecnica, findSpec, titleCase } from './WheelSpec';
+import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
 import { getExtraPhotosOf, getPhotoVersion, isVideoUrl, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
@@ -151,8 +151,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const zoomCardRef = useRef<HTMLDivElement>(null);
     // Fotos da roda ampliada: principal + etiqueta, real, caixa... (cadastradas no admin)
     const [zoomIdx, setZoomIdx] = useState(0);
-    const [zoomShareMode, setZoomShareMode] = useState<'menu' | 'pick'>('menu');
-    useEffect(() => { setZoomIdx(0); setZoomShareMode('menu'); }, [zoom]);
+    useEffect(() => setZoomIdx(0), [zoom]);
     const galleryVersion = useSyncExternalStore(subscribePhotos, getPhotoVersion);
     const zoomGallery = useMemo(() => {
         if (!zoom) return [];
@@ -993,7 +992,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 } : undefined}
             />
 
-            {/* FOTO AMPLIADA: página inteira no celular, janela no computador */}
+            {/* FOTO AMPLIADA */}
             <AnimatePresence>
                 {zoom && (
                     <motion.div
@@ -1001,82 +1000,50 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={() => setZoom(null)}
-                        className="fixed inset-0 z-50 bg-zinc-950/75 sm:backdrop-blur-sm sm:flex sm:items-center sm:justify-center sm:p-6 overflow-y-auto overscroll-contain"
+                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
                     >
                         <motion.div
-                            initial={{ y: 24, opacity: 0.6 }}
-                            animate={{ y: 0, opacity: 1 }}
-                            exit={{ y: 24, opacity: 0 }}
-                            transition={{ duration: 0.18 }}
-                            className="min-h-full sm:min-h-0 w-full sm:max-w-md sm:my-auto bg-white dark:bg-zinc-900 sm:rounded-[28px] shadow-2xl px-4 sm:px-5 pb-6 pt-[max(env(safe-area-inset-top),0.5rem)]"
+                            initial={{ scale: 0.92 }}
+                            animate={{ scale: 1 }}
+                            exit={{ scale: 0.92 }}
+                            className="w-full max-w-sm sm:max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] p-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
-                            {/* Topo: voltar · título · compartilhar */}
-                            <div className="h-14 flex items-center justify-between">
-                                <button onClick={() => setZoom(null)} aria-label="Voltar" className="w-10 h-10 rounded-full border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:bg-zinc-100 dark:active:bg-zinc-800">
-                                    <ChevronLeft className="w-5 h-5" />
-                                </button>
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-zinc-400">Detalhe do produto</p>
-                                <button onClick={() => setZoomShareMode('pick')} aria-label="Escolher fotos para mandar" className="w-10 h-10 rounded-full border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 active:bg-zinc-100 dark:active:bg-zinc-800">
-                                    <Share className="w-[18px] h-[18px]" />
-                                </button>
-                            </div>
-
                             {/* O que vai na imagem do "Card completo" */}
-                            <div ref={zoomCardRef} className="bg-white dark:bg-zinc-900 pt-2">
-                                <div className="relative rounded-3xl overflow-hidden bg-zinc-50 dark:bg-zinc-800/60 shadow-sm">
-                                    {zoomExtra ? (
-                                        <div className={cn("w-full aspect-[4/3.4] flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white")}>
-                                            {isVideoUrl(zoomExtra.url) ? (
-                                                <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
-                                            ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
-                                        </div>
-                                    ) : (
-                                        <WheelPhoto wheel={zoom} className="w-full aspect-[4/3.4] !border-0 !shadow-none !rounded-none" />
-                                    )}
-                                    {zoom.kind === 'roda' && zoom.acabamento && !zoomExtra && (
-                                        <span className="absolute top-3 left-3 h-6 px-2.5 rounded-full bg-white/90 dark:bg-zinc-900/90 shadow-sm flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em] text-zinc-700 dark:text-zinc-200">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-zinc-800 dark:bg-zinc-200" />{zoom.acabamento}
-                                        </span>
-                                    )}
-                                </div>
+                            <div ref={zoomCardRef}>
+                                {zoomExtra ? (
+                                    <div className={cn("w-full rounded-2xl border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")}>
+                                        {isVideoUrl(zoomExtra.url) ? (
+                                            <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
+                                        ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
+                                    </div>
+                                ) : (
+                                    <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
+                                )}
                                 {zoomGallery.length > 1 && (
-                                    <div data-share-hide className="mt-3 grid grid-cols-4 gap-2.5">
+                                    <div data-share-hide className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
                                         {zoomGallery.map((g, i) => (
-                                            <button key={g.tipo} onClick={() => setZoomIdx(i)} title={g.label} aria-label={g.label}
-                                                className={cn('aspect-square rounded-2xl overflow-hidden bg-zinc-50 dark:bg-zinc-800 border-2 transition-colors',
-                                                    zoomIdx === i ? 'border-mkr-600' : 'border-zinc-200/70 dark:border-zinc-700')}>
-                                                {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : isVideoUrl(g.url) ? (
-                                                    <span className="relative block w-full h-full bg-black">
-                                                        <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
-                                                        <span className="absolute inset-0 flex items-center justify-center"><span className="w-7 h-7 rounded-full bg-black/60 flex items-center justify-center"><Play className="w-3.5 h-3.5 text-white fill-white" /></span></span>
-                                                    </span>
-                                                ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
+                                            <button key={g.tipo} onClick={() => setZoomIdx(i)} title={g.label} aria-label={g.label} className="shrink-0">
+                                                <div className={cn('w-16 h-16 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
+                                                    {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : isVideoUrl(g.url) ? (
+                                                        <span className="relative block w-full h-full bg-black">
+                                                            <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                                                            <span className="absolute inset-0 flex items-center justify-center"><span className="w-6 h-6 rounded-full bg-black/60 flex items-center justify-center"><Play className="w-3 h-3 text-white fill-white" /></span></span>
+                                                        </span>
+                                                    ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
+                                                </div>
                                             </button>
                                         ))}
                                     </div>
                                 )}
-
-                                {/* Nome completo e código */}
-                                <div className="mt-6">
-                                    <span className="block w-8 h-[3px] rounded-full bg-mkr-500" aria-hidden />
-                                    <h2 className="mt-3 text-[21px] font-black uppercase tracking-tight text-zinc-900 dark:text-white leading-[1.15]">
-                                        {zoom.kind === 'pneu' ? `Pneu ${zoom.medida} ${zoom.acabamento || ''}` : zoom.descricao}
-                                    </h2>
-                                    <div className="mt-1.5 flex items-center gap-2">
-                                        <p className="text-[13px] font-mono text-zinc-400">{zoom.codigo}</p>
-                                        <button data-share-hide aria-label="Copiar código" onClick={() => { navigator.clipboard?.writeText(zoom.codigo).then(() => toast.success('Código copiado'), () => {}); }}
-                                            className="w-7 h-7 -my-1 rounded-lg flex items-center justify-center text-zinc-400 active:bg-zinc-100 dark:active:bg-zinc-800">
-                                            <Copy className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <FichaTecnica key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} />
+                                <p className="mt-4 text-[15px] font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
+                                <p data-share-hide className="text-xs font-mono text-zinc-400 mt-1">{zoom.codigo}</p>
+                                <div className="h-1" />
+                                <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
                                 <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
-                            <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} mode={zoomShareMode} setMode={setZoomShareMode}
-                                onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            <p className="mt-4 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar.</p>
+                            <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
                         </motion.div>
                     </motion.div>
                 )}
@@ -1155,19 +1122,20 @@ type GalleryItem = { tipo: string; label: string; url: string };
  */
 const ZoomShare: React.FC<{
     wheel: StockWheel; photoUrl?: string; gallery?: GalleryItem[];
-    mode: 'menu' | 'pick'; setMode: (m: 'menu' | 'pick') => void;
     cardRef: React.RefObject<HTMLDivElement | null>; onShowMain: () => void; onClose: () => void;
-}> = ({ wheel: w, photoUrl, gallery = [], mode, setMode, cardRef, onShowMain, onClose }) => {
+}> = ({ wheel: w, photoUrl, gallery = [], cardRef, onShowMain, onClose }) => {
+    const [mode, setMode] = useState<'closed' | 'menu' | 'pick'>('closed');
     const [picked, setPicked] = useState<string[]>([]);
     const [pickFiles, setPickFiles] = useState<Record<string, File | null | undefined>>({});
     const [card, setCard] = useState<File | null | undefined>(undefined);
     const items = gallery.filter(g => g.url);
 
-    // O card é fotografado logo ao abrir, com a foto principal na tela (uma vez só)
-    const [wantCard, setWantCard] = useState(false);
+    // O card é fotografado ao abrir as opções, sempre com a foto principal na tela
     useEffect(() => {
-        if (photoUrl || card !== undefined || !cardRef.current) return;
+        if (mode !== 'menu' || !cardRef.current) return;
+        if (photoUrl) { setCard(undefined); onShowMain(); return; } // volta para a principal e fotografa depois
         let off = false;
+        setCard(undefined);
         const el = cardRef.current;
         const t = setTimeout(() => {
             const imgs = [...el.querySelectorAll('img')];
@@ -1175,15 +1143,9 @@ const ZoomShare: React.FC<{
                 .then(() => captureCard(el, w.codigo))
                 .then(c => { if (!off) setCard(c); })
                 .catch(err => { console.warn('Card não gerado', err); if (!off) setCard(null); });
-        }, 400);
+        }, 50);
         return () => { off = true; clearTimeout(t); };
-    }, [w, cardRef, photoUrl, card]);
-    // Pediu o card antes de ficar pronto: manda assim que terminar
-    useEffect(() => {
-        if (!wantCard || card === undefined) return;
-        setWantCard(false);
-        if (card) shareFile(card); else toast.error('Não foi possível montar o card');
-    }, [wantCard, card]);
+    }, [mode, w, cardRef, photoUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const load = (key: string) => {
         if (pickFiles[key] !== undefined) return;
@@ -1207,23 +1169,21 @@ const ZoomShare: React.FC<{
     const sendPicked = async () => {
         const files = picked.map(k => pickFiles[k]).filter((f): f is File => !!f);
         if (!files.length) { toast.error('Não deu para baixar o que foi marcado.'); return; }
-        if (await shareFiles(files)) setMode('menu');
+        if (await shareFiles(files)) setMode('closed');
     };
 
-    const option = (title: string, sub: string, icon: React.ReactNode, onClick: () => void, loading = false) => (
-        <button onClick={onClick}
-            className="flex-1 min-w-0 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center gap-3 px-3.5 py-3.5 text-left shadow-sm active:scale-[0.98] transition-transform">
-            <span className="shrink-0">{loading ? <Loader2 className="w-6 h-6 animate-spin text-zinc-400" /> : icon}</span>
-            <span className="min-w-0">
-                <span className="block text-[14px] font-bold text-zinc-900 dark:text-white leading-tight">{title}</span>
-                <span className="block mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-tight">{sub}</span>
-            </span>
+    const bigOption = (label: string, sub: string, icon: React.ReactNode, onClick: () => void, loading = false) => (
+        <button onClick={onClick} disabled={loading}
+            className="flex-1 min-h-[5rem] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex flex-col items-center justify-center gap-1 px-2 active:scale-95 transition-transform disabled:opacity-60">
+            {loading ? <Loader2 className="w-5 h-5 animate-spin text-zinc-400" /> : icon}
+            <span className="text-[13px] font-black text-zinc-900 dark:text-white leading-tight">{label}</span>
+            <span className="text-[10.5px] font-semibold text-zinc-400 leading-tight">{sub}</span>
         </button>
     );
 
     if (mode === 'pick') return (
-        <div className="mt-6 space-y-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">Marque o que vai mandar</p>
+        <div className="mt-3 space-y-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Marque o que vai mandar</p>
             {items.length === 0 ? (
                 <p className="py-4 text-center text-sm font-bold text-zinc-400">{w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto'}</p>
             ) : (
@@ -1261,17 +1221,24 @@ const ZoomShare: React.FC<{
         </div>
     );
 
-    return (
-        <div className="mt-6 space-y-3">
-            <div className="flex gap-2.5">
-                {option('Fotos e vídeos', 'escolha quais mandar', <Images className="w-6 h-6 text-zinc-700 dark:text-zinc-200" strokeWidth={1.75} />, openPick)}
-                {option('Card completo', 'foto principal + ficha', <IdCard className="w-6 h-6 text-mkr-600 dark:text-red-400" strokeWidth={1.75} />, () => {
-                    if (card) { shareFile(card); return; }
-                    if (card === null) { toast.error('Não foi possível montar o card'); return; }
-                    setWantCard(true); onShowMain();
-                }, wantCard)}
+    if (mode === 'menu') return (
+        <div className="mt-3 space-y-2">
+            <div className="flex gap-2">
+                {bigOption('Fotos e vídeos', 'escolha quais mandar', <Images className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />, openPick)}
+                {bigOption('Card completo', 'foto principal + ficha', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, async () => {
+                    if (card) { if (await shareFile(card)) setMode('closed'); }
+                    else toast.error('Não foi possível montar o card');
+                }, card === undefined)}
             </div>
-            <button onClick={onClose} className="w-full h-12 rounded-2xl bg-slate-800 dark:bg-zinc-800 text-white text-[15px] font-bold active:scale-[0.99] transition-transform">Voltar</button>
+            <button onClick={() => setMode('closed')} className="w-full h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
+        </div>
+    );
+    return (
+        <div className="mt-3 flex gap-2">
+            <button onClick={onClose} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-700 dark:text-zinc-200">Fechar</button>
+            <button onClick={() => setMode('menu')} className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-zinc-900/25 active:scale-95 transition-transform">
+                <Share2 className="w-4 h-4" /> Compartilhar
+            </button>
         </div>
     );
 };

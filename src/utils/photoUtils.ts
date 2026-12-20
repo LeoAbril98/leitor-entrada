@@ -231,6 +231,17 @@ export const PHOTO_SLOTS: { tipo: string; label: string }[] = [
     { tipo: 'caixa', label: 'Na caixa' },
 ];
 export const slotLabel = (tipo: string) => PHOTO_SLOTS.find(s => s.tipo === tipo)?.label || 'Outra';
+/** Vídeo (mp4, mov, webm…) em vez de foto */
+export const isVideoUrl = (url?: string) => !!url && /\.(mp4|mov|m4v|webm|3gp|qt)(\?|#|$)/i.test(url);
+/** Nome de cada espaço: os fixos pelo nome; os extras numerados como "Foto 2", "Vídeo 1"… */
+export function mediaLabels(items: { tipo: string; url: string }[]): string[] {
+    let fotos = 0, videos = 0;
+    return items.map(i => {
+        const fixed = PHOTO_SLOTS.find(s => s.tipo === i.tipo);
+        if (fixed) return fixed.label;
+        return isVideoUrl(i.url) ? `Vídeo ${++videos}` : `Foto ${++fotos + 1}`;
+    });
+}
 const slotOrder = (tipo: string) => { const i = PHOTO_SLOTS.findIndex(s => s.tipo === tipo); return i < 0 ? 99 : i; };
 
 let extraPhotos: Record<string, { tipo: string; url: string; ordem: number }[]> = {};
@@ -250,7 +261,9 @@ export const getExtraPhotosOf = (codigo?: string) => (codigo && extraPhotos[codi
 export function getWheelGallery(description: string, itemCodigo?: string): { tipo: string; label: string; url: string }[] {
     const main = getWheelPhotoDetails(description, itemCodigo);
     const list = main.isPlaceholder ? [] : [{ tipo: 'principal', label: 'Principal', url: main.url }];
-    return [...list, ...getExtraPhotosOf(itemCodigo).map(p => ({ tipo: p.tipo, label: slotLabel(p.tipo), url: p.url }))];
+    const extras = getExtraPhotosOf(itemCodigo);
+    const labels = mediaLabels(extras);
+    return [...list, ...extras.map((p, i) => ({ tipo: p.tipo, label: labels[i], url: p.url }))];
 }
 
 /** Como o acabamento aparece no nome do arquivo da foto, quando difere da sigla */

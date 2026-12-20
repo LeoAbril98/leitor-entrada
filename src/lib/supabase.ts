@@ -1740,6 +1740,23 @@ export async function deletePhotoOverrideMany(codigos: string[]) {
     return true;
 }
 
+/** Vídeo da roda: vai como está (sem compactar), na pasta videos/ do bucket de fotos */
+export async function uploadVideoToStorage(file: File): Promise<string | null> {
+    if (USE_LOCAL_DB) return null;
+    try {
+        const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+        const base = (file.name.replace(/\.[^.]+$/, '') || 'video').normalize('NFD').replace(/[^\w-]/g, '').slice(0, 40) || 'video';
+        const path = `videos/${Date.now()}_${base}.${ext}`;
+        const { error } = await supabase.storage.from('fotos')
+            .upload(path, file, { cacheControl: '3600', contentType: file.type || 'video/mp4', upsert: false });
+        if (error) throw error;
+        return supabase.storage.from('fotos').getPublicUrl(path).data.publicUrl;
+    } catch (error) {
+        console.error('Erro ao enviar vídeo:', error);
+        return null;
+    }
+}
+
 export async function uploadPhotoToStorage(file: Blob, fileName: string): Promise<string | null> {
     if (USE_LOCAL_DB) return "https://placehold.co/400x400?text=Upload+Simulado";
     try {

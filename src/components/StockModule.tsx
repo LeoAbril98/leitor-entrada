@@ -1,11 +1,11 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, IdCard, Image as ImageIcon, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
 import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
-import { getExtraPhotosOf, getPhotoVersion, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
+import { getExtraPhotosOf, getPhotoVersion, isVideoUrl, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, hiddenFromStock, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { FINISH_NAMES } from '../utils/finishes';
@@ -1012,8 +1012,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             {/* O que vai na imagem do "Card completo" */}
                             <div ref={zoomCardRef}>
                                 {zoomExtra ? (
-                                    <div className={cn("w-full rounded-2xl bg-white border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")}>
-                                        <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />
+                                    <div className={cn("w-full rounded-2xl border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")}>
+                                        {isVideoUrl(zoomExtra.url) ? (
+                                            <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
+                                        ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
                                     </div>
                                 ) : (
                                     <WheelPhoto wheel={zoom} className={cn("w-full", zoom.kind === 'roda' && findSpec(specs, zoom) ? "aspect-[4/3]" : "aspect-square")} />
@@ -1023,7 +1025,12 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                         {zoomGallery.map((g, i) => (
                                             <button key={g.tipo} onClick={() => setZoomIdx(i)} className="shrink-0 w-16 text-center">
                                                 <div className={cn('w-16 h-16 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
-                                                    {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
+                                                    {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : isVideoUrl(g.url) ? (
+                                                        <span className="relative block w-full h-full bg-black">
+                                                            <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                                                            <span className="absolute inset-0 flex items-center justify-center"><span className="w-6 h-6 rounded-full bg-black/60 flex items-center justify-center"><Play className="w-3 h-3 text-white fill-white" /></span></span>
+                                                        </span>
+                                                    ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
                                                 </div>
                                                 <p className={cn('mt-0.5 text-[10px] font-black truncate', zoomIdx === i ? 'text-zinc-900 dark:text-white' : 'text-zinc-400')}>{g.label}</p>
                                             </button>
@@ -1060,7 +1067,8 @@ async function photoFile(w: StockWheel, url?: string): Promise<File | null> {
     if (!url && photo.isPlaceholder) return null;
     try {
         const blob = await fetch(url || photo.url, { mode: 'cors' }).then(r => { if (!r.ok) throw new Error(); return r.blob(); });
-        const ext = blob.type.split('/')[1] || 'jpg';
+        const ext = ({ 'video/quicktime': 'mov', 'video/mp4': 'mp4', 'video/webm': 'webm', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as Record<string, string>)[blob.type]
+            || (url && url.split('?')[0].split('.').pop()) || 'jpg';
         return new File([blob], `${w.codigo}.${ext}`, { type: blob.type });
     } catch {
         return null;
@@ -1301,11 +1309,14 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; tit
 /** No card: avisa que a roda tem mais fotos (etiqueta, real, caixa...) para ver na foto ampliada */
 const MorePhotosBadge: React.FC<{ codigo: string }> = ({ codigo }) => {
     useSyncExternalStore(subscribePhotos, getPhotoVersion);
-    const n = getExtraPhotosOf(codigo).length;
+    const extras = getExtraPhotosOf(codigo);
+    const n = extras.length;
     if (!n) return null;
+    const videos = extras.filter(e => isVideoUrl(e.url)).length;
     return (
         <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-full bg-zinc-900/80 text-white text-[10px] font-black px-1.5 py-0.5 shadow pointer-events-none">
             <Images className="w-3 h-3" />+{n}
+            {videos > 0 && <Play className="w-2.5 h-2.5 ml-0.5 fill-white" />}
         </span>
     );
 };

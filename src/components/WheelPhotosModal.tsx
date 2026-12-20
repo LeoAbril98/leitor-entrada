@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
-import { Camera, Check, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Camera, Check, Images, Loader2, Play, Plus, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
     deleteExtraPhoto,
@@ -10,6 +10,7 @@ import {
     saveExtraPhoto,
     savePhotoOverrideMany,
     uploadPhotoToStorage,
+    uploadVideoToStorage,
 } from '../lib/supabase';
 import {
     getActiveOverrides,
@@ -17,6 +18,8 @@ import {
     getModelAndFinish,
     getPhotoVersion,
     getWheelPhotoDetails,
+    isVideoUrl,
+    mediaLabels,
     PHOTO_SLOTS,
     photoMap,
     setExtraPhotos,
@@ -30,6 +33,31 @@ import { cn } from '../utils';
 export interface PhotoItem { codigo: string; descricao: string }
 
 const NO_IMG = 'https://placehold.co/200x200/e2e8f0/64748b?text=FOTO';
+/** Limite de tamanho do vídeo (o Supabase recusa arquivos grandes) */
+const MAX_VIDEO_MB = 50;
+
+/** Miniatura de foto ou de vídeo (o vídeo mostra o primeiro quadro com um ▶ por cima) */
+const Media: React.FC<{ url: string; className?: string }> = ({ url, className }) => isVideoUrl(url) ? (
+    <span className="relative w-full h-full block bg-black">
+        <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className={cn('w-full h-full object-cover', className)} />
+        <span className="absolute inset-0 flex items-center justify-center">
+            <span className="w-7 h-7 rounded-full bg-black/60 flex items-center justify-center"><Play className="w-3.5 h-3.5 text-white fill-white" /></span>
+        </span>
+    </span>
+) : (
+    <img src={url} alt="" loading="lazy" className={cn('w-full h-full object-contain', className)} onError={e => (e.currentTarget.src = NO_IMG)} />
+);
+
+/** Envia uma foto (compactada) ou um vídeo (como está). Devolve a URL ou lança o motivo. */
+async function uploadMedia(file: File): Promise<string> {
+    const video = file.type.startsWith('video/') || isVideoUrl(file.name);
+    if (video && file.size > MAX_VIDEO_MB * 1024 * 1024) {
+        throw new Error(`O vídeo ${file.name} tem ${Math.round(file.size / 1048576)} MB. O máximo é ${MAX_VIDEO_MB} MB: grave mais curto ou em resolução menor (1080p).`);
+    }
+    const url = video ? await uploadVideoToStorage(file) : await uploadPhotoToStorage(await compress(file), file.name);
+    if (!url) throw new Error(`Falha ao enviar ${file.name}.`);
+    return url;
+}
 
 const infoOf = (i: PhotoItem) => {
     const { modelCode, finishAbbr } = getModelAndFinish(i.descricao);
@@ -102,7 +130,8 @@ export const WheelPhotosModal: React.FC<{
         ...getExtraPhotosOf(me.codigo).map(p => p.tipo).filter(t => !PHOTO_SLOTS.some(s => s.tipo === t)),
         ...newSlots,
     ])];
-    const slots = [...PHOTO_SLOTS, ...otherSlots.map((tipo, i) => ({ tipo, label: `Outra ${i + 1}` }))];
+    const otherLabels = mediaLabels(otherSlots.map(tipo => ({ tipo, url: (tipo === slot && pending) || currentUrl(me, tipo) })));
+    const slots = [...PHOTO_SLOTS, ...otherSlots.map((tipo, i) => ({ tipo, label: currentUrl(me, tipo) || (tipo === slot && pending) ? otherLabels[i] : 'Nova' }))];
     const labelOf = (tipo: string) => slots.find(s => s.tipo === tipo)?.label || slotLabel(tipo);
 
     // Fotos para escolher: as enviadas agora, as já usadas nas rodas do modelo e as do catálogo
@@ -142,20 +171,54 @@ export const WheelPhotosModal: React.FC<{
         const input = e.currentTarget;
         const file = input.files?.[0];
         if (!file) return;
+        if (slot === 'principal' && file.type.startsWith('video/')) {
+            toast.error('A principal tem que ser foto. Para vídeo, use "Mais" ou "Enviar várias".');
+            input.value = '';
+            return;
+        }
         setUploading(true);
-        const t = toast.loading('Enviando foto...');
+        const t = toast.loading(file.type.startsWith('video/') ? 'Enviando vídeo...' : 'Enviando foto...');
         try {
-            const url = await uploadPhotoToStorage(await compress(file), file.name);
-            if (!url) throw new Error('upload');
+            const url = await uploadMedia(file);
             setUploaded(cur => [url, ...cur]);
             setPending(url);
-            toast.success('Foto enviada. Confira as rodas marcadas e salve.', { id: t });
-        } catch {
-            toast.error('Falha ao enviar a foto.', { id: t });
+            toast.success('Enviado. Confira as rodas marcadas e salve.', { id: t });
+        } catch (err) {
+            toast.error((err as Error).message || 'Falha ao enviar.', { id: t, duration: 7000 });
         } finally {
             setUploading(false);
             input.value = '';
         }
+    };
+
+    /** Várias fotos e vídeos de uma vez: cada um vira um espaço novo, já salvo nas rodas marcadas */
+    const onUploadMany = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const input = e.currentTarget;
+        const files = [...(input.files || [])];
+        input.value = '';
+        if (!files.length) return;
+        const codes = markedItems.map(m => m.codigo);
+        if (!codes.length) { toast.error('Marque pelo menos uma roda em "Vale para".'); return; }
+        setUploading(true);
+        const t = toast.loading(`Enviando 1 de ${files.length}...`);
+        let ok = 0;
+        const errors: string[] = [];
+        const start = Date.now();
+        for (const [i, file] of files.entries()) {
+            toast.loading(`Enviando ${i + 1} de ${files.length}...`, { id: t });
+            try {
+                const url = await uploadMedia(file);
+                if (await saveExtraPhoto(codes, `outra-${start}-${String(i).padStart(2, '0')}`, url, 10 + otherSlots.length + i)) ok++;
+                else errors.push(`Não salvou ${file.name}. Já rodou o rodas_fotos.sql?`);
+            } catch (err) {
+                errors.push((err as Error).message);
+            }
+        }
+        await reload();
+        setUploading(false);
+        if (ok) toast.success(`${ok} arquivo${ok > 1 ? 's' : ''} salvo${ok > 1 ? 's' : ''} em ${codes.length} roda${codes.length > 1 ? 's' : ''}.`, { id: t });
+        else toast.dismiss(t);
+        errors.forEach(msg => toast.error(msg, { duration: 8000 }));
     };
 
     const save = async () => {
@@ -181,11 +244,11 @@ export const WheelPhotosModal: React.FC<{
         if (!codes.length) return;
         const msg = slot === 'principal'
             ? `Tirar a foto escolhida de ${codes.length} roda(s)? Elas voltam para a foto automática.`
-            : `Tirar a foto "${labelOf(slot)}" de ${codes.length} roda(s)?`;
+            : `Tirar "${labelOf(slot)}" de ${codes.length} roda(s)?`;
         if (!window.confirm(msg)) return;
         setBusy(true);
         const ok = slot === 'principal' ? await deletePhotoOverrideMany(codes) : await deleteExtraPhoto(codes, slot);
-        if (ok) { await reload(); toast.success('Foto removida.'); } else toast.error('Erro ao remover.');
+        if (ok) { await reload(); toast.success('Removido.'); } else toast.error('Erro ao remover.');
         setBusy(false);
     };
 
@@ -219,8 +282,14 @@ export const WheelPhotosModal: React.FC<{
                 <div className="p-4 space-y-5 md:overflow-y-auto">
                     {/* 1. Os espaços de foto desta roda */}
                     <section>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Fotos desta roda · toque para trocar</p>
-                        <div className="flex gap-2 overflow-x-auto pb-1">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Fotos e vídeos desta roda · toque para trocar</p>
+                            <label className={cn('shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-black cursor-pointer active:scale-95', uploading && 'opacity-50 pointer-events-none')}>
+                                {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Images className="w-3.5 h-3.5" />} Enviar várias
+                                <input type="file" accept="image/*,video/*" multiple className="hidden" disabled={uploading} onChange={onUploadMany} />
+                            </label>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
                             {slots.map(s => {
                                 const url = s.tipo === slot && pending ? pending : currentUrl(me, s.tipo);
                                 return (
@@ -229,9 +298,7 @@ export const WheelPhotosModal: React.FC<{
                                             'w-16 h-16 md:w-24 md:h-24 rounded-xl overflow-hidden flex items-center justify-center bg-white dark:bg-slate-800 border-2 transition-all',
                                             slot === s.tipo ? 'border-indigo-500 ring-2 ring-indigo-500/30' : url ? 'border-slate-200 dark:border-slate-700' : 'border-dashed border-slate-300 dark:border-slate-600'
                                         )}>
-                                            {url
-                                                ? <img src={url} alt={s.label} className="w-full h-full object-contain" onError={e => (e.currentTarget.src = NO_IMG)} />
-                                                : <Plus className="w-6 h-6 text-slate-300" />}
+                                            {url ? <Media url={url} /> : <Plus className="w-6 h-6 text-slate-300" />}
                                         </div>
                                         <p className={cn('mt-1 text-[11px] font-black truncate', slot === s.tipo ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500')}>{s.label}</p>
                                     </button>
@@ -241,7 +308,7 @@ export const WheelPhotosModal: React.FC<{
                                 <div className="w-16 h-16 md:w-24 md:h-24 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center text-slate-400 hover:border-indigo-400 hover:text-indigo-500">
                                     <Plus className="w-6 h-6" />
                                 </div>
-                                <p className="mt-1 text-[11px] font-black text-slate-400">Mais uma</p>
+                                <p className="mt-1 text-[11px] font-black text-slate-400">Mais</p>
                             </button>
                         </div>
                         {legacyGroup && (
@@ -268,17 +335,17 @@ export const WheelPhotosModal: React.FC<{
                                 uploading ? 'border-slate-300 opacity-60 cursor-wait' : 'border-indigo-300 dark:border-indigo-800 hover:border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20'
                             )}>
                                 {uploading ? <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" /> : <Upload className="w-6 h-6 text-indigo-500" />}
-                                <span className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 leading-tight">Enviar foto</span>
-                                <input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={onUpload} />
+                                <span className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 leading-tight">{slot === 'principal' ? 'Enviar foto' : 'Enviar foto ou vídeo'}</span>
+                                <input type="file" accept={slot === 'principal' ? 'image/*' : 'image/*,video/*'} className="hidden" disabled={uploading} onChange={onUpload} />
                             </label>
-                            {options.map(url => (
+                            {options.filter(url => slot !== 'principal' || !isVideoUrl(url)).map(url => (
                                 <button
                                     key={url}
                                     onClick={() => setPending(p => p === url ? null : url)}
                                     className={cn('relative aspect-square rounded-xl overflow-hidden bg-white dark:bg-slate-800 border-2 transition-all',
                                         pending === url ? 'border-indigo-500 ring-2 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300')}
                                 >
-                                    <img src={url} alt="" loading="lazy" className="w-full h-full object-contain" onError={e => (e.currentTarget.src = NO_IMG)} />
+                                    <Media url={url} />
                                     {pending === url && (
                                         <span className="absolute top-1 right-1 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow"><Check className="w-4 h-4" /></span>
                                     )}
@@ -315,7 +382,7 @@ export const WheelPhotosModal: React.FC<{
                                     <label key={s.codigo} className={cn('flex items-center gap-3 px-3 py-2 cursor-pointer', on && 'bg-indigo-50/60 dark:bg-indigo-950/20')}>
                                         <input type="checkbox" checked={on} onChange={() => toggle(s.codigo)} className="w-5 h-5 accent-indigo-600 shrink-0" />
                                         <div className="w-10 h-10 rounded-lg overflow-hidden bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center">
-                                            {url ? <img src={url} alt="" loading="lazy" className="w-full h-full object-contain" /> : <span className="text-[8px] font-black text-slate-300">SEM</span>}
+                                            {url ? <Media url={url} /> : <span className="text-[8px] font-black text-slate-300">SEM</span>}
                                         </div>
                                         <div className="min-w-0">
                                             <p className="text-sm font-bold text-slate-700 dark:text-slate-200 truncate">{s.descricao}</p>

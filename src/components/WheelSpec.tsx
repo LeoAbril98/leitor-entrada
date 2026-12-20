@@ -26,12 +26,11 @@ const BasicsRow: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
                 ))}
             </div>
             {/* Acabamento numa barra inteira, para o nome caber sem quebrar */}
-            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2.5 flex items-center gap-2.5 min-w-0">
-                <span className="text-[9px] font-black uppercase tracking-[0.06em] text-zinc-400">Acabamento</span>
-                <span className="ml-auto min-w-0 text-right text-[15px] font-black text-zinc-900 dark:text-white leading-tight">
-                    {nome || w.acabamento || '—'}
-                    {temSigla && <span className="ml-1.5 text-[12px] font-bold text-zinc-400">({w.acabSigla})</span>}
-                </span>
+            <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/70 px-3 py-2.5 flex flex-col items-center justify-center text-center min-w-0">
+                <p className="text-[16px] font-black tracking-tight text-zinc-900 dark:text-white leading-tight">
+                    {nome || w.acabamento || '—'}{temSigla && <span className="ml-1.5 text-zinc-400">({w.acabSigla})</span>}
+                </p>
+                <p className="mt-1.5 text-[9px] font-black uppercase tracking-[0.04em] text-zinc-400 leading-tight">Acabamento</p>
             </div>
         </div>
     );

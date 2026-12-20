@@ -1043,7 +1043,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                 <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
                             </div>
                             <p className="mt-2 text-[11px] text-zinc-400 leading-snug">Segure a foto e arraste para o WhatsApp, ou toque em Compartilhar para mandar a foto ou o card completo.</p>
-                            <ZoomShare key={`${zoom.codigo}-${zoomExtra?.url || ''}`} wheel={zoom} photoUrl={zoomExtra?.url} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            <ZoomShare key={`${zoom.codigo}-${zoomExtra?.url || ''}`} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
                         </motion.div>
                     </motion.div>
                 )}
@@ -1094,12 +1094,37 @@ async function shareFile(file: File) {
     }
 }
 
+/** Manda vários arquivos juntos (WhatsApp recebe todos de uma vez); no computador, baixa cada um */
+async function shareFiles(files: File[]) {
+    if (files.length === 1) return shareFile(files[0]);
+    if (!window.isSecureContext) { toast.error(INSECURE_MSG, { duration: 6000 }); return false; }
+    try {
+        if (!isDesktop() && navigator.canShare?.({ files })) {
+            await navigator.share({ files });
+            return true;
+        }
+        files.forEach((f, i) => setTimeout(() => downloadFile(f), i * 300));
+        toast.success(`${files.length} arquivos baixados: arraste para a conversa`);
+        return true;
+    } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') toast.error('Não foi possível compartilhar');
+        return false;
+    }
+}
+
 /**
  * Compartilhar da foto ampliada: só a foto, ou o card completo (foto + modelo + medidas).
  * As duas imagens já são preparadas ao abrir, porque o celular só abre o compartilhar logo após o toque.
  */
-const ZoomShare: React.FC<{ wheel: StockWheel; photoUrl?: string; cardRef: React.RefObject<HTMLDivElement | null>; onClose: () => void }> = ({ wheel: w, photoUrl, cardRef, onClose }) => {
+type GalleryItem = { tipo: string; label: string; url: string };
+
+const ZoomShare: React.FC<{ wheel: StockWheel; photoUrl?: string; gallery?: GalleryItem[]; cardRef: React.RefObject<HTMLDivElement | null>; onClose: () => void }> = ({ wheel: w, photoUrl, gallery = [], cardRef, onClose }) => {
     const [open, setOpen] = useState(false);
+    // Escolher várias: fotos, vídeos e o card, mandados juntos
+    const [picking, setPicking] = useState(false);
+    const [picked, setPicked] = useState<string[]>([]);
+    const [pickFiles, setPickFiles] = useState<Record<string, File | null | undefined>>({});
+    const items = gallery.filter(g => g.url);
     const [photo, setPhoto] = useState<File | null | undefined>(undefined);
     const [card, setCard] = useState<File | null | undefined>(undefined);
     useEffect(() => {
@@ -1121,6 +1146,24 @@ const ZoomShare: React.FC<{ wheel: StockWheel; photoUrl?: string; cardRef: React
         return () => { off = true; };
     }, [open, w, cardRef]);
 
+    const togglePick = (key: string) => {
+        if (picked.includes(key)) { setPicked(cur => cur.filter(k => k !== key)); return; }
+        setPicked(cur => [...cur, key]);
+        // Baixa já ao marcar: o celular só abre o compartilhar logo após o toque em Enviar
+        if (key === 'card' || pickFiles[key] !== undefined) return;
+        const item = items.find(i => i.tipo === key);
+        if (!item) return;
+        (item.tipo === 'principal' ? photoFile(w) : photoFile(w, item.url))
+            .then(f => setPickFiles(cur => ({ ...cur, [key]: f && new File([f], `${w.codigo}-${item.label.replace(/\s+/g, '-').toLowerCase()}.${f.name.split('.').pop()}`, { type: f.type }) })));
+    };
+    const fileOf = (key: string) => key === 'card' ? card : pickFiles[key];
+    const pickedLoading = picked.some(k => fileOf(k) === undefined);
+    const sendPicked = async () => {
+        const files = picked.map(fileOf).filter((f): f is File => !!f);
+        if (!files.length) { toast.error('Nada para mandar.'); return; }
+        if (await shareFiles(files)) { setPicking(false); setOpen(false); setPicked([]); }
+    };
+
     const option = (label: string, sub: string, icon: React.ReactNode, file: File | null | undefined, empty: string) => (
         <button
             onClick={async () => { if (file) { if (await shareFile(file)) setOpen(false); } else if (file === null) toast.error(empty); }}
@@ -1133,12 +1176,57 @@ const ZoomShare: React.FC<{ wheel: StockWheel; photoUrl?: string; cardRef: React
         </button>
     );
 
+    if (open && picking) return (
+        <div className="mt-3 space-y-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Marque o que vai mandar</p>
+            <div className="grid grid-cols-4 gap-2">
+                {[...items, { tipo: 'card', label: 'Card', url: '' }].map(g => {
+                    const on = picked.includes(g.tipo);
+                    const n = picked.indexOf(g.tipo) + 1;
+                    return (
+                        <button key={g.tipo} onClick={() => togglePick(g.tipo)} className="text-center">
+                            <div className={cn('relative aspect-square rounded-xl overflow-hidden border-2 bg-white flex items-center justify-center transition-colors', on ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
+                                {g.tipo === 'card' ? <IdCard className="w-7 h-7 text-mkr-600" />
+                                    : isVideoUrl(g.url) ? (
+                                        <span className="relative block w-full h-full bg-black">
+                                            <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                                            <span className="absolute inset-0 flex items-center justify-center"><Play className="w-4 h-4 text-white fill-white drop-shadow" /></span>
+                                        </span>
+                                    ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
+                                <span className={cn('absolute top-1 right-1 w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-black',
+                                    on ? 'bg-mkr-600 border-mkr-600 text-white' : 'bg-white/90 border-zinc-300 text-transparent')}>
+                                    {on && fileOf(g.tipo) === undefined ? <Loader2 className="w-3 h-3 animate-spin" /> : n || ''}
+                                </span>
+                            </div>
+                            <p className={cn('mt-0.5 text-[10px] font-black truncate', on ? 'text-zinc-900 dark:text-white' : 'text-zinc-400')}>{g.label}</p>
+                        </button>
+                    );
+                })}
+            </div>
+            <div className="flex gap-2">
+                <button onClick={() => setPicking(false)} className="h-11 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
+                <button onClick={sendPicked} disabled={!picked.length || pickedLoading}
+                    className="flex-1 h-11 rounded-xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50 active:scale-95 transition-transform">
+                    {pickedLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
+                    {picked.length ? `Mandar ${picked.length}` : 'Marque acima'}
+                </button>
+            </div>
+        </div>
+    );
+
     if (open) return (
         <div className="mt-3 space-y-2">
             <div className="flex gap-2">
                 {option('Só a foto', 'a imagem da roda', <ImageIcon className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />, photo, w.kind === 'pneu' ? 'Esse pneu não tem foto' : 'Essa roda não tem foto')}
                 {option('Card completo', 'foto + ficha técnica', <IdCard className="w-5 h-5 text-mkr-600 dark:text-red-400" />, card, 'Não foi possível montar o card')}
             </div>
+            {items.length > 1 && (
+                <button onClick={() => setPicking(true)} className="w-full min-h-[3.25rem] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center gap-2 px-3 active:scale-95 transition-transform">
+                    <Images className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+                    <span className="text-[13px] font-black text-zinc-900 dark:text-white">Escolher</span>
+                    <span className="text-[10.5px] font-semibold text-zinc-400">várias fotos e vídeos de uma vez</span>
+                </button>
+            )}
             <button onClick={() => setOpen(false)} className="w-full h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300">Voltar</button>
         </div>
     );

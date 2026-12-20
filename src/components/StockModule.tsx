@@ -1042,8 +1042,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                                                 <ChevronRight className="w-5 h-5" />
                                             </button>
                                             {/* Tela baixa: bolinhas no lugar das miniaturas */}
-                                            <div data-share-hide className="absolute bottom-2 inset-x-0 flex justify-center gap-1.5 pointer-events-none [@media(min-height:780px)]:hidden">
-                                                {zoomGallery.map((g, i) => <span key={g.tipo} className={cn('h-1.5 rounded-full transition-all', zoomIdx === i ? 'w-4 bg-mkr-600' : 'w-1.5 bg-zinc-400/70')} />)}
+                                            <div data-share-hide className="absolute bottom-2.5 inset-x-0 flex justify-center pointer-events-none [@media(min-height:780px)]:hidden">
+                                                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900/70 shadow-md">
+                                                    {zoomGallery.map((g, i) => <span key={g.tipo} className={cn('h-2 rounded-full transition-all', zoomIdx === i ? 'w-5 bg-white' : 'w-2 bg-white/45')} />)}
+                                                </div>
                                             </div>
                                         </>
                                     )}

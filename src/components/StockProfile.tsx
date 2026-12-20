@@ -92,7 +92,8 @@ export const ProfileSheet: React.FC<{
     onDownloadCsv?: () => void;
     /** PDF com fotos do que está na lista (filtros valem) */
     onDownloadPdf?: () => void;
-}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode, onDownloadCsv, onDownloadPdf }) => {
+    onDownloadTireCatalog?: () => void;
+}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode, onDownloadCsv, onDownloadPdf, onDownloadTireCatalog }) => {
     const [qr, setQr] = useState('');
     const link = clientLink();
 
@@ -208,6 +209,14 @@ export const ProfileSheet: React.FC<{
                     className="mb-2 w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
                 >
                     <FileDown className="w-4 h-4" /> Baixar PDF com fotos
+                </button>
+            )}
+            {onDownloadTireCatalog && (
+                <button
+                    onClick={onDownloadTireCatalog}
+                    className="mb-2 w-full h-12 rounded-2xl bg-mkr-600 dark:bg-zinc-800 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                    <FileDown className="w-4 h-4" /> Catálogo de pneus (PDF)
                 </button>
             )}
             <button

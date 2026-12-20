@@ -980,6 +980,22 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         toast.error('Não deu para gerar o PDF.', { id });
                     }
                 } : undefined}
+                // Catálogo de pneus: todos os pneus com estoque, sem preço, com a ficha
+                onDownloadTireCatalog={wheels ? async () => {
+                    setProfileOpen(false);
+                    const id = toast.loading('Gerando o catálogo…');
+                    try {
+                        const { downloadTireCatalogPdf } = await import('../utils/tireCatalogPdf');
+                        await downloadTireCatalogPdf(wheels, {
+                            specs: tireSpecs,
+                            onProgress: (d, t) => toast.loading(`Gerando o catálogo… fotos ${d} de ${t}`, { id }),
+                        });
+                        toast.success('Catálogo baixado', { id });
+                    } catch (err) {
+                        console.error(err);
+                        toast.error('Não deu para gerar o catálogo.', { id });
+                    }
+                } : undefined}
             />
 
             {/* FOTO AMPLIADA */}

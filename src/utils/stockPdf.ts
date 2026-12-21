@@ -20,14 +20,20 @@ const AMBER_INK: RGB = [146, 64, 14];
 const RED_BG: RGB = [254, 236, 236];
 
 const PAGE_W = 210, PAGE_H = 297, MARGIN = 10;
-const ROW_H = 6.6, PHOTO_W = 30, MIN_GROUP_H = 30;
-// Colunas depois da foto (mm); somam 190 - 32 = 158
+// Compacto como o relatório do sistema: linha de ~4,3 mm e foto de ~19 mm por modelo + acabamento
+const ROW_H = 4.3, PHOTO_W = 24, MIN_GROUP_H = 19, FONT = 7.2;
+
+/** Estoque livre da filial (total menos reservadas) */
+const freeQty = (w: StockWheel, st: 'PR' | 'SC' | 'SP') => Math.max(0, w.qty[st] || 0);
+/** Estoque total da filial, como o sistema: livre + reservadas */
+export const totalQty = (w: StockWheel, st: 'PR' | 'SC' | 'SP') => freeQty(w, st) + Math.max(0, w.extra?.[st]?.r || 0);
+// Colunas depois da foto (mm); somam 190 - 24 = 166
 const COLS = [
     { key: 'modelo', label: 'MODELO', w: 16, align: 'left' },
     { key: 'aro', label: 'ARO', w: 16, align: 'center' },
     { key: 'pcd', label: 'FURAÇÃO', w: 22, align: 'center' },
     { key: 'et', label: 'ET', w: 8, align: 'center' },
-    { key: 'acab', label: 'ACABAMENTO', w: 44, align: 'left' },
+    { key: 'acab', label: 'ACABAMENTO', w: 50, align: 'left' },
     { key: 'unit', label: 'UNITÁRIO', w: 17, align: 'right' },
     { key: 'jogo', label: 'JOGO', w: 19, align: 'right' },
     { key: 'pr', label: 'PR', w: 9, align: 'center' },
@@ -70,9 +76,10 @@ export interface StockPdfOptions {
 
 export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgress }: StockPdfOptions) {
     const { jsPDF } = await import('jspdf');
-    // Quantidades de PR e SC (colunas próprias); entra no PDF o que tem saldo em uma delas
-    const qtyOf = (w: StockWheel) => (w.qty.PR || 0) + (w.qty.SC || 0);
-    const rows = wheels.filter(w => w.kind === 'roda' && qtyOf(w) > 0);
+    // Mostra o estoque livre (total menos reservadas); entra toda roda com estoque total em PR ou SC,
+    // mesmo a que está toda reservada (sai com 0, em vermelho), como no relatório do sistema
+    const qtyOf = (w: StockWheel) => freeQty(w, 'PR') + freeQty(w, 'SC');
+    const rows = wheels.filter(w => w.kind === 'roda' && totalQty(w, 'PR') + totalQty(w, 'SC') > 0);
 
     // Grupos: mesmo modelo e acabamento em sequência (a lista já vem na ordem do relatório)
     const groups: StockWheel[][] = [];
@@ -106,8 +113,8 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
     let y = 0;
 
     const header = (first: boolean) => {
-        y = MARGIN;
-        if (logo) doc.addImage(logo.data, 'JPEG', MARGIN, y, 38, 38 * logo.h / logo.w);
+        y = 7;
+        if (logo) doc.addImage(logo.data, 'JPEG', MARGIN, y, 32, 32 * logo.h / logo.w);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(first ? 15 : 12);
         doc.setTextColor(...INK);
@@ -122,29 +129,29 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         doc.setTextColor(...MUTED);
         doc.text('(41) 3021-8680', PAGE_W - MARGIN, y + 7, { align: 'right' });
         doc.text('@mkrrodas  |  mkrrodas', PAGE_W - MARGIN, y + 11, { align: 'right' });
-        y += 15;
+        y += 13;
         doc.setFillColor(...RED);
-        doc.rect(MARGIN, y, PAGE_W - 2 * MARGIN, 0.8, 'F');
-        y += 3;
+        doc.rect(MARGIN, y, PAGE_W - 2 * MARGIN, 0.6, 'F');
+        y += 2;
         // Cabeçalho da tabela
         doc.setFillColor(...INK);
-        doc.roundedRect(MARGIN, y, PAGE_W - 2 * MARGIN, 7, 1.2, 1.2, 'F');
+        doc.roundedRect(MARGIN, y, PAGE_W - 2 * MARGIN, 6, 1, 1, 'F');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
+        doc.setFontSize(7);
         doc.setTextColor(255, 255, 255);
-        doc.text('FOTO', MARGIN + PHOTO_W / 2, y + 4.6, { align: 'center' });
+        doc.text('FOTO', MARGIN + PHOTO_W / 2, y + 4, { align: 'center' });
         let x = MARGIN + PHOTO_W;
         for (const c of COLS) {
             if (!prices && (c.key === 'unit' || c.key === 'jogo')) { x += c.w; continue; }
             const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
-            doc.text(c.label, tx, y + 4.6, { align: c.align as 'left' | 'right' | 'center' });
+            doc.text(c.label, tx, y + 4, { align: c.align as 'left' | 'right' | 'center' });
             x += c.w;
         }
-        y += 9;
+        y += 7;
     };
 
     header(true);
-    const bottom = PAGE_H - 14;
+    const bottom = PAGE_H - 11;
 
     groups.forEach((g, gi) => {
         const h = Math.max(MIN_GROUP_H, g.length * ROW_H + 2);
@@ -153,9 +160,10 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         const img = photoUrls[gi] ? images.get(photoUrls[gi]) : null;
         const box = PHOTO_W - 4;
         if (img) {
-            const ratio = img.w / img.h;
-            const iw = ratio >= 1 ? box : box * ratio, ih = ratio >= 1 ? box / ratio : box;
-            doc.addImage(img.data, 'JPEG', MARGIN + 2 + (box - iw) / 2, y + 1 + (Math.min(h - 2, box) - Math.min(ih, h - 2)) / 2, iw, Math.min(ih, h - 2));
+            // Cabe na caixa sem deformar (largura da coluna × altura do grupo)
+            const bh = Math.min(h - 2, box), scale = Math.min(box / img.w, bh / img.h);
+            const iw = img.w * scale, ih = img.h * scale;
+            doc.addImage(img.data, 'JPEG', MARGIN + 2 + (box - iw) / 2, y + 1 + (bh - ih) / 2, iw, ih);
         } else {
             doc.setFillColor(...ZEBRA);
             doc.roundedRect(MARGIN + 2, y + 1, box, Math.min(box, h - 2), 2, 2, 'F');
@@ -179,31 +187,31 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
                 acab: finishText(w),
                 unit: money(w.preco?.unit),
                 jogo: money(w.preco?.jogo),
-                pr: String(w.qty.PR || 0),
-                sc: String(w.qty.SC || 0),
+                pr: String(freeQty(w, 'PR')),
+                sc: String(freeQty(w, 'SC')),
             };
             let x = MARGIN + PHOTO_W;
             for (const c of COLS) {
                 if (!prices && (c.key === 'unit' || c.key === 'jogo')) { x += c.w; continue; }
                 const bold = c.key === 'modelo' || c.key === 'jogo' || c.key === 'pr' || c.key === 'sc';
                 doc.setFont('helvetica', bold ? 'bold' : 'normal');
-                doc.setFontSize(9.2);
+                doc.setFontSize(FONT);
                 doc.setTextColor(...(low ? RED : INK));
                 let text = values[c.key] || '';
                 const maxW = c.w - 3 - (c.key === 'acab' && w.foraDeLinha ? 8 : 0);
                 // Acabamento comprido: diminui a letra até caber (sem cortar o nome)
-                if (c.key === 'acab') for (let fs = 9.2; fs > 6.6 && doc.getTextWidth(text) > maxW; fs -= 0.2) doc.setFontSize(fs);
+                if (c.key === 'acab') for (let fs = FONT; fs > 5.6 && doc.getTextWidth(text) > maxW; fs -= 0.2) doc.setFontSize(fs);
                 if (c.key === 'acab' && doc.getTextWidth(text) > maxW) text = text.replace(/\bBORDA\b/g, 'B.').replace(/\bDIAMANTADA\b/g, 'DIAM.');
                 while (text.length > 1 && doc.getTextWidth(text) > maxW) text = text.slice(0, -1);
                 const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
-                doc.text(text, tx, ry + ROW_H - 2.1, { align: c.align as 'left' | 'right' | 'center' });
+                doc.text(text, tx, ry + ROW_H - 1.3, { align: c.align as 'left' | 'right' | 'center' });
                 if (c.key === 'acab' && w.foraDeLinha) {
                     doc.setFillColor(...AMBER_BG);
-                    doc.roundedRect(x + c.w - 8, ry + 1.2, 7, ROW_H - 2.4, 0.8, 0.8, 'F');
+                    doc.roundedRect(x + c.w - 8, ry + 0.6, 7, ROW_H - 1.2, 0.6, 0.6, 'F');
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(6.5);
+                    doc.setFontSize(5.5);
                     doc.setTextColor(...AMBER_INK);
-                    doc.text('F.L', x + c.w - 4.5, ry + ROW_H - 2.4, { align: 'center' });
+                    doc.text('F.L', x + c.w - 4.5, ry + ROW_H - 1.4, { align: 'center' });
                 }
                 x += c.w;
             }
@@ -212,7 +220,7 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         doc.setDrawColor(...LINE);
         doc.setLineWidth(0.25);
         doc.line(MARGIN, y, PAGE_W - MARGIN, y);
-        y += 1;
+        y += 0.6;
     });
 
     // Rodapé com página x / y
@@ -222,8 +230,8 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(...MUTED);
-        doc.text(`${rows.length} itens  ·  em vermelho: menos de um jogo (PR + SC abaixo de 4 un)  ·  F.L = fora de linha`, MARGIN, PAGE_H - 7);
-        doc.text(`Página ${p} / ${pages}`, PAGE_W - MARGIN, PAGE_H - 7, { align: 'right' });
+        doc.text(`${rows.length} itens  ·  quantidades livres (sem as reservadas)  ·  em vermelho: menos de um jogo (PR + SC abaixo de 4 un)  ·  F.L = fora de linha`, MARGIN, PAGE_H - 6);
+        doc.text(`Página ${p} / ${pages}`, PAGE_W - MARGIN, PAGE_H - 6, { align: 'right' });
     }
 
     doc.save(`ESTOQUE-MKR${prices ? '' : '-SEM-PRECO'}-${new Date().toLocaleDateString('sv-SE')}.pdf`);
@@ -298,7 +306,7 @@ const T_PINK: RGB = [233, 30, 99];
 
 export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress }: StockPdfOptions) {
     const { jsPDF } = await import('jspdf');
-    const qtyOf = (w: StockWheel) => Math.max(0, w.qty.PR || 0) + Math.max(0, w.qty.SC || 0);
+    const qtyOf = (w: StockWheel) => freeQty(w, 'PR') + freeQty(w, 'SC');
     const rows = tires.filter(isReportTire).sort(byReportName);
 
     // Foto cadastrada no app; sem ela, a do relatório do sistema

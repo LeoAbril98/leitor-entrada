@@ -90,9 +90,11 @@ export const ProfileSheet: React.FC<{
     onMode: (m: SalesMode) => void;
     /** Baixa o relatório no formato do RGM568 com os dados do site */
     onDownloadCsv?: () => void;
-    /** PDF com fotos do que está na lista (filtros valem) */
-    onDownloadPdf?: () => void;
-}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode, onDownloadCsv, onDownloadPdf }) => {
+    /** PDF com fotos (rodas ou pneus, com ou sem preço) */
+    onDownloadPdf?: (what: 'roda' | 'pneu', withPrices: boolean) => void;
+    /** Preços liberados (modo vendas): mostra as opções com preço */
+    canPricePdf?: boolean;
+}> = ({ open, onClose, client, theme, onTheme, session, mode, onMode, onDownloadCsv, onDownloadPdf, canPricePdf }) => {
     const [qr, setQr] = useState('');
     const link = clientLink();
 
@@ -203,12 +205,54 @@ export const ProfileSheet: React.FC<{
         <section>
             <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">Relatório</h3>
             {onDownloadPdf && (
-                <button
-                    onClick={onDownloadPdf}
-                    className="mb-2 w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                >
-                    <FileDown className="w-4 h-4" /> Baixar PDF com fotos
-                </button>
+                <div className="mb-2 grid gap-2">
+                    {canPricePdf ? (
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                onClick={() => onDownloadPdf('roda', true)}
+                                className="h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                            >
+                                <FileDown className="w-4 h-4" /> Rodas
+                            </button>
+                            <button
+                                onClick={() => onDownloadPdf('roda', false)}
+                                className="h-12 rounded-2xl border border-zinc-900 dark:border-mkr-600 text-zinc-900 dark:text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                            >
+                                <FileDown className="w-4 h-4" /> Rodas sem preço
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            onClick={() => onDownloadPdf('roda', false)}
+                            className="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                        >
+                            <FileDown className="w-4 h-4" /> PDF de rodas (sem preço)
+                        </button>
+                    )}
+                    {canPricePdf ? (
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                onClick={() => onDownloadPdf('pneu', true)}
+                                className="h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                            >
+                                <FileDown className="w-4 h-4" /> Pneus
+                            </button>
+                            <button
+                                onClick={() => onDownloadPdf('pneu', false)}
+                                className="h-12 rounded-2xl border border-zinc-900 dark:border-mkr-600 text-zinc-900 dark:text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                            >
+                                <FileDown className="w-4 h-4" /> Pneus sem preço
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            onClick={() => onDownloadPdf('pneu', false)}
+                            className="w-full h-12 rounded-2xl bg-zinc-900 dark:bg-mkr-600 text-white text-sm font-black flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                        >
+                            <FileDown className="w-4 h-4" /> PDF de pneus (sem preço)
+                        </button>
+                    )}
+                </div>
             )}
             <button
                 onClick={onDownloadCsv}
@@ -216,7 +260,7 @@ export const ProfileSheet: React.FC<{
             >
                 <Download className="w-4 h-4" /> Baixar CSV do estoque
             </button>
-            <p className="mt-1.5 text-[12px] font-semibold text-zinc-400 leading-snug">O PDF leva o que está na lista agora (busca e filtros valem). O CSV sai no formato do relatório RGM568, com todo o estoque.</p>
+            <p className="mt-1.5 text-[12px] font-semibold text-zinc-400 leading-snug">PDFs com fotos: na aba do mesmo tipo levam o que está na lista (busca e filtros valem); na outra aba levam o estoque todo de rodas ou de pneus. O CSV sai no formato do relatório RGM568, com todo o estoque.</p>
         </section>
     ) : null;
 

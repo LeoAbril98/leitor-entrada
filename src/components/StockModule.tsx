@@ -973,19 +973,29 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 onMode={setMode}
                 // Com preços sempre (também no modo visita, que esconde os preços da tela)
                 onDownloadCsv={rows ? () => downloadReportCsv(wheelsFromSnapshot(rows, priceData?.manual ?? {}, priceData?.pdf ?? {})) : undefined}
-                onDownloadPdf={rows ? async () => {
-                    if (kind !== 'roda' || !results.some(w => (w.qty.PR || 0) + (w.qty.SC || 0) > 0)) {
-                        toast.error('Nenhuma roda com estoque na lista para o PDF.');
+                canPricePdf={showPrices}
+                onDownloadPdf={rows ? async (what: 'roda' | 'pneu', withPrices: boolean) => {
+                    // Na aba do mesmo tipo vale a lista da tela (busca e filtros); na outra aba vai o estoque todo desse tipo
+                    const list = kind === what ? results : (wheels || []).filter(w => w.kind === what && !hiddenFromStock(w));
+                    const items = what === 'roda' ? list.filter(w => (w.qty.PR || 0) + (w.qty.SC || 0) > 0) : list.filter(w => w.kind === 'pneu');
+                    if (!items.length) {
+                        toast.error(what === 'roda' ? 'Nenhuma roda com estoque para o PDF.' : 'Nenhum pneu na lista para o PDF.');
                         return;
                     }
                     setProfileOpen(false);
                     const id = toast.loading('Gerando o PDF…');
                     try {
-                        const { downloadStockPdf } = await import('../utils/stockPdf');
-                        await downloadStockPdf(results, {
-                            prices: showPrices,
-                            onProgress: (d, t) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
-                        });
+                        const pdf = await import('../utils/stockPdf');
+                        if (what === 'pneu' && !items.some(pdf.isReportTire)) {
+                            toast.error('Nenhum pneu Nankang, Linglong, Roadcruza ou Durable na lista.', { id });
+                            return;
+                        }
+                        const opts = {
+                            prices: withPrices && showPrices,
+                            onProgress: (d: number, t: number) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
+                        };
+                        if (what === 'roda') await pdf.downloadStockPdf(items, opts);
+                        else await pdf.downloadTirePdf(items, opts);
                         toast.success('PDF baixado', { id });
                     } catch (err) {
                         console.error(err);

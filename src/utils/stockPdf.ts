@@ -110,7 +110,7 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(first ? 15 : 12);
         doc.setTextColor(...INK);
-        doc.text('Estoque de rodas', PAGE_W / 2, y + 5, { align: 'center' });
+        doc.text(prices ? 'Estoque de rodas' : 'Estoque de rodas (sem preço)', PAGE_W / 2, y + 5, { align: 'center' });
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(...MUTED);
@@ -225,5 +225,202 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         doc.text(`Página ${p} / ${pages}`, PAGE_W - MARGIN, PAGE_H - 7, { align: 'right' });
     }
 
-    doc.save(`ESTOQUE-MKR-${new Date().toLocaleDateString('sv-SE')}.pdf`);
+    doc.save(`ESTOQUE-MKR${prices ? '' : '-SEM-PRECO'}-${new Date().toLocaleDateString('sv-SE')}.pdf`);
+}
+
+// ───────────────────────────── PNEUS ─────────────────────────────
+// Mesmo visual do PDF de rodas, no lugar do relatório "ESTOQUE PNEUS" (RGM568):
+// uma linha por pneu com foto, medida, descrição, marca, preço e quantidades em PR e SC.
+
+const TIRE_BRANDS = ['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE', 'PIRELLI', 'GOODYEAR', 'MICHELIN', 'CONTINENTAL', 'BRIDGESTONE',
+    'FIRESTONE', 'DUNLOP', 'HANKOOK', 'KUMHO', 'WESTLAKE', 'XBRI', 'GOODRIDE', 'SAILUN', 'TOYO', 'YOKOHAMA', 'FEDERAL', 'BFGOODRICH',
+    'GENERAL', 'COOPER', 'MAXXIS', 'TRIANGLE', 'ZETA', 'APLUS', 'ACHILLES', 'FALKEN', 'NEXEN', 'DELINTE', 'ATLAS', 'WANLI', 'ROADSTONE'];
+
+// No cadastro quase nenhum pneu traz a marca escrita: ela sai pelo desenho da banda, como no relatório.
+const TIRE_PATTERNS: [RegExp, string][] = [
+    [/\bROADCRUZA\b|\bRA\s?1100\b/, 'ROADCRUZA'],
+    [/\bTEMPOR[AÁ]RIO\b|\bGREEN-?\s?MAX\b/, 'LINGLONG'],
+    [/\bN-?\s?605\b|\b\d{2,3}[A-Z]{1,2}N\s?605\b|\bNA-?\s?1\b|\bXR-?\s?611\b|\bRX-?\s?615\b|\bN-?\s?729\b|\bCW-?\s?20\b/, 'NANKANG'],
+    [/\bDURABLE\b|\b107W\b/, 'DURABLE'],
+];
+
+/** Tira a marca do texto do pneu: { marca, desc } (a ROADCRUZA fica também na descrição, como no relatório) */
+function splitBrand(text: string) {
+    const words = text.split(' ');
+    const idx = words.findIndex(w => TIRE_BRANDS.includes(w.replace(/[^A-Z]/g, '')));
+    if (idx < 0) {
+        const hit = TIRE_PATTERNS.find(([re]) => re.test(text));
+        return { marca: hit ? hit[1] : '', desc: text };
+    }
+    const marca = words[idx].replace(/[^A-Z]/g, '');
+    const keep = marca === 'ROADCRUZA' && idx < words.length - 1;
+    const desc = keep ? text : words.filter((_, i) => i !== idx).join(' ');
+    return { marca, desc: desc.trim() };
+}
+
+/** Marcas do relatório "ESTOQUE PNEUS": só elas entram no PDF de pneus */
+const REPORT_TIRE_BRANDS = new Set(['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE']);
+export const isReportTire = (w: StockWheel) => w.kind === 'pneu' && REPORT_TIRE_BRANDS.has(splitBrand(w.acabamento).marca);
+
+const T_ROW_H = 22, T_PHOTO_W = 30;
+// Colunas depois da foto (mm); somam 190 - 30 = 160
+const T_COLS = [
+    { key: 'medida', label: 'MEDIDA', w: 30, align: 'left' },
+    { key: 'desc', label: 'DESCRIÇÃO', w: 58, align: 'left' },
+    { key: 'marca', label: 'MARCA', w: 26, align: 'left' },
+    { key: 'preco', label: 'PREÇO', w: 24, align: 'right' },
+    { key: 'pr', label: 'PR', w: 11, align: 'center' },
+    { key: 'sc', label: 'SC', w: 11, align: 'center' },
+] as const;
+
+export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress }: StockPdfOptions) {
+    const { jsPDF } = await import('jspdf');
+    const qtyOf = (w: StockWheel) => Math.max(0, w.qty.PR || 0) + Math.max(0, w.qty.SC || 0);
+    const rows = tires.filter(isReportTire);
+
+    const photoUrls = rows.map(w => {
+        const d = getWheelPhotoDetails(w.descricao, w.codigo);
+        return d.isPlaceholder ? '' : d.url;
+    });
+    const unique = [...new Set(photoUrls.filter(Boolean))];
+    const images = new Map<string, Awaited<ReturnType<typeof loadImage>>>();
+    let done = 0;
+    onProgress?.(0, unique.length);
+    const queue = [...unique];
+    await Promise.all(Array.from({ length: 8 }, async () => {
+        while (queue.length) {
+            const url = queue.shift()!;
+            images.set(url, await loadImage(url, 320));
+            onProgress?.(++done, unique.length);
+        }
+    }));
+    const logo = await loadImage('/logo.PNG', 600, [0.12, 0.29, 0.76, 0.44]);
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    let y = 0;
+
+    const header = (first: boolean) => {
+        y = MARGIN;
+        if (logo) doc.addImage(logo.data, 'JPEG', MARGIN, y, 38, 38 * logo.h / logo.w);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(first ? 15 : 12);
+        doc.setTextColor(...INK);
+        doc.text(prices ? 'Estoque de pneus' : 'Estoque de pneus (sem preço)', PAGE_W / 2, y + 5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(...MUTED);
+        doc.text(`Quantidades em PR e SC  ·  ${new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`, PAGE_W / 2, y + 10, { align: 'center' });
+        doc.setTextColor(...INK);
+        doc.text('MKR Rodas Exclusivas', PAGE_W - MARGIN, y + 3, { align: 'right' });
+        doc.setTextColor(...MUTED);
+        doc.text('(41) 3021-8680', PAGE_W - MARGIN, y + 7, { align: 'right' });
+        doc.text('@mkrrodas  |  mkrrodas', PAGE_W - MARGIN, y + 11, { align: 'right' });
+        y += 15;
+        doc.setFillColor(...RED);
+        doc.rect(MARGIN, y, PAGE_W - 2 * MARGIN, 0.8, 'F');
+        y += 3;
+        doc.setFillColor(...INK);
+        doc.roundedRect(MARGIN, y, PAGE_W - 2 * MARGIN, 7, 1.2, 1.2, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(255, 255, 255);
+        doc.text('FOTO', MARGIN + T_PHOTO_W / 2, y + 4.6, { align: 'center' });
+        let x = MARGIN + T_PHOTO_W;
+        for (const c of T_COLS) {
+            if (!prices && c.key === 'preco') { x += c.w; continue; }
+            const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
+            doc.text(c.label, tx, y + 4.6, { align: c.align as 'left' | 'right' | 'center' });
+            x += c.w;
+        }
+        y += 9;
+    };
+
+    /** Desenho simples de pneu para quem não tem foto */
+    const tireIcon = (cx: number, cy: number, r: number) => {
+        doc.setFillColor(39, 39, 42);
+        doc.circle(cx, cy, r, 'F');
+        doc.setFillColor(161, 161, 170);
+        doc.circle(cx, cy, r * 0.55, 'F');
+        doc.setFillColor(228, 228, 231);
+        doc.circle(cx, cy, r * 0.2, 'F');
+    };
+
+    header(true);
+    const bottom = PAGE_H - 14;
+
+    rows.forEach((w, i) => {
+        if (y + T_ROW_H > bottom) { doc.addPage(); header(false); }
+        const qty = qtyOf(w);
+        const low = qty < 4; // menos de um jogo → linha em vermelho
+        const rowW = PAGE_W - 2 * MARGIN;
+        if (low) { doc.setFillColor(...RED_BG); doc.rect(MARGIN, y, rowW, T_ROW_H, 'F'); }
+        else if (i % 2 === 1) { doc.setFillColor(...ZEBRA); doc.rect(MARGIN, y, rowW, T_ROW_H, 'F'); }
+
+        // Foto
+        const img = photoUrls[i] ? images.get(photoUrls[i]) : null;
+        const box = T_PHOTO_W - 4, bh = T_ROW_H - 2;
+        if (img) {
+            const scale = Math.min(box / img.w, bh / img.h);
+            const iw = img.w * scale, ih = img.h * scale;
+            doc.addImage(img.data, 'JPEG', MARGIN + 2 + (box - iw) / 2, y + 1 + (bh - ih) / 2, iw, ih);
+        } else {
+            tireIcon(MARGIN + T_PHOTO_W / 2, y + T_ROW_H / 2, Math.min(box, bh) / 2 - 0.5);
+        }
+
+        const { marca, desc } = splitBrand(w.acabamento);
+        const values: Record<string, string> = {
+            medida: w.medida.replace(' ', ''),
+            desc,
+            marca,
+            preco: money(w.preco?.unit),
+            pr: String(Math.max(0, w.qty.PR || 0)),
+            sc: String(Math.max(0, w.qty.SC || 0)),
+        };
+        const baseline = y + T_ROW_H / 2 + 1.3;
+        let x = MARGIN + T_PHOTO_W;
+        for (const c of T_COLS) {
+            if (!prices && c.key === 'preco') { x += c.w; continue; }
+            const bold = c.key === 'medida' || c.key === 'preco' || c.key === 'pr' || c.key === 'sc';
+            doc.setFont('helvetica', bold ? 'bold' : 'normal');
+            const big = c.key === 'medida' || c.key === 'desc';
+            doc.setFontSize(big ? 12 : 11);
+            doc.setTextColor(...(low ? RED : INK));
+            const maxW = c.w - 3;
+            const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
+            const text = values[c.key] || '';
+            if (c.key === 'desc') {
+                // Descrição em até 2 linhas
+                let fs = 12;
+                let lines: string[] = doc.splitTextToSize(text, maxW);
+                while (lines.length > 2 && fs > 8.5) { fs -= 0.3; doc.setFontSize(fs); lines = doc.splitTextToSize(text, maxW); }
+                lines = lines.slice(0, 2);
+                const lh = fs * 0.42;
+                const top = baseline - (lines.length - 1) * lh / 2;
+                lines.forEach((l, li) => doc.text(l, tx, top + li * lh));
+            } else {
+                let t = text;
+                // Diminui a letra até caber (marca comprida como ROADCRUZA); só corta em último caso
+                for (let fs = big ? 12 : 11; fs > 8 && doc.getTextWidth(t) > maxW; fs -= 0.25) doc.setFontSize(fs);
+                while (t.length > 1 && doc.getTextWidth(t) > maxW) t = t.slice(0, -1);
+                doc.text(t, tx, baseline, { align: c.align as 'left' | 'right' | 'center' });
+            }
+            x += c.w;
+        }
+        y += T_ROW_H;
+        doc.setDrawColor(...LINE);
+        doc.setLineWidth(0.25);
+        doc.line(MARGIN, y, PAGE_W - MARGIN, y);
+    });
+
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+        doc.setPage(p);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(...MUTED);
+        doc.text(`${rows.length} pneus  ·  em vermelho: menos de um jogo (PR + SC abaixo de 4 un)${prices ? '  ·  preço por unidade' : ''}`, MARGIN, PAGE_H - 7);
+        doc.text(`Página ${p} / ${pages}`, PAGE_W - MARGIN, PAGE_H - 7, { align: 'right' });
+    }
+
+    doc.save(`ESTOQUE-PNEUS-MKR${prices ? '' : '-SEM-PRECO'}-${new Date().toLocaleDateString('sv-SE')}.pdf`);
 }

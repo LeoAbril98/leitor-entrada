@@ -239,13 +239,16 @@ const TIRE_BRANDS = ['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE', 'PIRELLI', '
 // No cadastro quase nenhum pneu traz a marca escrita: ela sai pelo desenho da banda, como no relatório.
 const TIRE_PATTERNS: [RegExp, string][] = [
     [/\bROADCRUZA\b|\bRA\s?1100\b/, 'ROADCRUZA'],
-    [/\bTEMPOR[AÁ]RIO\b|\bGREEN-?\s?MAX\b/, 'LINGLONG'],
-    [/\bN-?\s?605\b|\b\d{2,3}[A-Z]{1,2}N\s?605\b|\bNA-?\s?1\b|\bXR-?\s?611\b|\bRX-?\s?615\b|\bN-?\s?729\b|\bCW-?\s?20\b/, 'NANKANG'],
+    // Temporários: o cadastro só traz o código T010 ("100M TL T010", "114MLINGLONG T010")
+    [/\bTEMPOR[AÁ]RIO\b|\bGREEN-?\s?MAX\b|\bT010\b|LINGLONG/, 'LINGLONG'],
+    [/\bN-?\s?605\b|\b\d{2,3}[A-Z]{1,2}(?:N|-)\s?605\b|\bNA-?\s?1\b|\bXR-?\s?611\b|\bRX-?\s?615\b|\bN-?\s?729\b|\bCW-?\s?20\b/, 'NANKANG'],
     [/\bDURABLE\b|\b107W\b/, 'DURABLE'],
 ];
 
 /** Tira a marca do texto do pneu: { marca, desc } (a ROADCRUZA fica também na descrição, como no relatório) */
 function splitBrand(text: string) {
+    // Estepe temporário: o relatório mostra só "TEMPORÁRIO" no lugar de "100M TL T010"
+    if (/\bT010\b/.test(text)) return { marca: 'LINGLONG', desc: 'TEMPORÁRIO' };
     const words = text.split(' ');
     const idx = words.findIndex(w => TIRE_BRANDS.includes(w.replace(/[^A-Z]/g, '')));
     if (idx < 0) {
@@ -261,6 +264,12 @@ function splitBrand(text: string) {
 /** Marcas do relatório "ESTOQUE PNEUS": só elas entram no PDF de pneus */
 const REPORT_TIRE_BRANDS = new Set(['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE']);
 export const isReportTire = (w: StockWheel) => w.kind === 'pneu' && REPORT_TIRE_BRANDS.has(splitBrand(w.acabamento).marca);
+
+/** Texto da linha do pneu no PDF: medida, descrição e marca */
+export function tireRowText(w: StockWheel) {
+    const { marca, desc } = splitBrand(w.acabamento);
+    return { medida: w.medida.replace(' ', ''), desc, marca };
+}
 
 const T_ROW_H = 22, T_PHOTO_W = 30;
 // Colunas depois da foto (mm); somam 190 - 30 = 160
@@ -367,9 +376,9 @@ export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress 
             tireIcon(MARGIN + T_PHOTO_W / 2, y + T_ROW_H / 2, Math.min(box, bh) / 2 - 0.5);
         }
 
-        const { marca, desc } = splitBrand(w.acabamento);
+        const { medida, desc, marca } = tireRowText(w);
         const values: Record<string, string> = {
-            medida: w.medida.replace(' ', ''),
+            medida,
             desc,
             marca,
             preco: money(w.preco?.unit),

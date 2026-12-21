@@ -28,13 +28,15 @@ function parsePriceCsv(text: string) {
     const lines = text.split(/\r?\n/).filter(l => l.trim());
     const header = (lines[0] || '').split(';').map(h => h.trim().toLowerCase());
     const [iCode, iUnit, iJogo] = ['produto', 'preco', 'precojogo'].map(n => header.indexOf(n));
-    if (iCode < 0 || iUnit < 0) return null;
+    // O relatório de pneus (RGM568) traz só o PrecoJogo: aí a unidade é o jogo / 4
+    if (iCode < 0 || (iUnit < 0 && iJogo < 0)) return null;
     return lines.slice(1).flatMap(line => {
         const cells = line.split(';');
         const codigo = cells[iCode]?.trim().toUpperCase();
-        const unit = parseMoney(cells[iUnit] || '');
+        const jogo = iJogo >= 0 ? parseMoney(cells[iJogo] || '') : null;
+        const unit = iUnit >= 0 ? parseMoney(cells[iUnit] || '') : jogo === null ? null : Math.round(jogo * 25) / 100;
         if (!codigo || unit === null) return [];
-        return [{ codigo, unit, jogo: (iJogo >= 0 ? parseMoney(cells[iJogo] || '') : null) ?? Math.round(unit * 400) / 100 }];
+        return [{ codigo, unit, jogo: jogo ?? Math.round(unit * 400) / 100 }];
     });
 }
 
@@ -98,7 +100,7 @@ const PricesEditor: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         setImporting(true);
         try {
             const rows = parsePriceCsv(new TextDecoder('iso-8859-1').decode(await file.arrayBuffer()));
-            if (!rows) { toast.error('Esse arquivo não parece o relatório de preços (faltam as colunas Produto e Preco)'); return; }
+            if (!rows) { toast.error('Esse arquivo não parece o relatório de preços (faltam as colunas Produto e Preco ou PrecoJogo)'); return; }
             const byCode = new Map<string, StockWheel>((wheels || []).map(w => [w.codigo.toUpperCase(), w]));
             let same = 0, unknown = 0;
             const changes = rows.filter(r => {

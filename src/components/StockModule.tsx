@@ -986,6 +986,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                     const id = toast.loading('Gerando o PDF…');
                     try {
                         const pdf = await import('../utils/stockPdf');
+                        if (what === 'pneu' && !items.some(pdf.isReportTire)) {
+                            toast.error('Nenhum pneu Nankang, Linglong, Roadcruza ou Durable na lista.', { id });
+                            return;
+                        }
                         const opts = {
                             prices: withPrices && showPrices,
                             onProgress: (d: number, t: number) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),

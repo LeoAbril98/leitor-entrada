@@ -247,6 +247,10 @@ function splitBrand(text: string) {
     return { marca, desc: desc.trim() };
 }
 
+/** Marcas do relatório "ESTOQUE PNEUS": só elas entram no PDF de pneus */
+const REPORT_TIRE_BRANDS = new Set(['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE']);
+export const isReportTire = (w: StockWheel) => w.kind === 'pneu' && REPORT_TIRE_BRANDS.has(splitBrand(w.acabamento).marca);
+
 const T_ROW_H = 22, T_PHOTO_W = 30;
 // Colunas depois da foto (mm); somam 190 - 30 = 160
 const T_COLS = [
@@ -261,7 +265,7 @@ const T_COLS = [
 export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress }: StockPdfOptions) {
     const { jsPDF } = await import('jspdf');
     const qtyOf = (w: StockWheel) => Math.max(0, w.qty.PR || 0) + Math.max(0, w.qty.SC || 0);
-    const rows = tires.filter(w => w.kind === 'pneu');
+    const rows = tires.filter(isReportTire);
 
     const photoUrls = rows.map(w => {
         const d = getWheelPhotoDetails(w.descricao, w.codigo);

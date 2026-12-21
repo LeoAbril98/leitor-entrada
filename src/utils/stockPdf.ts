@@ -28,11 +28,6 @@ const ROW_H = 4.3, PHOTO_W = 24, MIN_GROUP_H = 19, FONT = 7.2;
 const freeQty = (w: StockWheel, st: 'PR' | 'SC' | 'SP') => Math.max(0, w.qty[st] || 0);
 /** Com defeito (PR + SC) */
 const defQty = (w: StockWheel) => Math.max(0, w.extra?.PR?.d || 0) + Math.max(0, w.extra?.SC?.d || 0);
-/** Estoque total da filial, como o sistema: livre + reservadas + com defeito + consignado */
-export const totalQty = (w: StockWheel, st: 'PR' | 'SC' | 'SP') => {
-    const e = w.extra?.[st];
-    return freeQty(w, st) + Math.max(0, e?.r || 0) + Math.max(0, e?.d || 0) + Math.max(0, e?.c || 0);
-};
 // Colunas depois da foto (mm); somam 190 - 24 = 166
 const COLS = [
     { key: 'modelo', label: 'MODELO', w: 16, align: 'left' },
@@ -86,7 +81,7 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
     // Mostra o estoque livre (total menos reservadas); entra toda roda com estoque total em PR ou SC,
     // mesmo a que está toda reservada, com defeito ou em consignado (sai com 0, em vermelho), como no sistema
     const qtyOf = (w: StockWheel) => freeQty(w, 'PR') + freeQty(w, 'SC');
-    const rows = wheels.filter(w => w.kind === 'roda' && totalQty(w, 'PR') + totalQty(w, 'SC') > 0);
+    const rows = wheels.filter(w => w.kind === 'roda');
 
     // Grupos: mesmo modelo e acabamento em sequência (a lista já vem na ordem do relatório)
     const groups: StockWheel[][] = [];

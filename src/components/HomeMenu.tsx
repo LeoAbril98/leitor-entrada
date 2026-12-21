@@ -21,7 +21,9 @@ import {
     Truck,
     ListTodo,
     Tag,
-    Boxes
+    Boxes,
+    ListChecks,
+    Package
 } from 'lucide-react';
 import { Toaster } from 'react-hot-toast';
 import { getLastUpdate, clearLocalInventoryCache } from '../lib/supabase';
@@ -29,8 +31,39 @@ import { cn } from '../utils';
 import { getExportImageStyle, setExportImageStyle, ExportImageStyle } from '../utils/exportImageStyle';
 import { getDoubleBoxRules, saveDoubleBoxRules, resetDoubleBoxRules, DEFAULT_DOUBLE_BOX_RULES } from '../utils/volumeRules';
 
+type HomeMode = 'counting' | 'locator' | 'pendencies' | 'update-wheels' | 'conference' | 'admin-login' | 'romaneio' | 'labels' | 'stock';
+
+interface HomeTile {
+    title: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    tileBg: string;
+    tileBorder: string;
+    iconColor: string;
+}
+
+// Home dark grafite: cores translúcidas de cada módulo (fundo ~16–20%, borda ~35%)
+const OPERATION_MODULES: (HomeTile & { mode: HomeMode })[] = [
+    { mode: 'counting', title: 'Contagem', subtitle: 'Entrada de estoque', icon: ScanBarcode, tileBg: 'rgba(99,102,241,.18)', tileBorder: 'rgba(99,102,241,.35)', iconColor: '#A5B4FC' },
+    { mode: 'locator', title: 'Localização', subtitle: 'Buscar posição', icon: MapPin, tileBg: 'rgba(16,185,129,.16)', tileBorder: 'rgba(16,185,129,.35)', iconColor: '#6EE7B7' },
+    { mode: 'romaneio', title: 'Romaneio', subtitle: 'Cargas e expedição', icon: Truck, tileBg: 'rgba(244,63,94,.16)', tileBorder: 'rgba(244,63,94,.35)', iconColor: '#FDA4AF' },
+    { mode: 'pendencies', title: 'Pendências', subtitle: 'Gestão de pedidos', icon: ListChecks, tileBg: 'rgba(249,115,22,.16)', tileBorder: 'rgba(249,115,22,.35)', iconColor: '#FDBA74' },
+];
+
+// 'expedicao' abre o modal da Área Expedição (Conferência e sincronizar locais), como antes
+const QUERY_ROWS: (HomeTile & { mode: HomeMode | 'expedicao' })[] = [
+    { mode: 'stock', title: 'Estoque', subtitle: 'PR, SC e SP por aro e furação', icon: Boxes, tileBg: 'rgba(6,182,212,.16)', tileBorder: 'rgba(6,182,212,.35)', iconColor: '#67E8F9' },
+    { mode: 'expedicao', title: 'Área Expedição', subtitle: 'Conferência e sincronizar locais', icon: Package, tileBg: 'rgba(200,30,10,.20)', tileBorder: 'rgba(224,35,18,.45)', iconColor: '#FF9D8A' },
+];
+
+const formatSyncDate = (value: string | null) => {
+    const d = value ? new Date(value) : null;
+    if (!d || isNaN(d.getTime())) return '--/--, --:--';
+    return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
 interface HomeMenuProps {
-    onSelectMode: (mode: 'counting' | 'locator' | 'pendencies' | 'update-wheels' | 'conference' | 'admin-login' | 'romaneio' | 'labels' | 'stock') => void;
+    onSelectMode: (mode: HomeMode) => void;
 }
 
 export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
@@ -83,209 +116,108 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
     }, []);
 
     return (
-        <div className="h-[100dvh] max-h-[100dvh] bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased w-full flex justify-center overflow-hidden transition-colors select-none">
+        <div className="home-graphite h-[100dvh] max-h-[100dvh] text-graphite-text antialiased w-full flex justify-center overflow-hidden select-none">
             <Toaster position="top-center" />
 
-            {/* Container Principal adaptável (Mobile até Desktop) */}
-            <main className="w-full max-w-md md:max-w-4xl lg:max-w-5xl xl:max-w-6xl h-full flex flex-col justify-between relative overflow-hidden px-4 sm:px-6 md:px-8">
+            <main className="w-full max-w-md md:max-w-2xl h-full flex flex-col relative px-4 sm:px-6">
+                <div className="flex-1 min-h-0 overflow-y-auto pt-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 
-                {/* HEADER (Logo Centralizada com Botões de Ajustes/Perfil no Desktop) */}
-                <header className="flex-shrink-0 pt-6 sm:pt-8 md:pt-10 pb-2 md:pb-4 relative flex justify-center items-center">
-                    <img
-                        src="/logo 2.svg"
-                        alt="MKR Rodas"
-                        className="h-16 sm:h-20 md:h-24 lg:h-28 w-auto max-w-[320px] md:max-w-[420px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen transition-transform hover:scale-105"
-                    />
-
-                    {/* Ações no Desktop (Ajustes e Perfil) */}
-                    <div className="hidden md:flex items-center gap-2.5 absolute right-0">
-                        <button
-                            onClick={() => setActiveModal('ajustes')}
-                            className={cn(
-                                "group h-10 px-3.5 rounded-2xl border text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-2 active:scale-95 shadow-xs hover:shadow-md hover:-translate-y-0.5 cursor-pointer",
-                                activeModal === 'ajustes'
-                                    ? "bg-indigo-600 text-white border-indigo-600 shadow-indigo-500/25"
-                                    : "bg-white/90 dark:bg-slate-900/90 backdrop-blur border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-800/80 hover:text-indigo-600 dark:hover:text-indigo-400"
-                            )}
-                            title="Abrir Ajustes"
-                        >
-                            <Settings className="w-4 h-4 stroke-[2.2] transition-transform duration-500 ease-out group-hover:rotate-90 group-hover:scale-110" />
-                            <span>Ajustes</span>
-                        </button>
-
-                        <button
-                            onClick={() => setActiveModal('perfil')}
-                            className={cn(
-                                "group h-10 px-3.5 rounded-2xl border text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-2 active:scale-95 shadow-xs hover:shadow-md hover:-translate-y-0.5 cursor-pointer",
-                                activeModal === 'perfil'
-                                    ? "bg-indigo-600 text-white border-indigo-600 shadow-indigo-500/25"
-                                    : "bg-white/90 dark:bg-slate-900/90 backdrop-blur border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-800/80 hover:text-indigo-600 dark:hover:text-indigo-400"
-                            )}
-                            title="Abrir Perfil"
-                        >
-                            <User className="w-4 h-4 stroke-[2.2] transition-transform duration-200 ease-out group-hover:scale-115 group-hover:-translate-y-0.5" />
-                            <span>Perfil</span>
-                        </button>
-                    </div>
-                </header>
-
-                {/* GRID DE MÓDULOS (Mobile: 2 colunas | Desktop: 4 colunas com ícones lado a lado) */}
-                <section className="flex-1 pb-3 flex flex-col justify-center min-h-0">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-4 lg:gap-6 w-full">
-
-                        {/* 1. Módulo: Contagem */}
-                        <div
-                            onClick={() => onSelectMode('counting')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5"
-                        >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-2.5 sm:mb-3">
-                                <ScanBarcode className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
-                            </div>
-                            <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
-                                Contagem
-                            </h3>
-                            <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
-                                Entrada de estoque
-                            </p>
+                    {/* Logo + sincronização */}
+                    <header className="flex flex-col items-center gap-3">
+                        <img
+                            src="/logo-dark.svg"
+                            alt="MKR Rodas Exclusivas"
+                            className="h-14 sm:h-16 w-auto max-w-[260px] object-contain"
+                        />
+                        <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[.06] px-3.5 py-1.5 text-[12px]">
+                            <span className="w-2 h-2 rounded-full bg-[#10B981] shadow-[0_0_0_3px_rgba(16,185,129,.18)] shrink-0" />
+                            <span className="text-[#94A3B8] font-medium">Última sincronização:</span>
+                            <span className="font-bold text-white">{formatSyncDate(supabaseUpdate)}</span>
                         </div>
+                    </header>
 
-                        {/* 2. Módulo: Localização */}
-                        <div
-                            onClick={() => onSelectMode('locator')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5"
-                        >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 mb-2.5 sm:mb-3">
-                                <MapPin className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
-                            </div>
-                            <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
-                                Localização
-                            </h3>
-                            <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
-                                Buscar posição
-                            </p>
-                        </div>
-
-                        {/* 3. Módulo: Romaneio */}
-                        <div
-                            onClick={() => onSelectMode('romaneio')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 relative group"
-                        >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-rose-500 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/25 mb-2.5 sm:mb-3 transition-transform group-hover:scale-105">
-                                <Truck className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
-                            </div>
-                            <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
-                                Romaneio
-                            </h3>
-                            <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
-                                Cargas e expedição
-                            </p>
-                        </div>
-
-                        {/* 4. Módulo: Pendências */}
-                        <div
-                            onClick={() => onSelectMode('pendencies')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5"
-                        >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/25 mb-2.5 sm:mb-3">
-                                <ListTodo className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
-                            </div>
-                            <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
-                                Pendências
-                            </h3>
-                            <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
-                                Gestão de pedidos
-                            </p>
-                        </div>
-
-                        {/* 5. Módulo: Estoque (PR, SC e SP com foto) */}
-                        <div
-                            onClick={() => onSelectMode('stock')}
-                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
-                        >
-                            <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/25 shrink-0">
-                                <Boxes className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
-                            </div>
-                            <div className="flex-1 text-left min-w-0">
-                                <h3 className="font-bold text-slate-900 dark:text-white text-[14px] sm:text-[15px] md:text-[16px] tracking-tight leading-tight">
-                                    Estoque
-                                </h3>
-                                <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 leading-none mt-1 truncate font-medium">
-                                    PR, SC e SP por aro e furação
-                                </p>
-                            </div>
-                            <ChevronRight className="text-slate-300 dark:text-slate-600 w-5 h-5 shrink-0" />
-                        </div>
-
-                        {/* 6. Módulo: Área Expedição (Unifica Conferência e Sincronizar Locais) */}
-                        <div
-                            onClick={() => setActiveModal('expedicao')}
-                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
-                        >
-                            <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
-                                <Truck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
-                            </div>
-                            <div className="flex-1 text-left min-w-0">
-                                <h3 className="font-bold text-slate-900 dark:text-white text-[14px] sm:text-[15px] md:text-[16px] tracking-tight leading-tight">
-                                    Área Expedição
-                                </h3>
-                                <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 leading-none mt-1 truncate font-medium">
-                                    Conferência e sincronizar locais
-                                </p>
-                            </div>
-                            <ChevronRight className="text-slate-300 dark:text-slate-600 w-5 h-5 shrink-0" />
-                        </div>
-
+                    {/* Operação */}
+                    <h2 className="mt-5 mb-3 text-[13px] font-bold uppercase tracking-[.08em] text-graphite-label">Operação</h2>
+                    <div className="grid grid-cols-2 gap-[14px]">
+                        {OPERATION_MODULES.map(m => {
+                            const Icon = m.icon;
+                            return (
+                                <button
+                                    key={m.mode}
+                                    type="button"
+                                    onClick={() => onSelectMode(m.mode)}
+                                    className="home-graphite-card min-h-[148px] px-4 min-[380px]:px-5 py-4 flex flex-col items-start justify-start gap-3 text-left"
+                                >
+                                    <span
+                                        className="w-16 h-16 rounded-[20px] flex items-center justify-center border shrink-0"
+                                        style={{ background: m.tileBg, borderColor: m.tileBorder, color: m.iconColor }}
+                                    >
+                                        <Icon className="w-7 h-7" strokeWidth={2} />
+                                    </span>
+                                    <span className="flex flex-col gap-1 min-w-0">
+                                        <span className="text-[19px] font-extrabold leading-tight tracking-[-0.01em] text-white whitespace-nowrap">{m.title}</span>
+                                        <span className="text-[13.5px] leading-snug text-graphite-muted">{m.subtitle}</span>
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </div>
 
-                    {/* Detalhe da Última Atualização */}
-                    <div className="mt-3.5 sm:mt-5 md:mt-6 flex items-center justify-center gap-1.5 text-slate-400 dark:text-slate-500">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                        <span className="text-[11px] sm:text-xs md:text-sm font-medium">
-                            Última sincronização:{' '}
-                            <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                {supabaseUpdate && !isNaN(new Date(supabaseUpdate).getTime())
-                                    ? `${new Date(supabaseUpdate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${new Date(supabaseUpdate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-                                    : '--/--, --:--'}
-                            </span>
-                        </span>
+                    {/* Consulta e conferência */}
+                    <h2 className="mt-5 mb-3 text-[13px] font-bold uppercase tracking-[.08em] text-graphite-label">Consulta e conferência</h2>
+                    <div className="flex flex-col gap-3">
+                        {QUERY_ROWS.map(r => {
+                            const Icon = r.icon;
+                            return (
+                                <button
+                                    key={r.title}
+                                    type="button"
+                                    onClick={() => (r.mode === 'expedicao' ? setActiveModal('expedicao') : onSelectMode(r.mode))}
+                                    className="home-graphite-card is-row min-h-[88px] p-4 flex items-center gap-4 text-left"
+                                >
+                                    <span
+                                        className="w-14 h-14 rounded-[18px] flex items-center justify-center border shrink-0"
+                                        style={{ background: r.tileBg, borderColor: r.tileBorder, color: r.iconColor }}
+                                    >
+                                        <Icon className="w-6 h-6" strokeWidth={2} />
+                                    </span>
+                                    <span className="flex-1 min-w-0 flex flex-col gap-1">
+                                        <span className="text-[17px] font-extrabold leading-tight text-white whitespace-nowrap">{r.title}</span>
+                                        <span className="text-[13.5px] leading-snug text-graphite-muted">{r.subtitle}</span>
+                                    </span>
+                                    <ChevronRight className="w-5 h-5 shrink-0 text-graphite-chevron" strokeWidth={2} />
+                                </button>
+                            );
+                        })}
                     </div>
-                </section>
+                </div>
 
-                {/* BOTTOM NAVIGATION (Apenas no Mobile - No desktop os atalhos ficam no cabeçalho) */}
-                <div className="md:hidden flex-shrink-0 w-full flex justify-center pb-safe sm:pb-3">
-                    <nav className="w-full max-w-md md:max-w-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/80 shadow-[0_4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] rounded-[28px] px-8 py-2.5 flex justify-around items-center z-10 transition-all">
-                        <button
-                            onClick={() => setActiveModal('none')}
-                            className={cn(
-                                "group flex flex-col items-center gap-1 transition-all duration-200 w-20 active:scale-95 hover:-translate-y-0.5",
-                                activeModal === 'none' ? "text-indigo-600 dark:text-indigo-400 font-bold" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-                            )}
-                        >
-                            <Home className="w-5 h-5 stroke-[2.2] transition-transform duration-200 group-hover:scale-110" />
-                            <span className="text-[10px] font-semibold">Início</span>
-                        </button>
-
-                        <button
-                            onClick={() => setActiveModal('ajustes')}
-                            className={cn(
-                                "group flex flex-col items-center gap-1 transition-all duration-200 w-20 active:scale-95 hover:-translate-y-0.5",
-                                activeModal === 'ajustes' ? "text-indigo-600 dark:text-indigo-400 font-bold" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-                            )}
-                        >
-                            <Settings className="w-5 h-5 stroke-[2.2] transition-transform duration-500 ease-out group-hover:rotate-90 group-hover:scale-110" />
-                            <span className="text-[10px] font-semibold">Ajustes</span>
-                        </button>
-
-                        <button
-                            onClick={() => setActiveModal('perfil')}
-                            className={cn(
-                                "group flex flex-col items-center gap-1 transition-all duration-200 w-20 active:scale-95 hover:-translate-y-0.5",
-                                activeModal === 'perfil' ? "text-indigo-600 dark:text-indigo-400 font-bold" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-                            )}
-                        >
-                            <User className="w-5 h-5 stroke-[2.2] transition-transform duration-200 ease-out group-hover:scale-120 group-hover:-translate-y-0.5" />
-                            <span className="text-[10px] font-semibold">Perfil</span>
-                        </button>
+                {/* Navegação inferior flutuante */}
+                <div className="flex-shrink-0 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+                    <nav className="bg-graphite-nav border border-graphite-border rounded-[28px] p-2 flex gap-2 shadow-[0_10px_26px_rgba(0,0,0,.35)]">
+                        {([
+                            { key: 'none', label: 'Início', icon: Home },
+                            { key: 'ajustes', label: 'Ajustes', icon: Settings },
+                            { key: 'perfil', label: 'Perfil', icon: User },
+                        ] as const).map(item => {
+                            const Icon = item.icon;
+                            const active = activeModal === item.key;
+                            return (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => setActiveModal(item.key)}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={cn(
+                                        "flex-1 min-h-14 rounded-[20px] flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150",
+                                        active ? "bg-brand-red text-white" : "text-graphite-label hover:text-graphite-text"
+                                    )}
+                                >
+                                    <Icon className="w-5 h-5" strokeWidth={2} />
+                                    {item.label}
+                                </button>
+                            );
+                        })}
                     </nav>
                 </div>
             </main>

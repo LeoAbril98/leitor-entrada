@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -17,6 +17,46 @@
   --color-mkr-800: #831b1b;
   --color-mkr-900: #5c1616;
   --color-mkr-950: #360b0b;
+
+  /* Home dark grafite */
+  --color-graphite-bg-top: #11161F;
+  --color-graphite-bg-mid: #0B0F16;
+  --color-graphite-bg-bottom: #090C12;
+  --color-graphite-card-from: #1A212E;
+  --color-graphite-card-to: #121823;
+  --color-graphite-border: #263041;
+  --color-graphite-nav: #151B26;
+  --color-graphite-text: #F1F5F9;
+  --color-graphite-muted: #93A2B8;
+  --color-graphite-label: #7D8AA0;
+  --color-graphite-chevron: #5B6B82;
+  --color-brand-red: #C81E0A;
+  --color-brand-red-bright: #E02312;
+}
+
+/* Home dark grafite: fundo, cards e estado pressionado */
+.home-graphite {
+  background:
+    radial-gradient(600px 320px at 85% -60px, rgba(200, 30, 10, .38), transparent 60%),
+    linear-gradient(180deg, var(--color-graphite-bg-top) 0%, var(--color-graphite-bg-mid) 60%, var(--color-graphite-bg-bottom) 100%);
+}
+.home-graphite-card {
+  background: linear-gradient(135deg, var(--color-graphite-card-from), var(--color-graphite-card-to));
+  border: 1px solid var(--color-graphite-border);
+  border-radius: 24px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+.home-graphite-card:active { transform: scale(.97); }
+.home-graphite-card.is-row:active { transform: scale(.985); }
+.home-graphite :focus-visible {
+  outline: 2px solid var(--color-brand-red-bright);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-graphite-card { transition: none; }
+  .home-graphite-card:active,
+  .home-graphite-card.is-row:active { transform: none; }
 }
 
 @custom-variant dark (&:where(.dark, .dark *));

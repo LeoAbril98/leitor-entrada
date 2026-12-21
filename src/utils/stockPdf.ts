@@ -17,6 +17,7 @@ const LINE: RGB = [228, 228, 231];
 const ZEBRA: RGB = [248, 248, 249];
 const AMBER_BG: RGB = [254, 243, 199];
 const AMBER_INK: RGB = [146, 64, 14];
+const YELLOW: RGB = [255, 214, 0];
 const RED_BG: RGB = [254, 236, 236];
 
 const PAGE_W = 210, PAGE_H = 297, MARGIN = 10;
@@ -25,6 +26,8 @@ const ROW_H = 4.3, PHOTO_W = 24, MIN_GROUP_H = 19, FONT = 7.2;
 
 /** Estoque livre da filial (total menos reservadas) */
 const freeQty = (w: StockWheel, st: 'PR' | 'SC' | 'SP') => Math.max(0, w.qty[st] || 0);
+/** Com defeito (PR + SC) */
+const defQty = (w: StockWheel) => Math.max(0, w.extra?.PR?.d || 0) + Math.max(0, w.extra?.SC?.d || 0);
 /** Estoque total da filial, como o sistema: livre + reservadas + com defeito + consignado */
 export const totalQty = (w: StockWheel, st: 'PR' | 'SC' | 'SP') => {
     const e = w.extra?.[st];
@@ -36,11 +39,12 @@ const COLS = [
     { key: 'aro', label: 'ARO', w: 16, align: 'center' },
     { key: 'pcd', label: 'FURAÇÃO', w: 22, align: 'center' },
     { key: 'et', label: 'ET', w: 8, align: 'center' },
-    { key: 'acab', label: 'ACABAMENTO', w: 50, align: 'left' },
+    { key: 'acab', label: 'ACABAMENTO', w: 42, align: 'left' },
     { key: 'unit', label: 'UNITÁRIO', w: 17, align: 'right' },
     { key: 'jogo', label: 'JOGO', w: 19, align: 'right' },
     { key: 'pr', label: 'PR', w: 9, align: 'center' },
     { key: 'sc', label: 'SC', w: 9, align: 'center' },
+    { key: 'def', label: 'DEF', w: 8, align: 'center' },
 ] as const;
 
 const money = (n?: number) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -192,14 +196,21 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
                 jogo: money(w.preco?.jogo),
                 pr: String(freeQty(w, 'PR')),
                 sc: String(freeQty(w, 'SC')),
+                def: defQty(w) ? String(defQty(w)) : '',
             };
             let x = MARGIN + PHOTO_W;
             for (const c of COLS) {
                 if (!prices && (c.key === 'unit' || c.key === 'jogo')) { x += c.w; continue; }
-                const bold = c.key === 'modelo' || c.key === 'jogo' || c.key === 'pr' || c.key === 'sc';
+                const bold = c.key === 'modelo' || c.key === 'jogo' || c.key === 'pr' || c.key === 'sc' || c.key === 'def';
                 doc.setFont('helvetica', bold ? 'bold' : 'normal');
                 doc.setFontSize(FONT);
                 doc.setTextColor(...(low ? RED : INK));
+                // Com defeito: célula amarela com a quantidade
+                if (c.key === 'def' && values.def) {
+                    doc.setFillColor(...YELLOW);
+                    doc.rect(x + 0.4, ry + 0.3, c.w - 0.8, ROW_H - 0.6, 'F');
+                    doc.setTextColor(...INK);
+                }
                 let text = values[c.key] || '';
                 const maxW = c.w - 3 - (c.key === 'acab' && w.foraDeLinha ? 8 : 0);
                 // Acabamento comprido: diminui a letra até caber (sem cortar o nome)
@@ -233,7 +244,7 @@ export async function downloadStockPdf(wheels: StockWheel[], { prices, onProgres
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(...MUTED);
-        doc.text(`${rows.length} itens  ·  quantidades livres (sem as reservadas)  ·  em vermelho: menos de um jogo (PR + SC abaixo de 4 un)  ·  F.L = fora de linha`, MARGIN, PAGE_H - 6);
+        doc.text(`${rows.length} itens  ·  PR e SC livres (sem reservadas)  ·  vermelho: menos de um jogo (PR + SC abaixo de 4 un)  ·  DEF amarelo: com defeito  ·  F.L = fora de linha`, MARGIN, PAGE_H - 6);
         doc.text(`Página ${p} / ${pages}`, PAGE_W - MARGIN, PAGE_H - 6, { align: 'right' });
     }
 

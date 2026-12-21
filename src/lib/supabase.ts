@@ -1754,7 +1754,27 @@ export async function deletePhotoOverrideMany(codigos: string[]) {
  * Vídeo da roda: vai como está (sem compactar), na mesma pasta uploads/ das fotos
  * (é a única pasta do bucket que aceita envio sem login). Lança o erro do Supabase se falhar.
  */
+/** Vídeo vai para o Cloudflare R2 (sem custo de tráfego); se o R2 não estiver configurado, vai para o Supabase. */
+async function uploadVideoToR2(file: File): Promise<string | null> {
+    let r: Response;
+    try {
+        r = await fetch('/api/video-upload', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: file.name, type: file.type || 'video/mp4', size: file.size }),
+        });
+    } catch { return null; }
+    if (r.status === 501 || r.status === 404) return null; // R2 ainda não configurado (ou rodando local)
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.uploadUrl) throw new Error(data.message || 'Não deu para preparar o envio do vídeo.');
+    const put = await fetch(data.uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'video/mp4' } })
+        .catch(() => null);
+    if (!put || !put.ok) throw new Error('O Cloudflare recusou o vídeo. Confira o CORS do bucket (passo 4).');
+    return data.publicUrl as string;
+}
+
 export async function uploadVideoToStorage(file: File): Promise<string> {
+    const r2 = await uploadVideoToR2(file);
+    if (r2) return r2;
     if (USE_LOCAL_DB) throw new Error('Sem Supabase configurado.');
     const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
     const base = (file.name.replace(/\.[^.]+$/, '') || 'video').normalize('NFD').replace(/[^\w-]/g, '').slice(0, 40) || 'video';

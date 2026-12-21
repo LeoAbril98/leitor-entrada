@@ -236,11 +236,22 @@ const TIRE_BRANDS = ['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE', 'PIRELLI', '
     'FIRESTONE', 'DUNLOP', 'HANKOOK', 'KUMHO', 'WESTLAKE', 'XBRI', 'GOODRIDE', 'SAILUN', 'TOYO', 'YOKOHAMA', 'FEDERAL', 'BFGOODRICH',
     'GENERAL', 'COOPER', 'MAXXIS', 'TRIANGLE', 'ZETA', 'APLUS', 'ACHILLES', 'FALKEN', 'NEXEN', 'DELINTE', 'ATLAS', 'WANLI', 'ROADSTONE'];
 
+// No cadastro quase nenhum pneu traz a marca escrita: ela sai pelo desenho da banda, como no relatório.
+const TIRE_PATTERNS: [RegExp, string][] = [
+    [/\bROADCRUZA\b|\bRA\s?1100\b/, 'ROADCRUZA'],
+    [/\bTEMPOR[AÁ]RIO\b|\bGREEN-?\s?MAX\b/, 'LINGLONG'],
+    [/\bN-?\s?605\b|\b\d{2,3}[A-Z]{1,2}N\s?605\b|\bNA-?\s?1\b|\bXR-?\s?611\b|\bRX-?\s?615\b|\bN-?\s?729\b|\bCW-?\s?20\b/, 'NANKANG'],
+    [/\bDURABLE\b|\b107W\b/, 'DURABLE'],
+];
+
 /** Tira a marca do texto do pneu: { marca, desc } (a ROADCRUZA fica também na descrição, como no relatório) */
 function splitBrand(text: string) {
     const words = text.split(' ');
     const idx = words.findIndex(w => TIRE_BRANDS.includes(w.replace(/[^A-Z]/g, '')));
-    if (idx < 0) return { marca: '', desc: text };
+    if (idx < 0) {
+        const hit = TIRE_PATTERNS.find(([re]) => re.test(text));
+        return { marca: hit ? hit[1] : '', desc: text };
+    }
     const marca = words[idx].replace(/[^A-Z]/g, '');
     const keep = marca === 'ROADCRUZA' && idx < words.length - 1;
     const desc = keep ? text : words.filter((_, i) => i !== idx).join(' ');

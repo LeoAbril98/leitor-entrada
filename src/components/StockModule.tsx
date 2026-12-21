@@ -977,12 +977,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 onDownloadPdf={rows ? async (what: 'roda' | 'pneu', withPrices: boolean) => {
                     // Na aba do mesmo tipo vale a lista da tela (busca e filtros); na outra aba vai o estoque todo desse tipo
                     const list = kind === what ? results : (wheels || []).filter(w => w.kind === what && !hiddenFromStock(w));
-                    // Entra a roda com estoque total (livre, reservada, com defeito ou consignado), como no sistema
-                    const total = (w: StockWheel) => (['PR', 'SC'] as const).reduce((sum, st) =>
-                        sum + (w.qty[st] || 0) + (w.extra?.[st]?.r || 0) + (w.extra?.[st]?.d || 0) + (w.extra?.[st]?.c || 0), 0);
-                    const items = what === 'roda' ? list.filter(w => total(w) > 0) : list.filter(w => w.kind === 'pneu');
+                    // Entra toda roda da lista, zeradas inclusive, como no relatório do sistema
+                    const items = list.filter(w => w.kind === what);
                     if (!items.length) {
-                        toast.error(what === 'roda' ? 'Nenhuma roda com estoque para o PDF.' : 'Nenhum pneu na lista para o PDF.');
+                        toast.error(what === 'roda' ? 'Nenhuma roda na lista para o PDF.' : 'Nenhum pneu na lista para o PDF.');
                         return;
                     }
                     setProfileOpen(false);

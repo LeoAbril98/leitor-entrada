@@ -247,15 +247,15 @@ function splitBrand(text: string) {
     return { marca, desc: desc.trim() };
 }
 
-const T_ROW_H = 17, T_PHOTO_W = 20;
-// Colunas depois da foto (mm); somam 190 - 20 = 170
+const T_ROW_H = 22, T_PHOTO_W = 30;
+// Colunas depois da foto (mm); somam 190 - 30 = 160
 const T_COLS = [
-    { key: 'medida', label: 'MEDIDA', w: 26, align: 'left' },
-    { key: 'desc', label: 'DESCRIÇÃO', w: 70, align: 'left' },
-    { key: 'marca', label: 'MARCA', w: 27, align: 'left' },
-    { key: 'preco', label: 'PREÇO', w: 23, align: 'right' },
-    { key: 'pr', label: 'PR', w: 12, align: 'center' },
-    { key: 'sc', label: 'SC', w: 12, align: 'center' },
+    { key: 'medida', label: 'MEDIDA', w: 30, align: 'left' },
+    { key: 'desc', label: 'DESCRIÇÃO', w: 58, align: 'left' },
+    { key: 'marca', label: 'MARCA', w: 26, align: 'left' },
+    { key: 'preco', label: 'PREÇO', w: 24, align: 'right' },
+    { key: 'pr', label: 'PR', w: 11, align: 'center' },
+    { key: 'sc', label: 'SC', w: 11, align: 'center' },
 ] as const;
 
 export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress }: StockPdfOptions) {
@@ -275,7 +275,7 @@ export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress 
     await Promise.all(Array.from({ length: 8 }, async () => {
         while (queue.length) {
             const url = queue.shift()!;
-            images.set(url, await loadImage(url, 200));
+            images.set(url, await loadImage(url, 320));
             onProgress?.(++done, unique.length);
         }
     }));
@@ -367,22 +367,25 @@ export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress 
             if (!prices && c.key === 'preco') { x += c.w; continue; }
             const bold = c.key === 'medida' || c.key === 'preco' || c.key === 'pr' || c.key === 'sc';
             doc.setFont('helvetica', bold ? 'bold' : 'normal');
-            doc.setFontSize(9.4);
+            const big = c.key === 'medida' || c.key === 'desc';
+            doc.setFontSize(big ? 12 : 11);
             doc.setTextColor(...(low ? RED : INK));
             const maxW = c.w - 3;
             const tx = c.align === 'left' ? x + 1.5 : c.align === 'right' ? x + c.w - 1.5 : x + c.w / 2;
             const text = values[c.key] || '';
             if (c.key === 'desc') {
                 // Descrição em até 2 linhas
-                let fs = 9.4;
+                let fs = 12;
                 let lines: string[] = doc.splitTextToSize(text, maxW);
-                while (lines.length > 2 && fs > 7) { fs -= 0.3; doc.setFontSize(fs); lines = doc.splitTextToSize(text, maxW); }
+                while (lines.length > 2 && fs > 8.5) { fs -= 0.3; doc.setFontSize(fs); lines = doc.splitTextToSize(text, maxW); }
                 lines = lines.slice(0, 2);
                 const lh = fs * 0.42;
                 const top = baseline - (lines.length - 1) * lh / 2;
                 lines.forEach((l, li) => doc.text(l, tx, top + li * lh));
             } else {
                 let t = text;
+                // Diminui a letra até caber (marca comprida como ROADCRUZA); só corta em último caso
+                for (let fs = big ? 12 : 11; fs > 8 && doc.getTextWidth(t) > maxW; fs -= 0.25) doc.setFontSize(fs);
                 while (t.length > 1 && doc.getTextWidth(t) > maxW) t = t.slice(0, -1);
                 doc.text(t, tx, baseline, { align: c.align as 'left' | 'right' | 'center' });
             }

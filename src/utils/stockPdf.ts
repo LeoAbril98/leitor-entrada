@@ -1,6 +1,7 @@
 import { FINISH_NAMES } from './finishes';
 import { getWheelPhotoDetails } from './photoUtils';
 import { StockWheel, modelName } from './stockSearch';
+import { TIRE_REPORT } from '../data/tireReport';
 
 /**
  * PDF do estoque no padrão do relatório antigo (RGM568 com fotos): foto da roda à esquerda e,
@@ -263,13 +264,24 @@ function splitBrand(text: string) {
 
 /** Marcas do relatório "ESTOQUE PNEUS": só elas entram no PDF de pneus */
 const REPORT_TIRE_BRANDS = new Set(['NANKANG', 'LINGLONG', 'ROADCRUZA', 'DURABLE']);
-export const isReportTire = (w: StockWheel) => w.kind === 'pneu' && REPORT_TIRE_BRANDS.has(splitBrand(w.acabamento).marca);
+const reportOf = (w: StockWheel) => TIRE_REPORT[w.codigo.trim().toUpperCase()];
+export const isReportTire = (w: StockWheel) => w.kind === 'pneu' && (!!reportOf(w) || REPORT_TIRE_BRANDS.has(splitBrand(w.acabamento).marca));
 
-/** Texto da linha do pneu no PDF: medida, descrição e marca */
+/** Texto da linha do pneu no PDF: medida, descrição e marca (como no relatório do sistema, quando o pneu está nele) */
 export function tireRowText(w: StockWheel) {
+    const rep = reportOf(w);
+    const m = rep?.nome.match(/^(\d{3}\/\d{2}\s*Z?R\s*\d{2})\s*(.*)$/);
+    if (rep && m) return { medida: m[1].replace(/\s+/g, ''), desc: m[2], marca: rep.marca, nome: rep.nome };
     const { marca, desc } = splitBrand(w.acabamento);
-    return { medida: w.medida.replace(' ', ''), desc, marca };
+    const medida = w.medida.replace(' ', '');
+    return { medida, desc, marca, nome: `${medida} ${desc}`.trim() };
 }
+
+/** Ordem do relatório do sistema: pelo nome, texto puro ("125/70R19" antes de "125/80R17") */
+const byReportName = (a: StockWheel, b: StockWheel) => {
+    const x = tireRowText(a).nome, y = tireRowText(b).nome;
+    return x < y ? -1 : x > y ? 1 : 0;
+};
 
 const T_ROW_H = 22, T_PHOTO_W = 30;
 // Colunas depois da foto (mm); somam 190 - 30 = 160
@@ -285,11 +297,12 @@ const T_COLS = [
 export async function downloadTirePdf(tires: StockWheel[], { prices, onProgress }: StockPdfOptions) {
     const { jsPDF } = await import('jspdf');
     const qtyOf = (w: StockWheel) => Math.max(0, w.qty.PR || 0) + Math.max(0, w.qty.SC || 0);
-    const rows = tires.filter(isReportTire);
+    const rows = tires.filter(isReportTire).sort(byReportName);
 
+    // Foto cadastrada no app; sem ela, a do relatório do sistema
     const photoUrls = rows.map(w => {
         const d = getWheelPhotoDetails(w.descricao, w.codigo);
-        return d.isPlaceholder ? '' : d.url;
+        return d.isPlaceholder ? reportOf(w)?.foto || '' : d.url;
     });
     const unique = [...new Set(photoUrls.filter(Boolean))];
     const images = new Map<string, Awaited<ReturnType<typeof loadImage>>>();

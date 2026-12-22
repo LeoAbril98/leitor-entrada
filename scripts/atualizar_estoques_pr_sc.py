@@ -545,7 +545,11 @@ def baixar_catalogo_568(headless=False):
             print(f"3) Linhas: {', '.join(LINHAS_568)}; com e sem estoque...", flush=True)
             iframe.get_by_role("button", name="Selecionar Linha").click()
             campo = iframe.locator("#tWebLinha")
-            for linha in LINHAS_568:
+            campo.wait_for(state="visible")
+            page.wait_for_timeout(1500)
+            # A 1a linha as vezes nao entra (janela ainda abrindo): repete no fim; se ja estiver,
+            # o MK avisa e o aviso e fechado.
+            for linha in LINHAS_568 + LINHAS_568[:1]:
                 campo.fill(linha)
                 iframe.get_by_role("button", name="Adicionar").click()
                 page.wait_for_timeout(600)

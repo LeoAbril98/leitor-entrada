@@ -35,6 +35,9 @@ TBL_PRECOS = os.getenv("SB_TBL_PRECOS", "precos_pdf")
 PR_428 = os.getenv("MK_PR_428", "#SGM428_008")
 PR_961 = os.getenv("MK_PR_PROGRAMA", "#SGM961_005")
 PR_568 = os.getenv("MK_PR_568", "#SGM568_004")
+# Linhas MKR do catalogo (regra para roda nova com estoque); S nao e linha no filtro do SGM568,
+# mas as rodas S tem linha S no cadastro
+LINHAS_CATALOGO = set(os.getenv("MK_LINHAS_CATALOGO", "C,E,F,G,I,K,L,M,R,S").split(","))
 LINHAS_568 = [l.strip() for l in os.getenv("MK_568_LINHAS", "C,E,F,G,I,K,L,M,R").split(",") if l.strip()]
 # Horas (Brasilia) em que o catalogo SGM568 roda junto
 HORAS_CATALOGO = {int(h) for h in os.getenv("MK_HORAS_CATALOGO", "8,12,17").split(",") if h.strip()}
@@ -244,11 +247,16 @@ def parse_records(records):
             "descricao": _campo(rec, "det-desc-produto", "det-descricao"),
             "quantidade": parse_qty_br(_campo(rec, "det-qtde", "det-quantidade")),
             "local": _locais(rec),
+            "linha": _campo(rec, "det-linha", "det-linha-a").upper(),
             "deposito": _campo(rec, "det-deposito").upper(),
             "reservado": parse_qty_br(_campo(rec, "det-qtde-reservada", "det-reservados")),
         })
+    if linhas and not any(l["linha"] for l in linhas):
+        prod = next((r for r in records if _campo(r, "det-produto", "det-material-a")), None)
+        if prod is not None:
+            print(f"⚠️ Campos do XML (sem linha): {', '.join(c.tag for c in prod)}", flush=True)
     if not any(l["deposito"] for l in linhas):
-        return [{k: l[k] for k in ("codigo", "descricao", "quantidade", "local")} for l in linhas]
+        return [{k: l[k] for k in ("codigo", "descricao", "quantidade", "local", "linha")} for l in linhas]
 
     items, ignorados = [], set()
     for l in linhas:
@@ -257,7 +265,7 @@ def parse_records(records):
         if not campo:
             ignorados.add(l["deposito"] or "(vazio)")
             continue
-        item = {"codigo": l["codigo"], "descricao": l["descricao"], "local": l["local"],
+        item = {"codigo": l["codigo"], "descricao": l["descricao"], "local": l["local"], "linha": l["linha"],
                 "quantidade": 0, "reservado": 0, "defeito": 0, "consignado": 0}
         item[campo] = l["quantidade"]
         if campo == "quantidade":
@@ -387,6 +395,34 @@ def enviar_para_supabase(meta, items):
 # =========================
 # PIPELINE COMPLETO
 # =========================
+# Rodas com estoque nas linhas do catalogo vistas no SGM428 desta rodada: entram no catalogo
+# ate o proximo SGM568 (roda nova aparece na hora). Mesma regra do SGM568: so linhas LINHAS_CATALOGO.
+NOVAS_COM_ESTOQUE = {}
+
+
+def registrar_com_estoque(items):
+    if items and not any(it.get("linha") for it in items):
+        print("⚠️ XML sem a linha do produto: rodas novas nao entram no catalogo nesta rodada.", flush=True)
+        return
+    for it in items:
+        if it.get("quantidade", 0) > 0 and it.get("linha") in LINHAS_CATALOGO:
+            NOVAS_COM_ESTOQUE.setdefault(it["codigo"].strip().upper(), it.get("descricao", ""))
+
+
+def enviar_novas_ao_catalogo():
+    """Insere no catalogo (sem mexer nas que ja estao) as rodas com estoque das linhas do catalogo."""
+    if not NOVAS_COM_ESTOQUE:
+        return 0
+    agora = datetime.now(timezone.utc).isoformat()
+    linhas = [{"codigo": c, "descricao": d, "atualizado_em": agora} for c, d in NOVAS_COM_ESTOQUE.items()]
+    h = _sb_headers()
+    h["Prefer"] = "resolution=ignore-duplicates,return=minimal"
+    for batch in _chunks(linhas, BATCH_SIZE):
+        r = requests.post(f"{SUPABASE_URL}/rest/v1/{TBL_CATALOGO}?on_conflict=codigo", headers=h, json=batch, timeout=120)
+        r.raise_for_status()
+    return len(linhas)
+
+
 def _ler_itens_pr():
     """Itens atuais do PR no Supabase: {codigo: linha}."""
     h = _sb_headers()
@@ -438,6 +474,7 @@ def pipeline_atualizar(grupo_ini="050", grupo_fin="051", situacao=None, deposito
 
         print("6) Fazendo o parse do XML...", flush=True)
         empresa, filial, equipe, depositos_xml, items = parse_xml_items(xml_path)
+        registrar_com_estoque(items)
         items = aplicar_detalhe_anterior(items, _ler_itens_pr())
 
         print("7) Enviando dados para o Supabase...", flush=True)
@@ -711,6 +748,7 @@ def pipeline_atualizar_sc(headless=False):
         senha=SC_SENHA, nome_arquivo="inventario_sc.xml", programa_id="#SGM428_000",
     )
     empresa, filial, equipe, depositos, items = parse_xml_items(xml_path)
+    registrar_com_estoque(items)
     resultado = enviar_estoque_sc(items, xml_path)
     resultado.update({"empresa": empresa, "filial": filial})
     return resultado
@@ -722,6 +760,7 @@ def pipeline_atualizar_cm(headless=False):
         senha=CM_SENHA, nome_arquivo="inventario_cm.xml", programa_id="#SGM428_000",
     )
     empresa, filial, equipe, depositos, items = parse_xml_items(xml_path)
+    registrar_com_estoque(items)
     resultado = enviar_estoque_cm(items, xml_path)
     resultado.update({"empresa": empresa, "filial": filial})
     return resultado
@@ -769,6 +808,13 @@ def atualizar_estoques(estado="todos", headless=False, catalogo="auto", reservas
             print(f"Catalogo: {resultados['CATALOGO']['itens']} rodas, {resultados['CATALOGO']['precos']} precos.", flush=True)
         except Exception:
             print(f"⚠️ SGM568 falhou; catalogo anterior mantido:\n{traceback.format_exc()}", flush=True)
+    # Depois do SGM568 (que limpa o catalogo): roda nova com estoque das linhas do catalogo entra ja
+    try:
+        novas = enviar_novas_ao_catalogo()
+        if novas:
+            print(f"Catalogo: {novas} rodas com estoque das linhas conferidas.", flush=True)
+    except Exception:
+        print(f"⚠️ Nao deu para conferir rodas novas no catalogo:\n{traceback.format_exc()}", flush=True)
     if falhas:
         raise RuntimeError(
             "Atualizacao incompleta. Estados com falha: " + ", ".join(falhas)

@@ -108,15 +108,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const showPrices = !client && liberado && mode === 'vendas';
     // Sem login vê como o cliente: sem quantidades nem filiais.
     const hideQty = client || !liberado;
-    // Catálogo do sistema (SGM568): roda zerada fora dele (obsoleta, ex.: K69) não aparece
+    // Catálogo do sistema (SGM568 + rodas novas com estoque das linhas C, E, F, G, I, K, L, M, R e S,
+    // que o robô acrescenta de hora em hora): só essas rodas aparecem. Sem catálogo, aparecem todas.
     const [catalog, setCatalog] = useState<Set<string> | null>(null);
     useEffect(() => { getSystemCatalog().then(setCatalog).catch(() => setCatalog(null)); }, []);
     const wheels = useMemo(() => {
         const list = rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {});
         if (!list || !catalog) return list;
-        const anyStock = (w: StockWheel) => (['PR', 'SC', 'SP'] as const).some(st =>
-            (w.qty[st] || 0) > 0 || (w.extra?.[st]?.r || 0) > 0 || (w.extra?.[st]?.d || 0) > 0 || (w.extra?.[st]?.c || 0) > 0);
-        return list.filter(w => w.kind !== 'roda' || anyStock(w) || catalog.has(String(w.codigo).trim().toUpperCase()));
+        return list.filter(w => w.kind !== 'roda' || catalog.has(String(w.codigo).trim().toUpperCase()));
     }, [rows, priceData, showPrices, catalog]);
     const [error, setError] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -983,14 +982,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 onDownloadPdf={rows ? async (what: 'roda' | 'pneu', withPrices: boolean) => {
                     // Na aba do mesmo tipo vale a lista da tela (busca e filtros); na outra aba vai o estoque todo desse tipo
                     const list = kind === what ? results : (wheels || []).filter(w => w.kind === what && !hiddenFromStock(w));
-                    // Rodas: as do catálogo do sistema (SGM568), zeradas inclusive, e qualquer outra com estoque
-                    // (roda nova aparece antes do próximo SGM568). Sem catálogo, entra toda roda da lista.
-                    let items = list.filter(w => w.kind === what);
-                    if (what === 'roda') {
-                        const total = (w: StockWheel) => (['PR', 'SC'] as const).reduce((sum, st) =>
-                            sum + (w.qty[st] || 0) + (w.extra?.[st]?.r || 0) + (w.extra?.[st]?.d || 0) + (w.extra?.[st]?.c || 0), 0);
-                        if (catalog) items = items.filter(w => catalog.has(String(w.codigo).trim().toUpperCase()) || total(w) > 0);
-                    }
+                    // Rodas: já vêm só as do catálogo do sistema (zeradas inclusive), como no relatório do sistema
+                    const items = list.filter(w => w.kind === what);
                     if (!items.length) {
                         toast.error(what === 'roda' ? 'Nenhuma roda na lista para o PDF.' : 'Nenhum pneu na lista para o PDF.');
                         return;

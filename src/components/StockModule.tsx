@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowUp, Check, ChevronLeft, ChevronRight, IdCard, Images, Link2, Play, ChevronDown, Loader2, Share2, Boxes, CircleDot, FilterX, CircleSlash, Disc3, Moon, RefreshCw, Search, Settings, SlidersHorizontal, Sun, SunMoon, X } from 'lucide-react';
-import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
+import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getSystemCatalog, getRings, getWheelSpecs, getTireSpecs, ItemPrice, Ring, PriceTable, StockSnapshotRow, TireSpec, WheelSpec } from '../lib/supabase';
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
@@ -977,8 +977,15 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 onDownloadPdf={rows ? async (what: 'roda' | 'pneu', withPrices: boolean) => {
                     // Na aba do mesmo tipo vale a lista da tela (busca e filtros); na outra aba vai o estoque todo desse tipo
                     const list = kind === what ? results : (wheels || []).filter(w => w.kind === what && !hiddenFromStock(w));
-                    // Entra toda roda da lista, zeradas inclusive, como no relatório do sistema
-                    const items = list.filter(w => w.kind === what);
+                    // Rodas: as do catálogo do sistema (SGM568), zeradas inclusive, e qualquer outra com estoque
+                    // (roda nova aparece antes do próximo SGM568). Sem catálogo, entra toda roda da lista.
+                    let items = list.filter(w => w.kind === what);
+                    if (what === 'roda') {
+                        const catalog = await getSystemCatalog();
+                        const total = (w: StockWheel) => (['PR', 'SC'] as const).reduce((sum, st) =>
+                            sum + (w.qty[st] || 0) + (w.extra?.[st]?.r || 0) + (w.extra?.[st]?.d || 0) + (w.extra?.[st]?.c || 0), 0);
+                        if (catalog) items = items.filter(w => catalog.has(String(w.codigo).trim().toUpperCase()) || total(w) > 0);
+                    }
                     if (!items.length) {
                         toast.error(what === 'roda' ? 'Nenhuma roda na lista para o PDF.' : 'Nenhum pneu na lista para o PDF.');
                         return;

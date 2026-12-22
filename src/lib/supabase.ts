@@ -1123,6 +1123,27 @@ export type PriceLine = { desc: string; valor: number; unitario?: boolean; obs?:
 export type PriceSection = { linha: string; itens: PriceLine[] };
 export type PriceTable = { titulo: string; secoes: PriceSection[] };
 
+/**
+ * Rodas do catálogo do sistema (SGM568, tabela catalogo_sistema, ver supabase/catalogo_sistema.sql).
+ * null quando a tabela ainda não existe ou está vazia: aí o PDF não filtra.
+ */
+export async function getSystemCatalog(): Promise<Set<string> | null> {
+  const codes = new Set<string>();
+  try {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('catalogo_sistema')
+        .select('codigo').order('codigo').range(from, from + 999);
+      if (error) throw error;
+      (data || []).forEach(row => codes.add(String(row.codigo).trim().toUpperCase()));
+      if (!data || data.length < 1000) break;
+    }
+  } catch (err) {
+    console.warn('Catálogo do sistema indisponível (rodou supabase/catalogo_sistema.sql?):', err);
+    return null;
+  }
+  return codes.size ? codes : null;
+}
+
 /** Preços do PDF "Estoque réplicas" (tabela precos_pdf). */
 export async function getPdfPrices(): Promise<Record<string, ItemPrice>> {
   const prices: Record<string, ItemPrice> = {};

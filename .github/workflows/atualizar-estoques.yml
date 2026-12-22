@@ -10,6 +10,11 @@ on:
         type: choice
         options: [todos, pr, sc, cm]
         default: todos
+      catalogo:
+        description: "Catálogo e preços (SGM568): auto = só 8h, 12h e 17h"
+        type: choice
+        options: [auto, sim, nao]
+        default: auto
 
 concurrency:
   group: atualizar-estoques
@@ -21,7 +26,7 @@ permissions:
 jobs:
   robo:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -42,4 +47,4 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           MK_DOWNLOAD_DIR: ${{ runner.temp }}
-        run: python scripts/atualizar_estoques_pr_sc.py --headless --estado "${{ inputs.estado || 'todos' }}"
+        run: python scripts/atualizar_estoques_pr_sc.py --headless --estado "${{ inputs.estado || 'todos' }}" --catalogo "${{ inputs.catalogo || 'auto' }}"

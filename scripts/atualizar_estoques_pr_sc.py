@@ -4,7 +4,8 @@ import re
 import traceback
 import argparse
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+import csv
 import xml.etree.ElementTree as ET
 import requests
 
@@ -27,6 +28,19 @@ CM_EMPRESA = os.getenv("MK_CM_EMPRESA", "TREINAMENTO - CM")
 CM_USUARIO = os.getenv("MK_CM_USUARIO", "LEO")
 CM_SENHA = os.getenv("MK_CM_SENHA", "")
 TBL_CM = "romaneio_estoque_cm"
+# Catalogo do sistema (SGM568): quais rodas aparecem no PDF + precos (supabase/catalogo_sistema.sql)
+TBL_CATALOGO = os.getenv("SB_TBL_CATALOGO", "catalogo_sistema")
+TBL_PRECOS = os.getenv("SB_TBL_PRECOS", "precos_pdf")
+# Programas (atalhos) no MK
+PR_428 = os.getenv("MK_PR_428", "#SGM428_008")
+PR_961 = os.getenv("MK_PR_PROGRAMA", "#SGM961_005")
+PR_568 = os.getenv("MK_PR_568", "#SGM568_004")
+LINHAS_568 = [l.strip() for l in os.getenv("MK_568_LINHAS", "C,E,F,G,I,K,L,M,R,S").split(",") if l.strip()]
+# Horas (Brasilia) em que o catalogo SGM568 roda junto
+HORAS_CATALOGO = {int(h) for h in os.getenv("MK_HORAS_CATALOGO", "8,12,17").split(",") if h.strip()}
+# Espera pelo link de download (ms): o SGM961 e o SGM568 demoram uns 8 minutos
+ESPERA_RAPIDO = 300000
+ESPERA_LENTO = int(os.getenv("MK_ESPERA_LENTO_MS", "900000"))
 
 DOWNLOAD_DIR = Path(os.getenv("MK_DOWNLOAD_DIR", "/tmp" if os.name != 'nt' else str(Path.home() / "Downloads")))
 
@@ -55,6 +69,27 @@ def _chunks(lst, n):
 # =========================
 # 1) GERAR e BAIXAR XML
 # =========================
+def _login_mk(page, empresa, usuario, senha):
+    print("1) Fazendo login no MK...", flush=True)
+    page.goto(MK_LOGIN, wait_until="domcontentloaded")
+    page.get_by_text(empresa, exact=True).click()
+    page.get_by_role("textbox", name="Usuário", exact=True).fill(usuario)
+    page.get_by_role("textbox", name="Senha do Usuário").fill(senha)
+    page.get_by_role("button", name="Acessar").click()
+
+
+def _marcar_so_com_estoque(iframe):
+    """Filtro "Com estoque" (mesmo campo do SGM568: #sComEstoque, S = so com estoque)."""
+    try:
+        campo = iframe.locator(os.getenv("MK_961_COM_ESTOQUE", "#sComEstoque"))
+        if campo.count():
+            campo.select_option(os.getenv("MK_961_COM_ESTOQUE_VALOR", "S"), timeout=10000)
+            return
+    except Exception as e:
+        print(f"⚠️ Nao deu para marcar so com estoque ({e}).", flush=True)
+    print("⚠️ Filtro de estoque nao encontrado no SGM961; gerando sem ele.", flush=True)
+
+
 def abrir_relatorio_estoque(page, programa_id="#SGM428_008", timeout=60000):
     cartao = page.locator(programa_id)
     cartao.wait_for(state="visible", timeout=timeout)
@@ -69,7 +104,7 @@ def abrir_relatorio_estoque(page, programa_id="#SGM428_008", timeout=60000):
 def gerar_xml_e_baixar(grupo_ini="050", grupo_fin="051", situacao="A", headless=False,
                       empresa=MK_EMPRESA, usuario=MK_USUARIO, senha=MK_SENHA,
                       nome_arquivo="inventario_pr.xml", programa_id="#SGM428_008",
-                      marcar_obsoletos=False):
+                      marcar_obsoletos=False, espera_ms=ESPERA_RAPIDO, so_com_estoque=False):
     if not senha:
         raise RuntimeError(f"Configure a senha no .env para {empresa}.")
     with sync_playwright() as p:
@@ -79,13 +114,7 @@ def gerar_xml_e_baixar(grupo_ini="050", grupo_fin="051", situacao="A", headless=
         page.set_default_timeout(60000)
 
         try:
-            print("1) Fazendo login no MK...", flush=True)
-            page.goto(MK_LOGIN, wait_until="domcontentloaded")
-            
-            page.get_by_text(empresa, exact=True).click()
-            page.get_by_role("textbox", name="Usuário", exact=True).fill(usuario)
-            page.get_by_role("textbox", name="Senha do Usuário").fill(senha)
-            page.get_by_role("button", name="Acessar").click()
+            _login_mk(page, empresa, usuario, senha)
 
             print(f"2) Abrindo relatorio {programa_id.lstrip('#')}...", flush=True)
             iframe = abrir_relatorio_estoque(page, programa_id=programa_id)
@@ -101,13 +130,15 @@ def gerar_xml_e_baixar(grupo_ini="050", grupo_fin="051", situacao="A", headless=
                 iframe.get_by_label("Situação Item - Ambos A -").select_option(situacao)
             if marcar_obsoletos:
                 iframe.locator("label").filter(has_text="Imprime Itens Obsoletos?").locator("i").click()
+            if so_com_estoque:
+                _marcar_so_com_estoque(iframe)
 
             print("4) Clicando em Gerar e aguardando processamento...", flush=True)
             iframe.get_by_role("button", name="Gerar").click()
 
             print("5) Aguardando o relatório carregar e o link XML aparecer...", flush=True)
             link_xml = iframe.get_by_role("link", name="Download no formato XML")
-            link_xml.wait_for(state="visible", timeout=300000)
+            link_xml.wait_for(state="visible", timeout=espera_ms)
             
             page.wait_for_timeout(2000)
 
@@ -363,19 +394,62 @@ def enviar_para_supabase(meta, items):
 # =========================
 # PIPELINE COMPLETO
 # =========================
+def _ler_itens_pr():
+    """Itens atuais do PR no Supabase: {codigo: linha}."""
+    h = _sb_headers()
+    atuais, offset = {}, 0
+    while True:
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/{TBL_ITENS}", headers=h,
+            params={"select": "codigo,quantidade," + ",".join(CAMPOS_DETALHE), "order": "codigo",
+                    "offset": offset, "limit": 1000},
+            timeout=60,
+        )
+        r.raise_for_status()
+        page = r.json()
+        for row in page:
+            atuais[str(row["codigo"]).strip().upper()] = row
+        if len(page) < 1000:
+            return atuais
+        offset += len(page)
+
+
+def aplicar_detalhe_anterior(items, anteriores):
+    """SGM428 traz o total (ALMOX + DEF + CONS, sem descontar reservadas).
+    Mantem reservadas/defeito/consignado do ultimo SGM961 e deixa em quantidade so o ALMOX
+    (total - defeito - consignado), como o RGM961 grava."""
+    saida = []
+    for it in somar_por_codigo(items, "PR"):
+        ant = anteriores.get(it["codigo"]) or {}
+        det = {c: max(0, int(ant.get(c) or 0)) for c in CAMPOS_DETALHE}
+        total = it["quantidade"]
+        # Defeito/consignado nao podem passar do total que o MK mostra agora
+        det["defeito"] = min(det["defeito"], total)
+        det["consignado"] = min(det["consignado"], total - det["defeito"])
+        almox = total - det["defeito"] - det["consignado"]
+        det["reservado"] = min(det["reservado"], almox)
+        saida.append({**it, "quantidade": almox, **det})
+    return saida
+
+
 def pipeline_atualizar(grupo_ini="050", grupo_fin="051", situacao=None, deposito="ALMOX", headless=False):
+    """PR de hora em hora pelo SGM428 (rapido). Reservadas/defeito/consignado: ultimo SGM961.
+    Se o SGM428 falhar, cai no RGM961 completo (como era antes)."""
     try:
-        # PR: relatorio RGM961 (atalho SGM961_005), marcando "Imprime Itens Obsoletos?".
-        xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao=situacao, headless=headless,
-                                      programa_id=os.getenv("MK_PR_PROGRAMA", "#SGM961_005"),
-                                      marcar_obsoletos=True)
-        
+        try:
+            xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao="A", headless=headless,
+                                          programa_id=PR_428)
+        except Exception:
+            print(f"⚠️ SGM428 do PR falhou; usando o RGM961 completo:\n{traceback.format_exc()}", flush=True)
+            return pipeline_pr_961_completo(grupo_ini, grupo_fin, deposito, headless)
+
         print("6) Fazendo o parse do XML...", flush=True)
         empresa, filial, equipe, depositos_xml, items = parse_xml_items(xml_path)
-        
+        items = aplicar_detalhe_anterior(items, _ler_itens_pr())
+
         print("7) Enviando dados para o Supabase...", flush=True)
         inv_id, sent = enviar_para_supabase((empresa, filial, equipe, deposito), items)
-        
+
         return {
             "inventario_id": inv_id,
             "itens": sent,
@@ -389,6 +463,170 @@ def pipeline_atualizar(grupo_ini="050", grupo_fin="051", situacao=None, deposito
         err_msg = traceback.format_exc()
         print(f"\n❌ ERRO DETALHADO NO PIPELINE:\n{err_msg}", flush=True)
         raise
+
+
+def pipeline_pr_961_completo(grupo_ini="050", grupo_fin="051", deposito="ALMOX", headless=False):
+    """Plano B: RGM961 com itens obsoletos, regrava o PR inteiro (quantidade + detalhe)."""
+    xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao=None, headless=headless,
+                                  programa_id=PR_961, marcar_obsoletos=True, espera_ms=ESPERA_LENTO)
+    empresa, filial, equipe, _, items = parse_xml_items(xml_path)
+    inv_id, sent = enviar_para_supabase((empresa, filial, equipe, deposito), items)
+    return {"inventario_id": inv_id, "itens": sent, "empresa": empresa, "filial": filial,
+            "equipe": equipe, "depositos": deposito, "xml_path": str(xml_path), "fonte": "961"}
+
+
+def detalhe_961(items_961, atuais):
+    """Linhas do PR com o SGM961 (so com estoque) por cima: quantidade (ALMOX), reservadas,
+    defeito e consignado dos codigos que vieram; quem nao veio fica sem nada separado."""
+    por_codigo = {it["codigo"]: it for it in somar_por_codigo(items_961, "PR")}
+    saida = []
+    for codigo, row in atuais.items():
+        it = por_codigo.get(codigo)
+        if it:
+            saida.append({"codigo": codigo, "quantidade": it["quantidade"],
+                          **{c: it.get(c, 0) for c in CAMPOS_DETALHE}})
+        elif any(int(row.get(c) or 0) for c in CAMPOS_DETALHE):
+            # Sem estoque no SGM961: nada reservado/com defeito/consignado (o total do SGM428 fica)
+            saida.append({"codigo": codigo,
+                          "quantidade": int(row.get("quantidade") or 0) + int(row.get("defeito") or 0)
+                          + int(row.get("consignado") or 0),
+                          **{c: 0 for c in CAMPOS_DETALHE}})
+    # Codigo que so o SGM961 tem (o SGM428 ainda nao trouxe): entra tambem
+    for codigo, it in por_codigo.items():
+        if codigo not in atuais:
+            saida.append({"codigo": codigo, "descricao": it.get("descricao", ""), "local": it.get("local", ""),
+                          "quantidade": it["quantidade"], **{c: it.get(c, 0) for c in CAMPOS_DETALHE}})
+    return saida
+
+
+def pipeline_reservas_961(grupo_ini="050", grupo_fin="051", headless=False):
+    """SGM961 so com estoque: atualiza reservadas, defeito e consignado do PR (sem apagar nada)."""
+    xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao=None, headless=headless,
+                                  programa_id=PR_961, nome_arquivo="inventario_pr_961.xml",
+                                  espera_ms=ESPERA_LENTO, so_com_estoque=True)
+    _, _, _, _, items = parse_xml_items(xml_path)
+    if not items or not any("reservado" in it for it in items):
+        raise RuntimeError("SGM961 sem itens ou sem deposito. Reservadas anteriores mantidas.")
+    h = _sb_headers()
+    r = requests.get(f"{SUPABASE_URL}/rest/v1/{TBL_INV}?select=id&limit=1", headers=h, timeout=30)
+    r.raise_for_status()
+    inv_id = r.json()[0]["id"]
+    linhas = [{"inventario_id": inv_id, **l} for l in detalhe_961(items, _ler_itens_pr())]
+    for batch in _chunks(linhas, BATCH_SIZE):
+        _sb_upsert_batch(TBL_ITENS, batch, on_conflict="inventario_id,codigo")
+    return {"itens": len(linhas)}
+
+
+# =========================
+# CATALOGO DO SISTEMA (SGM568)
+# =========================
+def baixar_catalogo_568(headless=False):
+    """SGM568 (estoque com fotos e precos) das linhas MKR, zeradas inclusive, em CSV."""
+    if not MK_SENHA:
+        raise RuntimeError("Configure MK_SENHA no .env.")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=headless, slow_mo=80)
+        context = browser.new_context(ignore_https_errors=True, accept_downloads=True)
+        page = context.new_page()
+        page.set_default_timeout(60000)
+        try:
+            _login_mk(page, MK_EMPRESA, MK_USUARIO, MK_SENHA)
+            print(f"2) Abrindo relatorio {PR_568.lstrip('#')}...", flush=True)
+            page.locator(PR_568).click()
+            iframe = page.frame_locator('iframe[name="iframe_tab2"]')
+            print(f"3) Linhas: {', '.join(LINHAS_568)}; com e sem estoque...", flush=True)
+            iframe.get_by_role("button", name="Selecionar Linha").click()
+            campo = iframe.locator("#tWebLinha")
+            for linha in LINHAS_568:
+                campo.fill(linha)
+                iframe.get_by_role("button", name="Adicionar").click()
+                page.wait_for_timeout(400)
+            iframe.locator("#divEditaLinha .class_icon_fechar_janela").first.click()
+            iframe.locator("#sComEstoque").select_option("T")
+            print("4) Gerando (demora uns 8 minutos)...", flush=True)
+            iframe.get_by_role("button", name="Gerar").click()
+            link = iframe.get_by_role("link", name="Download no formato CSV")
+            link.wait_for(state="visible", timeout=ESPERA_LENTO)
+            page.wait_for_timeout(2000)
+            with page.expect_download(timeout=120000) as info:
+                link.click()
+            caminho = DOWNLOAD_DIR / "catalogo_568.csv"
+            caminho.parent.mkdir(parents=True, exist_ok=True)
+            info.value.save_as(str(caminho))
+            print(f"✅ Catalogo baixado em: {caminho}", flush=True)
+            return caminho
+        finally:
+            browser.close()
+
+
+def _dinheiro(texto):
+    t = (texto or "").strip()
+    if not t:
+        return 0.0
+    try:
+        return float(t.replace(".", "").replace(",", "."))
+    except ValueError:
+        return 0.0
+
+
+def parse_catalogo_568(caminho):
+    """CSV do SGM568: Produto;Descricao;Modelo;Aro;Acabamento;OFFSET;Quantidade;Preco;PrecoJogo;..."""
+    with open(caminho, encoding="latin-1", newline="") as f:
+        linhas = list(csv.reader(f, delimiter=";"))
+    if not linhas:
+        raise RuntimeError("CSV do SGM568 vazio.")
+    cab = [c.strip().lower() for c in linhas[0]]
+    col = lambda nome: cab.index(nome) if nome in cab else None
+    i_cod, i_desc, i_unit, i_jogo = col("produto"), col("descricao"), col("preco"), col("precojogo")
+    if i_cod is None:
+        raise RuntimeError("CSV do SGM568 sem a coluna Produto.")
+    itens = {}
+    for row in linhas[1:]:
+        if len(row) <= i_cod:
+            continue
+        codigo = row[i_cod].strip().upper()
+        if not codigo:
+            continue
+        pega = lambda i: row[i] if i is not None and i < len(row) else ""
+        jogo, unit = _dinheiro(pega(i_jogo)), _dinheiro(pega(i_unit))
+        if jogo and not unit:
+            unit = round(jogo / 4, 2)
+        if unit and not jogo:
+            jogo = round(unit * 4, 2)
+        itens[codigo] = {"codigo": codigo, "descricao": pega(i_desc).strip(), "preco_unit": unit, "preco_jogo": jogo}
+    if not itens:
+        raise RuntimeError("CSV do SGM568 sem itens.")
+    return list(itens.values())
+
+
+def enviar_catalogo(itens):
+    agora = datetime.now(timezone.utc).isoformat()
+    linhas = [{"codigo": i["codigo"], "descricao": i["descricao"], "atualizado_em": agora} for i in itens]
+    for batch in _chunks(linhas, BATCH_SIZE):
+        _sb_upsert_batch(TBL_CATALOGO, batch, on_conflict="codigo")
+    # Sai do catalogo o que o SGM568 nao trouxe desta vez
+    h = _sb_headers()
+    h["Prefer"] = "return=minimal"
+    r = requests.delete(f"{SUPABASE_URL}/rest/v1/{TBL_CATALOGO}", headers=h,
+                        params={"atualizado_em": f"lt.{agora}"}, timeout=60)
+    r.raise_for_status()
+    precos = [{"codigo": i["codigo"], "preco_unit": i["preco_unit"], "preco_jogo": i["preco_jogo"], "updated_at": agora}
+              for i in itens if i["preco_jogo"] > 0]
+    for batch in _chunks(precos, BATCH_SIZE):
+        _sb_upsert_batch(TBL_PRECOS, batch, on_conflict="codigo")
+    if not precos:
+        print("⚠️ SGM568 sem preco: precos anteriores mantidos.", flush=True)
+    return {"itens": len(linhas), "precos": len(precos)}
+
+
+def pipeline_catalogo(headless=False):
+    return enviar_catalogo(parse_catalogo_568(baixar_catalogo_568(headless=headless)))
+
+
+def hora_do_catalogo(agora=None):
+    agora = agora or datetime.now(timezone.utc)
+    return (agora - timedelta(hours=3)).hour in HORAS_CATALOGO
+
 
 def preparar_itens_filial(items, arquivo_origem, origem):
     if not items:
@@ -475,7 +713,7 @@ def pipeline_atualizar_cm(headless=False):
     return resultado
 
 
-def atualizar_estoques(estado="todos", headless=False):
+def atualizar_estoques(estado="todos", headless=False, catalogo="auto", reservas=True):
     if estado not in ("todos", "ambos", "pr", "sc", "cm"):
         raise ValueError("Estado deve ser todos, ambos, pr, sc ou cm.")
     if BATCH_SIZE <= 0:
@@ -502,6 +740,21 @@ def atualizar_estoques(estado="todos", headless=False):
             except Exception:
                 falhas[uf] = traceback.format_exc()
                 print(f"Falha no estoque {uf} (tentativa {tentativa}/2):\n{falhas[uf]}", flush=True)
+    # Extras do PR (nao travam a rodada: se falharem, fica o que ja estava)
+    if "PR" in resultados and reservas and resultados["PR"].get("fonte") != "961":
+        print("Atualizando reservadas/defeito/consignado do PR (SGM961)...", flush=True)
+        try:
+            resultados["PR_961"] = pipeline_reservas_961(headless=headless)
+            print(f"SGM961 aplicado: {resultados['PR_961']['itens']} itens.", flush=True)
+        except Exception:
+            print(f"⚠️ SGM961 falhou; reservadas anteriores mantidas:\n{traceback.format_exc()}", flush=True)
+    if estado in ("todos", "ambos", "pr") and (catalogo == "sim" or (catalogo == "auto" and hora_do_catalogo())):
+        print("Atualizando catalogo e precos (SGM568)...", flush=True)
+        try:
+            resultados["CATALOGO"] = pipeline_catalogo(headless=headless)
+            print(f"Catalogo: {resultados['CATALOGO']['itens']} rodas, {resultados['CATALOGO']['precos']} precos.", flush=True)
+        except Exception:
+            print(f"⚠️ SGM568 falhou; catalogo anterior mantido:\n{traceback.format_exc()}", flush=True)
     if falhas:
         raise RuntimeError(
             "Atualizacao incompleta. Estados com falha: " + ", ".join(falhas)
@@ -516,5 +769,9 @@ if __name__ == "__main__":
     parser.add_argument("--estado", choices=["todos", "ambos", "pr", "sc", "cm"], default="todos",
                         help="todos: PR + SC + CM (padrao); ambos: somente PR + SC")
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--catalogo", choices=["auto", "sim", "nao"], default="auto",
+                        help="SGM568 (catalogo e precos): auto = so as 8h, 12h e 17h")
+    parser.add_argument("--sem-reservas", action="store_true", help="Nao roda o SGM961 do PR")
     args = parser.parse_args()
-    atualizar_estoques(estado=args.estado, headless=args.headless)
+    atualizar_estoques(estado=args.estado, headless=args.headless, catalogo=args.catalogo,
+                       reservas=not args.sem_reservas)

@@ -192,5 +192,54 @@ class StockTests(unittest.TestCase):
             pr.assert_not_called()
 
 
+class CatalogoEReservasTests(unittest.TestCase):
+    def test_sgm428_mantem_detalhe_do_ultimo_961(self):
+        items = [{'codigo': 'A1', 'descricao': '', 'quantidade': 10, 'local': ''},
+                 {'codigo': 'B2', 'descricao': '', 'quantidade': 3, 'local': ''},
+                 {'codigo': 'C3', 'descricao': '', 'quantidade': 1, 'local': ''}]
+        anteriores = {'A1': {'reservado': 4, 'defeito': 1, 'consignado': 2},
+                      'C3': {'reservado': 0, 'defeito': 5, 'consignado': 0}}
+        out = {i['codigo']: i for i in robot.aplicar_detalhe_anterior(items, anteriores)}
+        self.assertEqual((out['A1']['quantidade'], out['A1']['reservado'], out['A1']['defeito'], out['A1']['consignado']), (7, 4, 1, 2))
+        self.assertEqual((out['B2']['quantidade'], out['B2']['reservado']), (3, 0))
+        # Defeito antigo maior que o total de agora: limita ao total
+        self.assertEqual((out['C3']['quantidade'], out['C3']['defeito']), (0, 1))
+
+    def test_961_so_com_estoque_zera_quem_nao_veio(self):
+        atuais = {'A1': {'quantidade': 7, 'reservado': 4, 'defeito': 1, 'consignado': 2},
+                  'B2': {'quantidade': 3, 'reservado': 0, 'defeito': 0, 'consignado': 0},
+                  'D4': {'quantidade': 0, 'reservado': 0, 'defeito': 2, 'consignado': 0}}
+        items_961 = [{'codigo': 'A1', 'descricao': '', 'local': '', 'quantidade': 8, 'reservado': 2, 'defeito': 0, 'consignado': 0},
+                     {'codigo': 'A1', 'descricao': '', 'local': '', 'quantidade': 0, 'reservado': 0, 'defeito': 1, 'consignado': 0}]
+        out = {l['codigo']: l for l in robot.detalhe_961(items_961, atuais)}
+        self.assertEqual((out['A1']['quantidade'], out['A1']['reservado'], out['A1']['defeito']), (8, 2, 1))
+        self.assertNotIn('B2', out)  # nada a mudar
+        self.assertEqual((out['D4']['quantidade'], out['D4']['defeito']), (2, 0))
+
+    def test_parse_catalogo_568(self):
+        import tempfile
+        csv_text = ('Produto;Descricao;Modelo;Aro;Acabamento;OFFSET;Quantidade;Preco;PrecoJogo;Qtde SC;Qtde Com Defeito;\n'
+                    'C91540B410P       ;C9 15X4,0 4X100 ET-10 POLIDA ;C09 ;15X4 ;POLIDA ;-10 ;   28;   1.019,75;  4.079,00;  0;  ;\n'
+                    'C91540G510P       ;C9 15X4,0 5X114 ET-10 POLIDA ;C09 ;15X4 ;POLIDA ;-10 ;    1;          ;          ;  0;  ;\n')
+        with tempfile.NamedTemporaryFile('w', suffix='.csv', delete=False, encoding='latin-1') as f:
+            f.write(csv_text)
+        itens = {i['codigo']: i for i in robot.parse_catalogo_568(f.name)}
+        self.assertEqual(set(itens), {'C91540B410P', 'C91540G510P'})
+        self.assertEqual((itens['C91540B410P']['preco_unit'], itens['C91540B410P']['preco_jogo']), (1019.75, 4079.0))
+        self.assertEqual(itens['C91540G510P']['preco_jogo'], 0)
+
+    def test_hora_do_catalogo_em_brasilia(self):
+        from datetime import datetime, timezone
+        self.assertTrue(robot.hora_do_catalogo(datetime(2026, 12, 22, 11, 5, tzinfo=timezone.utc)))   # 8h
+        self.assertFalse(robot.hora_do_catalogo(datetime(2026, 12, 22, 12, 5, tzinfo=timezone.utc)))  # 9h
+        self.assertTrue(robot.hora_do_catalogo(datetime(2026, 12, 22, 20, 5, tzinfo=timezone.utc)))   # 17h
+
+    def test_falha_do_961_e_do_catalogo_nao_derruba_rodada(self):
+        with patch.object(robot, 'pipeline_atualizar', return_value={'itens': 1}), patch.object(
+            robot, 'pipeline_reservas_961', side_effect=RuntimeError('lento')
+        ), patch.object(robot, 'pipeline_catalogo', side_effect=RuntimeError('lento')), patch('builtins.print'):
+            self.assertEqual(set(robot.atualizar_estoques('pr', catalogo='sim')), {'PR'})
+
+
 if __name__ == '__main__':
     unittest.main()

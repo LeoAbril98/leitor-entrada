@@ -35,7 +35,7 @@ TBL_PRECOS = os.getenv("SB_TBL_PRECOS", "precos_pdf")
 PR_428 = os.getenv("MK_PR_428", "#SGM428_008")
 PR_961 = os.getenv("MK_PR_PROGRAMA", "#SGM961_005")
 PR_568 = os.getenv("MK_PR_568", "#SGM568_004")
-LINHAS_568 = [l.strip() for l in os.getenv("MK_568_LINHAS", "C,E,F,G,I,K,L,M,R,S").split(",") if l.strip()]
+LINHAS_568 = [l.strip() for l in os.getenv("MK_568_LINHAS", "C,E,F,G,I,K,L,M,R").split(",") if l.strip()]
 # Horas (Brasilia) em que o catalogo SGM568 roda junto
 HORAS_CATALOGO = {int(h) for h in os.getenv("MK_HORAS_CATALOGO", "8,12,17").split(",") if h.strip()}
 # Espera pelo link de download (ms): o SGM961 e o SGM568 demoram uns 8 minutos
@@ -513,6 +513,21 @@ def pipeline_reservas_961(grupo_ini="050", grupo_fin="051", headless=False):
 # =========================
 # CATALOGO DO SISTEMA (SGM568)
 # =========================
+def _fechar_aviso_mk(iframe, onde):
+    """Fecha o aviso (dialog) que o MK abre por cima da tela, mostrando o texto no log."""
+    aviso = iframe.locator('dialog[open]')
+    if not aviso.count():
+        return
+    texto = " ".join((aviso.first.inner_text() or "").split())[:200]
+    print(f"⚠️ Aviso do MK ({onde}): {texto}", flush=True)
+    botoes = aviso.first.locator("button")
+    if botoes.count():
+        botoes.last.click()
+    else:
+        aviso.first.press("Escape")
+    iframe.locator('dialog[open]').first.wait_for(state="detached", timeout=10000)
+
+
 def baixar_catalogo_568(headless=False):
     """SGM568 (estoque com fotos e precos) das linhas MKR, zeradas inclusive, em CSV."""
     if not MK_SENHA:
@@ -533,7 +548,9 @@ def baixar_catalogo_568(headless=False):
             for linha in LINHAS_568:
                 campo.fill(linha)
                 iframe.get_by_role("button", name="Adicionar").click()
-                page.wait_for_timeout(400)
+                page.wait_for_timeout(600)
+                _fechar_aviso_mk(iframe, f"linha {linha}")
+            _fechar_aviso_mk(iframe, "linhas")
             iframe.locator("#divEditaLinha .class_icon_fechar_janela").first.click()
             iframe.locator("#sComEstoque").select_option("T")
             print("4) Gerando (demora uns 8 minutos)...", flush=True)

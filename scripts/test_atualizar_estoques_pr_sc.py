@@ -55,12 +55,13 @@ class StockTests(unittest.TestCase):
                '<record><det-tot-codigo><![CDATA[50]]></det-tot-codigo></record>'
                '<record><det-produto><![CDATA[C9]]></det-produto><det-desc-produto><![CDATA[C9]]></det-desc-produto>'
                '<det-deposito><![CDATA[]]></det-deposito><det-qtde-reservada><![CDATA[ ]]></det-qtde-reservada>'
-               '<det-qtde><![CDATA[27,000000]]></det-qtde><det-localizacao-1><![CDATA[23E]]></det-localizacao-1></record>'
+               '<det-qtde><![CDATA[27,000000]]></det-qtde><det-localizacao-1><![CDATA[23E]]></det-localizacao-1>'
+               '<det-linha><![CDATA[C  ]]></det-linha></record>'
                '</detail></relatorio>')
         with tempfile.NamedTemporaryFile('w', suffix='.xml', delete=False) as f:
             f.write(xml)
         items = robot.parse_xml_items(Path(f.name))[4]
-        self.assertEqual(items, [{'codigo': 'C9', 'descricao': 'C9', 'quantidade': 27, 'local': '23E'}])
+        self.assertEqual(items, [{'codigo': 'C9', 'descricao': 'C9', 'quantidade': 27, 'local': '23E', 'linha': 'C'}])
 
     def test_rgm961_pr_uma_linha_por_codigo(self):
         items = [
@@ -228,6 +229,17 @@ class CatalogoEReservasTests(unittest.TestCase):
         self.assertEqual((itens['C91540B410P']['preco_unit'], itens['C91540B410P']['preco_jogo']), (1019.75, 4079.0))
         self.assertEqual(itens['C91540G510P']['preco_jogo'], 0)
 
+    def test_roda_nova_so_entra_com_estoque_e_linha_do_catalogo(self):
+        robot.NOVAS_COM_ESTOQUE.clear()
+        robot.registrar_com_estoque([
+            {'codigo': 'C1', 'descricao': 'C1', 'quantidade': 4, 'linha': 'C'},
+            {'codigo': 'S2', 'descricao': 'S2', 'quantidade': 2, 'linha': 'S'},
+            {'codigo': 'M3', 'descricao': 'M3', 'quantidade': 0, 'linha': 'M'},
+            {'codigo': 'MOR4', 'descricao': 'MORGAN', 'quantidade': 8, 'linha': 'B'},
+        ])
+        self.assertEqual(set(robot.NOVAS_COM_ESTOQUE), {'C1', 'S2'})
+        robot.NOVAS_COM_ESTOQUE.clear()
+
     def test_hora_do_catalogo_em_brasilia(self):
         from datetime import datetime, timezone
         self.assertTrue(robot.hora_do_catalogo(datetime(2026, 12, 22, 11, 5, tzinfo=timezone.utc)))   # 8h
@@ -237,7 +249,7 @@ class CatalogoEReservasTests(unittest.TestCase):
     def test_falha_do_961_e_do_catalogo_nao_derruba_rodada(self):
         with patch.object(robot, 'pipeline_atualizar', return_value={'itens': 1}), patch.object(
             robot, 'pipeline_reservas_961', side_effect=RuntimeError('lento')
-        ), patch.object(robot, 'pipeline_catalogo', side_effect=RuntimeError('lento')), patch('builtins.print'):
+        ), patch.object(robot, 'pipeline_catalogo', side_effect=RuntimeError('lento')), patch.object(robot, 'enviar_novas_ao_catalogo', return_value=0), patch('builtins.print'):
             self.assertEqual(set(robot.atualizar_estoques('pr', catalogo='sim')), {'PR'})
 
 

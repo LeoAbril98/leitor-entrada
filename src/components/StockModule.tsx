@@ -108,10 +108,16 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const showPrices = !client && liberado && mode === 'vendas';
     // Sem login vê como o cliente: sem quantidades nem filiais.
     const hideQty = client || !liberado;
-    const wheels = useMemo(
-        () => rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {}),
-        [rows, priceData, showPrices]
-    );
+    // Catálogo do sistema (SGM568): roda zerada fora dele (obsoleta, ex.: K69) não aparece
+    const [catalog, setCatalog] = useState<Set<string> | null>(null);
+    useEffect(() => { getSystemCatalog().then(setCatalog).catch(() => setCatalog(null)); }, []);
+    const wheels = useMemo(() => {
+        const list = rows && wheelsFromSnapshot(rows, showPrices ? priceData?.manual ?? {} : {}, showPrices ? priceData?.pdf ?? {} : {});
+        if (!list || !catalog) return list;
+        const anyStock = (w: StockWheel) => (['PR', 'SC', 'SP'] as const).some(st =>
+            (w.qty[st] || 0) > 0 || (w.extra?.[st]?.r || 0) > 0 || (w.extra?.[st]?.d || 0) > 0 || (w.extra?.[st]?.c || 0) > 0);
+        return list.filter(w => w.kind !== 'roda' || anyStock(w) || catalog.has(String(w.codigo).trim().toUpperCase()));
+    }, [rows, priceData, showPrices, catalog]);
     const [error, setError] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -981,7 +987,6 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                     // (roda nova aparece antes do próximo SGM568). Sem catálogo, entra toda roda da lista.
                     let items = list.filter(w => w.kind === what);
                     if (what === 'roda') {
-                        const catalog = await getSystemCatalog();
                         const total = (w: StockWheel) => (['PR', 'SC'] as const).reduce((sum, st) =>
                             sum + (w.qty[st] || 0) + (w.extra?.[st]?.r || 0) + (w.extra?.[st]?.d || 0) + (w.extra?.[st]?.c || 0), 0);
                         if (catalog) items = items.filter(w => catalog.has(String(w.codigo).trim().toUpperCase()) || total(w) > 0);

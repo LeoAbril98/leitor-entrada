@@ -79,16 +79,8 @@ def _login_mk(page, empresa, usuario, senha):
 
 
 def _marcar_so_com_estoque(iframe):
-    """Filtro "so com estoque" do SGM961. AINDA NAO CONFIRMADO: desligado por padrao
-    (MK_961_SO_COM_ESTOQUE=1 liga), ate gravar o SGM961 e trocar pelo campo certo."""
-    try:
-        campo = iframe.locator(os.getenv("MK_961_COM_ESTOQUE", "#sComEstoque"))
-        if campo.count():
-            campo.select_option(os.getenv("MK_961_COM_ESTOQUE_VALOR", "S"), timeout=10000)
-            return
-    except Exception as e:
-        print(f"⚠️ Nao deu para marcar so com estoque ({e}).", flush=True)
-    print("⚠️ Filtro de estoque nao encontrado no SGM961; gerando sem ele.", flush=True)
+    """SGM961: marca "Somente Itens Com Estoque?" (gravado no MK em 22/12/2026)."""
+    iframe.locator("label").filter(has_text="Somente Itens Com Estoque?").locator("i").click()
 
 
 def abrir_relatorio_estoque(page, programa_id="#SGM428_008", timeout=60000):
@@ -504,8 +496,7 @@ def pipeline_reservas_961(grupo_ini="050", grupo_fin="051", headless=False):
     """SGM961 so com estoque: atualiza reservadas, defeito e consignado do PR (sem apagar nada)."""
     xml_path = gerar_xml_e_baixar(grupo_ini=grupo_ini, grupo_fin=grupo_fin, situacao=None, headless=headless,
                                   programa_id=PR_961, nome_arquivo="inventario_pr_961.xml",
-                                  espera_ms=ESPERA_LENTO,
-                                  so_com_estoque=os.getenv("MK_961_SO_COM_ESTOQUE", "0") == "1")
+                                  marcar_obsoletos=True, espera_ms=ESPERA_LENTO, so_com_estoque=True)
     _, _, _, _, items = parse_xml_items(xml_path)
     if not items or not any("reservado" in it for it in items):
         raise RuntimeError("SGM961 sem itens ou sem deposito. Reservadas anteriores mantidas.")

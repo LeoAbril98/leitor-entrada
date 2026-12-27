@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { ScanFeedback, ScanSignal, scanSignal } from './ScanFeedback';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { captureElementPng } from '../utils/captureImage';
@@ -62,6 +63,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     return [];
   });
   const [scanError, setScanError] = useState(false);
+  const [scanSig, setScanSig] = useState<ScanSignal>(null);
   const [inputValue, setInputValue] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [customStock, setCustomStock] = useState<StockItem[]>([]);
@@ -298,6 +300,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
     // Feedback
     const found = currentStock.some(item => item.codigo === code);
+    setScanSig(scanSignal(found));
     if (found) {
       if (successSound.current) {
         successSound.current.currentTime = 0;
@@ -831,6 +834,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         keptReadingsCount={readings.length}
       />
       <Toaster position="top-center" />
+      <ScanFeedback signal={scanSig} />
       {resumeModal}
       </>
     );
@@ -845,6 +849,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
       )}
       <Toaster position="top-center" />
+      <ScanFeedback signal={scanSig} />
       {resumeModal}
       <ConfirmDialog config={confirmDialog} onClose={() => setConfirmDialog(null)} />
 

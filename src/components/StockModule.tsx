@@ -97,6 +97,25 @@ const countBy = (wheels: StockWheel[], pick: (w: StockWheel) => string[]) => {
 // client: versão para clientes (sem preços, sem quantidades e sem a aba Preços)
 interface Props { onBackToMenu: () => void; standalone?: boolean; client?: boolean }
 
+/** Aviso de "Gerando o PDF" com barra de progresso (fotos baixadas; depois, montagem das páginas). */
+export function PdfProgress({ done, total }: { done: number; total: number }) {
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const montando = total > 0 && done >= total;
+    return (
+        <div className="w-full min-w-[200px]">
+            <p className="text-sm font-bold">{montando ? 'Montando as páginas…' : total ? `Baixando fotos ${done} de ${total}` : 'Gerando o PDF…'}</p>
+            <div className="mt-1.5 h-2 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+                <motion.div
+                    className="h-full rounded-full bg-mkr-600"
+                    initial={false}
+                    animate={montando ? { width: ['30%', '100%'], opacity: [1, 0.6, 1] } : { width: `${Math.max(pct, total ? 4 : 0)}%` }}
+                    transition={montando ? { duration: 1.2, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.3, ease: 'easeOut' }}
+                />
+            </div>
+        </div>
+    );
+}
+
 export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false, client = false }) => {
     const [rows, setRows] = useState<StockSnapshotRow[] | null>(null);
     // Login da equipe: libera os preços. Modo visita esconde os preços mesmo logado.
@@ -746,9 +765,15 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 )}
 
                 <div className="grid gap-2.5 md:grid-cols-2">
-                    {visible.map(w => (
-                        <WheelCard
+                    {visible.map((w, i) => (
+                        <motion.div
                             key={w.codigo}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            // Os primeiros cards da página entram um pouco depois do outro
+                            transition={{ duration: 0.22, ease: 'easeOut', delay: Math.min(i % PAGE, 10) * 0.025 }}
+                        >
+                        <WheelCard
                             wheel={w}
                             focus={state}
                             client={hideQty}
@@ -757,6 +782,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                             selected={selecting && selected.includes(w.codigo)}
                             onToggle={toggleSelect}
                         />
+                        </motion.div>
                     ))}
                 </div>
 
@@ -989,7 +1015,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         return;
                     }
                     setProfileOpen(false);
-                    const id = toast.loading('Gerando o PDF…');
+                    const id = toast.loading(<PdfProgress done={0} total={0} />, { style: { minWidth: 260 } });
                     try {
                         const pdf = await import('../utils/stockPdf');
                         if (what === 'pneu' && !items.some(pdf.isReportTire)) {
@@ -998,11 +1024,11 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         }
                         const opts = {
                             prices: withPrices && showPrices,
-                            onProgress: (d: number, t: number) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
+                            onProgress: (d: number, t: number) => toast.loading(<PdfProgress done={d} total={t} />, { id }),
                         };
                         if (what === 'roda') await pdf.downloadStockPdf(items, opts);
                         else await pdf.downloadTirePdf(items, opts);
-                        toast.success('PDF baixado', { id });
+                        toast.success('PDF baixado', { id, duration: 2500 });
                     } catch (err) {
                         console.error(err);
                         toast.error('Não deu para gerar o PDF.', { id });

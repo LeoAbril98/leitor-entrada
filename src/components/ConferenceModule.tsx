@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { ScanFeedback, ScanSignal, scanSignal } from './ScanFeedback';
 import { Toaster, toast } from 'react-hot-toast';
 import { 
     ArrowLeft, 
@@ -691,6 +692,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     // -------------------------------------------------------------
     const [inputValue, setInputValue] = useState('');
     const [scanError, setScanError] = useState(false);
+    const [scanSig, setScanSig] = useState<ScanSignal>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [activeFilter, setActiveFilter] = useState<FilterStatus>('todos');
     const [isManualAddOpen, setIsManualAddOpen] = useState(false);
@@ -992,6 +994,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     };
 
     const playSuccess = () => {
+        setScanSig(scanSignal(true));
         if (successSound.current) {
             successSound.current.currentTime = 0;
             successSound.current.play().catch(() => {});
@@ -999,6 +1002,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     };
 
     const triggerError = () => {
+        setScanSig(scanSignal(false));
         setScanError(true);
         setTimeout(() => setScanError(false), 400);
         if (errorSound.current) {
@@ -1411,6 +1415,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         return (
             <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors flex flex-col items-center">
                 <Toaster position="top-center" />
+                <ScanFeedback signal={scanSig} />
 
                 <header className="w-full max-w-5xl mx-auto px-6 py-4 flex justify-between items-center bg-transparent">
                     <button
@@ -1520,6 +1525,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
                     <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
                 )}
                 <Toaster position="top-center" />
+                <ScanFeedback signal={scanSig} />
 
                 {/* Top Header */}
                 <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 shadow-sm">
@@ -2631,6 +2637,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
                 <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
             )}
             <Toaster position="top-center" />
+            <ScanFeedback signal={scanSig} />
 
             {/* Top Bar Header */}
             <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 shadow-sm">

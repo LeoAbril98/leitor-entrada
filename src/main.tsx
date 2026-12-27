@@ -1,5 +1,6 @@
 import {StrictMode, Suspense, lazy} from 'react';
 import {createRoot} from 'react-dom/client';
+import {MotionConfig} from 'motion/react';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 
@@ -125,8 +126,11 @@ const Root = lazy(() => ['estoque', 'catalogo'].includes(import.meta.env.VITE_AP
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Suspense fallback={null}>
-      <Root />
-    </Suspense>
+    {/* Quem pediu menos movimento no celular vê as animações mais simples */}
+    <MotionConfig reducedMotion="user">
+      <Suspense fallback={null}>
+        <Root />
+      </Suspense>
+    </MotionConfig>
   </StrictMode>,
 );

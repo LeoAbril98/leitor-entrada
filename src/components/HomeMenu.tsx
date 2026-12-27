@@ -24,6 +24,13 @@ import {
     Boxes
 } from 'lucide-react';
 import { Toaster } from 'react-hot-toast';
+
+// Home: os botões aparecem um depois do outro ao abrir o app
+const homeGrid = { hidden: {}, show: { transition: { staggerChildren: 0.06, delayChildren: 0.05 } } };
+const homeCard = {
+    hidden: { opacity: 0, y: 14, scale: 0.97 },
+    show: { opacity: 1, y: 0, scale: 1, transition: { type: 'spring' as const, stiffness: 380, damping: 28 } },
+};
 import { getLastUpdate, clearLocalInventoryCache } from '../lib/supabase';
 import { cn } from '../utils';
 import { getExportImageStyle, setExportImageStyle, ExportImageStyle } from '../utils/exportImageStyle';
@@ -131,12 +138,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
 
                 {/* GRID DE MÓDULOS (Mobile: 2 colunas | Desktop: 4 colunas com ícones lado a lado) */}
                 <section className="flex-1 pb-3 flex flex-col justify-center min-h-0">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-4 lg:gap-6 w-full">
+                    <motion.div variants={homeGrid} initial="hidden" animate="show" className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-4 lg:gap-6 w-full">
 
                         {/* 1. Módulo: Contagem */}
-                        <div
+                        <motion.div variants={homeCard}
                             onClick={() => onSelectMode('counting')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5"
+                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5"
                         >
                             <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-2.5 sm:mb-3">
                                 <ScanBarcode className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
@@ -147,12 +154,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                             <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
                                 Entrada de estoque
                             </p>
-                        </div>
+                        </motion.div>
 
                         {/* 2. Módulo: Localização */}
-                        <div
+                        <motion.div variants={homeCard}
                             onClick={() => onSelectMode('locator')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5"
+                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5"
                         >
                             <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 mb-2.5 sm:mb-3">
                                 <MapPin className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
@@ -163,12 +170,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                             <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
                                 Buscar posição
                             </p>
-                        </div>
+                        </motion.div>
 
                         {/* 3. Módulo: Romaneio */}
-                        <div
+                        <motion.div variants={homeCard}
                             onClick={() => onSelectMode('romaneio')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 relative group"
+                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5 relative group"
                         >
                             <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-rose-500 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/25 mb-2.5 sm:mb-3 transition-transform group-hover:scale-105">
                                 <Truck className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
@@ -179,12 +186,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                             <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
                                 Cargas e expedição
                             </p>
-                        </div>
+                        </motion.div>
 
                         {/* 4. Módulo: Pendências */}
-                        <div
+                        <motion.div variants={homeCard}
                             onClick={() => onSelectMode('pendencies')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5"
+                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5"
                         >
                             <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/25 mb-2.5 sm:mb-3">
                                 <ListTodo className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
@@ -195,12 +202,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                             <p className="text-[11px] sm:text-[12px] md:text-[13px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug line-clamp-1 font-medium">
                                 Gestão de pedidos
                             </p>
-                        </div>
+                        </motion.div>
 
                         {/* 5. Módulo: Estoque (PR, SC e SP com foto) */}
-                        <div
+                        <motion.div variants={homeCard}
                             onClick={() => onSelectMode('stock')}
-                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
+                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-[box-shadow,translate,scale] hover:shadow-lg hover:-translate-y-0.5"
                         >
                             <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/25 shrink-0">
                                 <Boxes className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
@@ -214,12 +221,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                                 </p>
                             </div>
                             <ChevronRight className="text-slate-300 dark:text-slate-600 w-5 h-5 shrink-0" />
-                        </div>
+                        </motion.div>
 
                         {/* 6. Módulo: Área Expedição (Unifica Conferência e Sincronizar Locais) */}
-                        <div
+                        <motion.div variants={homeCard}
                             onClick={() => setActiveModal('expedicao')}
-                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-all hover:shadow-lg hover:-translate-y-0.5"
+                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-[box-shadow,translate,scale] hover:shadow-lg hover:-translate-y-0.5"
                         >
                             <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
                                 <Truck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
@@ -233,9 +240,9 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                                 </p>
                             </div>
                             <ChevronRight className="text-slate-300 dark:text-slate-600 w-5 h-5 shrink-0" />
-                        </div>
+                        </motion.div>
 
-                    </div>
+                    </motion.div>
 
                     {/* Detalhe da Última Atualização */}
                     <div className="mt-3.5 sm:mt-5 md:mt-6 flex items-center justify-center gap-1.5 text-slate-400 dark:text-slate-500">

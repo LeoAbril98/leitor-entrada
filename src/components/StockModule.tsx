@@ -11,6 +11,7 @@ import { buildStockWheels, hiddenFromStock, LINE_FILTERS, lineLabel, lineOf, mod
 import { FINISH_NAMES } from '../utils/finishes';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { cn } from '../utils';
+import { CountUp } from './MotionBits';
 import { PriceSheet } from './PriceSheet';
 import { CarSheet } from './CarSheet';
 import { clientLink, ProfileSheet, SalesMode, ThemeMode } from './StockProfile';
@@ -1047,9 +1048,10 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center px-3 py-[max(env(safe-area-inset-top),0.75rem)] sm:p-6 overflow-y-auto overscroll-contain"
                     >
                         <motion.div
-                            initial={{ scale: 0.92 }}
-                            animate={{ scale: 1 }}
-                            exit={{ scale: 0.92 }}
+                            initial={{ scale: 0.8, y: 80, opacity: 0 }}
+                            animate={{ scale: 1, y: 0, opacity: 1 }}
+                            exit={{ scale: 0.9, y: 40, opacity: 0 }}
+                            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
                             className="w-full max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] px-4 pt-4 sm:px-5 sm:pt-5 shadow-2xl"
                             onClick={e => e.stopPropagation()}
                         >
@@ -1550,7 +1552,7 @@ const QtyGrid: React.FC<{ wheel: StockWheel; focus?: StockState | 'ALL' }> = ({ 
                                 <Flag className="w-4.5 h-3.5" />{id}
                             </span>
                             <span className="flex items-center gap-0.5 text-[20px] font-black tabular-nums leading-none text-zinc-900 dark:text-white">
-                                {fmt(n)}
+                                <CountUp value={n || 0} format={fmt} />
                                 {d > 0 && <ChevronDown className={cn('w-3.5 h-3.5 text-amber-700 dark:text-amber-300 transition-transform', open === id && 'rotate-180')} />}
                             </span>
                         </>

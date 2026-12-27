@@ -19,9 +19,9 @@ export function LastReadingCard({ reading, item, count }: LastReadingCardProps) 
   return (
     <motion.div
       key={reading.id}
-      initial={{ scale: 0.97, opacity: 0.6 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ duration: 0.18, ease: 'easeOut' }}
+      initial={{ y: -14, scale: 0.96, opacity: 0.4 }}
+      animate={{ y: 0, scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 500, damping: 30 }}
       className={cn(
         'mb-3 sm:mb-5 flex items-center gap-3 sm:gap-4 p-3 sm:p-4 short:p-2.5 rounded-[22px] border-2 shadow-sm',
         found
@@ -68,7 +68,16 @@ export function LastReadingCard({ reading, item, count }: LastReadingCardProps) 
 
       <div className="shrink-0 text-center pl-1">
         <span className="block text-[10px] font-black text-slate-400 uppercase">Total</span>
-        <span className="block text-3xl sm:text-4xl short:text-3xl font-black text-slate-900 dark:text-white leading-none">{count}</span>
+        {/* Placar: o número pula a cada leitura */}
+        <motion.span
+          key={count}
+          initial={{ scale: 1.8, y: -6 }}
+          animate={{ scale: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 16 }}
+          className={cn('block text-3xl sm:text-4xl short:text-3xl font-black leading-none tabular-nums', found ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white')}
+        >
+          {count}
+        </motion.span>
       </div>
     </motion.div>
   );

@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { HomeMenu } from './components/HomeMenu';
 import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
 
@@ -288,5 +289,18 @@ export default function App() {
     }
   };
 
-  return <Suspense fallback={<ModuleLoading />}>{renderScreen()}</Suspense>;
+  // Troca de tela deslizando, como em app de celular: indo para a frente entra pela direita,
+  // voltando ao menu entra pela esquerda. Ao terminar o movimento o transform some (position: fixed segue normal).
+  return (
+    <Suspense fallback={<ModuleLoading />}>
+      <motion.div
+        key={mode}
+        initial={{ opacity: 0, x: mode === 'menu' ? -48 : 48 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.3, ease: [0.22, 0.8, 0.24, 1] }}
+      >
+        {renderScreen()}
+      </motion.div>
+    </Suspense>
+  );
 }

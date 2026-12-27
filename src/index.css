@@ -95,3 +95,16 @@
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .stock-progress { animation: stock-progress 1.4s ease-in-out infinite; }
 @keyframes stock-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* Troca de tela deslizando: sem barra de rolagem lateral durante o movimento */
+html, body { overflow-x: clip; }
+
+/* Home: ícone balança ao tocar no botão */
+@keyframes home-wiggle {
+  0%, 100% { transform: rotate(0) scale(1); }
+  25% { transform: rotate(-10deg) scale(1.08); }
+  50% { transform: rotate(8deg) scale(1.08); }
+  75% { transform: rotate(-4deg) scale(1.04); }
+}
+.group:hover .home-icon, .group:active .home-icon { animation: home-wiggle 0.5s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .group:hover .home-icon, .group:active .home-icon { animation: none; } }

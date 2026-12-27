@@ -90,15 +90,37 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
     }, []);
 
     return (
-        <div className="h-[100dvh] max-h-[100dvh] bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased w-full flex justify-center overflow-hidden transition-colors select-none">
+        <div className="relative h-[100dvh] max-h-[100dvh] bg-[#F4F7FE] dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased w-full flex justify-center overflow-hidden transition-colors select-none">
             <Toaster position="top-center" />
 
+            {/* Fundo vivo: manchas de cor que se movem devagar atrás dos botões */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+                <motion.div
+                    className="absolute -top-24 -left-20 w-80 h-80 rounded-full bg-indigo-400/25 dark:bg-indigo-500/15 blur-3xl"
+                    animate={{ x: [0, 60, -10, 0], y: [0, 40, 90, 0], scale: [1, 1.15, 0.95, 1] }}
+                    transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
+                />
+                <motion.div
+                    className="absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-rose-400/20 dark:bg-rose-500/12 blur-3xl"
+                    animate={{ x: [0, -70, 10, 0], y: [0, -50, 30, 0], scale: [1, 0.9, 1.1, 1] }}
+                    transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
+                />
+                <motion.div
+                    className="absolute -bottom-28 left-1/4 w-96 h-96 rounded-full bg-cyan-300/25 dark:bg-cyan-500/10 blur-3xl"
+                    animate={{ x: [0, 50, -40, 0], y: [0, -40, -10, 0], scale: [1, 1.1, 1, 1] }}
+                    transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut' }}
+                />
+            </div>
+
             {/* Container Principal adaptável (Mobile até Desktop) */}
-            <main className="w-full max-w-md md:max-w-4xl lg:max-w-5xl xl:max-w-6xl h-full flex flex-col justify-between relative overflow-hidden px-4 sm:px-6 md:px-8">
+            <main className="w-full max-w-md md:max-w-4xl lg:max-w-5xl xl:max-w-6xl h-full flex flex-col justify-between relative z-10 overflow-hidden px-4 sm:px-6 md:px-8">
 
                 {/* HEADER (Logo Centralizada com Botões de Ajustes/Perfil no Desktop) */}
                 <header className="flex-shrink-0 pt-6 sm:pt-8 md:pt-10 pb-2 md:pb-4 relative flex justify-center items-center">
-                    <img
+                    <motion.img
+                        initial={{ opacity: 0, y: -16, scale: 0.85, filter: 'blur(8px)' }}
+                        animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+                        transition={{ type: 'spring', stiffness: 200, damping: 20 }}
                         src="/logo 2.svg"
                         alt="MKR Rodas"
                         className="h-16 sm:h-20 md:h-24 lg:h-28 w-auto max-w-[320px] md:max-w-[420px] object-contain mix-blend-multiply dark:invert dark:mix-blend-screen transition-transform hover:scale-105"
@@ -141,11 +163,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                     <motion.div variants={homeGrid} initial="hidden" animate="show" className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-4 lg:gap-6 w-full">
 
                         {/* 1. Módulo: Contagem */}
-                        <motion.div variants={homeCard}
+                        <motion.div variants={homeCard} whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
                             onClick={() => onSelectMode('counting')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5"
+                            className="group col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer transition-shadow duration-200 hover:shadow-lg"
                         >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-2.5 sm:mb-3">
+                            <div className="home-icon w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-2.5 sm:mb-3">
                                 <ScanBarcode className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
                             </div>
                             <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
@@ -157,11 +179,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                         </motion.div>
 
                         {/* 2. Módulo: Localização */}
-                        <motion.div variants={homeCard}
+                        <motion.div variants={homeCard} whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
                             onClick={() => onSelectMode('locator')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5"
+                            className="group col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer transition-shadow duration-200 hover:shadow-lg"
                         >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 mb-2.5 sm:mb-3">
+                            <div className="home-icon w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 mb-2.5 sm:mb-3">
                                 <MapPin className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
                             </div>
                             <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
@@ -173,11 +195,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                         </motion.div>
 
                         {/* 3. Módulo: Romaneio */}
-                        <motion.div variants={homeCard}
+                        <motion.div variants={homeCard} whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
                             onClick={() => onSelectMode('romaneio')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5 relative group"
+                            className="group col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer transition-shadow duration-200 hover:shadow-lg relative group"
                         >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-rose-500 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/25 mb-2.5 sm:mb-3 transition-transform group-hover:scale-105">
+                            <div className="home-icon w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-rose-500 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/25 mb-2.5 sm:mb-3 transition-transform group-hover:scale-105">
                                 <Truck className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
                             </div>
                             <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
@@ -189,11 +211,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                         </motion.div>
 
                         {/* 4. Módulo: Pendências */}
-                        <motion.div variants={homeCard}
+                        <motion.div variants={homeCard} whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
                             onClick={() => onSelectMode('pendencies')}
-                            className="col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer active:scale-[0.96] transition-[box-shadow,translate,scale] duration-200 hover:shadow-lg hover:-translate-y-0.5"
+                            className="group col-span-1 bg-white dark:bg-slate-900 rounded-[24px] sm:rounded-[26px] p-4 sm:p-5 md:p-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex flex-col items-center text-center cursor-pointer transition-shadow duration-200 hover:shadow-lg"
                         >
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/25 mb-2.5 sm:mb-3">
+                            <div className="home-icon w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 rounded-[18px] sm:rounded-[20px] md:rounded-[22px] bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/25 mb-2.5 sm:mb-3">
                                 <ListTodo className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 stroke-[2.2]" />
                             </div>
                             <h3 className="font-bold text-slate-900 dark:text-white text-[15px] sm:text-[16px] md:text-[17px] tracking-tight leading-tight">
@@ -205,11 +227,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                         </motion.div>
 
                         {/* 5. Módulo: Estoque (PR, SC e SP com foto) */}
-                        <motion.div variants={homeCard}
+                        <motion.div variants={homeCard} whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
                             onClick={() => onSelectMode('stock')}
-                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-[box-shadow,translate,scale] hover:shadow-lg hover:-translate-y-0.5"
+                            className="group col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer transition-shadow hover:shadow-lg"
                         >
-                            <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/25 shrink-0">
+                            <div className="home-icon w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/25 shrink-0">
                                 <Boxes className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
                             </div>
                             <div className="flex-1 text-left min-w-0">
@@ -224,11 +246,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({ onSelectMode }) => {
                         </motion.div>
 
                         {/* 6. Módulo: Área Expedição (Unifica Conferência e Sincronizar Locais) */}
-                        <motion.div variants={homeCard}
+                        <motion.div variants={homeCard} whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
                             onClick={() => setActiveModal('expedicao')}
-                            className="col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer active:scale-[0.98] transition-[box-shadow,translate,scale] hover:shadow-lg hover:-translate-y-0.5"
+                            className="group col-span-2 md:col-span-2 bg-white dark:bg-slate-900 rounded-[20px] sm:rounded-[22px] px-4 py-3.5 md:py-4 shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.3)] border border-slate-100/90 dark:border-slate-800/80 flex items-center gap-3.5 cursor-pointer transition-shadow hover:shadow-lg"
                         >
-                            <div className="w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
+                            <div className="home-icon w-11 h-11 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-[14px] bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
                                 <Truck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
                             </div>
                             <div className="flex-1 text-left min-w-0">

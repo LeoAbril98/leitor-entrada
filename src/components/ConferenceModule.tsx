@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ScanFeedback, ScanSignal, scanSignal } from './ScanFeedback';
+import { Confetti } from './MotionBits';
 import { Toaster, toast } from 'react-hot-toast';
 import { 
     ArrowLeft, 
@@ -1246,6 +1247,18 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         return { totalDoc, totalConferidos, okCount, divergentesCount, pendentesCount };
     }, [cargaItems]);
 
+    // Confete quando a carga fica completa (todas as rodas conferidas)
+    const [confetti, setConfetti] = useState(0);
+    const cargaCompleta = cargaStats.totalDoc > 0 && cargaStats.okCount === cargaItems.length;
+    const eraCompleta = useRef(cargaCompleta);
+    useEffect(() => {
+        if (cargaCompleta && !eraCompleta.current) {
+            setConfetti(Date.now());
+            toast.success('Carga conferida! 🎉', { duration: 2500 });
+        }
+        eraCompleta.current = cargaCompleta;
+    }, [cargaCompleta]);
+
     const estoqueList = useMemo(() => {
         const allCodes = new Set([...stock.map(s => s.codigo), ...Object.keys(scannedMap)]);
         const stockMap = new Map<string, StockItem>(stock.map(s => [s.codigo, s]));
@@ -1416,6 +1429,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
             <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors flex flex-col items-center">
                 <Toaster position="top-center" />
                 <ScanFeedback signal={scanSig} />
+                <Confetti fire={confetti} />
 
                 <header className="w-full max-w-5xl mx-auto px-6 py-4 flex justify-between items-center bg-transparent">
                     <button
@@ -1526,6 +1540,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
                 )}
                 <Toaster position="top-center" />
                 <ScanFeedback signal={scanSig} />
+                <Confetti fire={confetti} />
 
                 {/* Top Header */}
                 <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 shadow-sm">
@@ -2638,6 +2653,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
             )}
             <Toaster position="top-center" />
             <ScanFeedback signal={scanSig} />
+            <Confetti fire={confetti} />
 
             {/* Top Bar Header */}
             <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 shadow-sm">

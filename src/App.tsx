@@ -179,12 +179,23 @@ export default function App() {
       document.documentElement.classList.remove('dark');
     }
 
-    getPhotoOverrides().then(async overrides => {
-      if (overrides && overrides.length > 0) {
-        const { setPhotoOverrides } = await import('./utils/photoUtils');
-        setPhotoOverrides(overrides);
-      }
-    });
+    // Fotos cadastradas (pneus e correções): abre com as da última visita e atualiza quando a nuvem responde
+    const PHOTO_CACHE = '@MKR_PHOTO_OVERRIDES';
+    (async () => {
+      const { setPhotoOverrides } = await import('./utils/photoUtils');
+      let antes = '';
+      try {
+        antes = localStorage.getItem(PHOTO_CACHE) || '';
+        const guardadas = JSON.parse(antes || 'null');
+        if (Array.isArray(guardadas) && guardadas.length) setPhotoOverrides(guardadas);
+      } catch { /* cache inválido: espera a nuvem */ }
+      const overrides = await getPhotoOverrides();
+      if (!overrides?.length) return;
+      const json = JSON.stringify(overrides);
+      if (json === antes) return;
+      try { localStorage.setItem(PHOTO_CACHE, json); } catch { /* sem espaço */ }
+      setPhotoOverrides(overrides);
+    })();
     getExtraPhotos().then(async rows => {
       if (!rows.length) return;
       const { setExtraPhotos } = await import('./utils/photoUtils');

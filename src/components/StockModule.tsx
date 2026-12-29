@@ -5,6 +5,7 @@ import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getSystem
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
+import { TIRE_REPORT } from '../data/tireReport';
 import { getExtraPhotosOf, getPhotoVersion, isVideoUrl, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
 import { buildStockWheels, hiddenFromStock, LINE_FILTERS, lineLabel, lineOf, modelName, matchesStockQuery, parseStockQuery, StockKind, StockState, StockWheel } from '../utils/stockSearch';
@@ -65,6 +66,9 @@ function indexTires(wheels: StockWheel[]) {
 function photoOf(w: StockWheel): ReturnType<typeof getWheelPhotoDetails> & { borrowed?: boolean } {
     const photo = getWheelPhotoDetails(w.descricao, w.codigo);
     if (w.kind !== 'pneu' || !photo.isPlaceholder) return photo;
+    // Foto do próprio pneu tirada do relatório do sistema (a mesma do PDF)
+    const doRelatorio = TIRE_REPORT[w.codigo.trim().toUpperCase()]?.foto;
+    if (doRelatorio) return { ...photo, url: doRelatorio, isPlaceholder: false };
     for (const peer of tireGroups.get(tireKey(w)) || []) {
         if (peer.codigo === w.codigo) continue;
         const other = getWheelPhotoDetails(peer.descricao, peer.codigo);
@@ -1490,7 +1494,15 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
     // Refaz quando as fotos trocadas no admin chegam (elas carregam depois da lista)
     const photosVersion = useSyncExternalStore(subscribePhotos, getPhotoVersion);
     const photo = useMemo(() => photoOf(wheel), [wheel, photosVersion]);
-    const [failed, setFailed] = useState(false);
+    // Internet ruim: tenta a foto mais uma vez antes de desistir; foto nova (url) começa do zero
+    const [erro, setErro] = useState({ url: '', vezes: 0 });
+    const vezes = erro.url === photo.url ? erro.vezes : 0;
+    const failed = vezes === 1 || vezes > 2;
+    useEffect(() => {
+        if (vezes !== 1) return;
+        const t = setTimeout(() => setErro(e => e.vezes === 1 ? { ...e, vezes: 2 } : e), 3000);
+        return () => clearTimeout(t);
+    }, [vezes, erro.url]);
     // Pneu sem foto cadastrada (ou que não carregou): desenho de pneu.
     if (wheel.kind === 'pneu' && (photo.isPlaceholder || failed)) {
         return (
@@ -1521,7 +1533,7 @@ export const WheelPhoto: React.FC<{ wheel: StockWheel; className?: string }> = (
                     alt={wheel.descricao}
                     loading="lazy"
                     decoding="async"
-                    onError={() => setFailed(true)}
+                    onError={() => setErro({ url: photo.url, vezes: vezes + 1 })}
                     draggable
                     style={{ WebkitTouchCallout: 'default', WebkitUserDrag: 'element' } as React.CSSProperties}
                     className="w-full h-full object-contain select-auto"

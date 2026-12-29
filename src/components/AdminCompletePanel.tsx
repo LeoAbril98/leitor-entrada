@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { matchesSearchTerms } from '../utils/wheelVariations';
 import { toast } from 'react-hot-toast';
 import {
     ArrowDown, ArrowLeft, ArrowUp, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, CloudUpload, Download, EllipsisVertical, FileSpreadsheet,
@@ -1150,7 +1151,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         let baseRows = terms.length === 0 ? rows : rows.filter((row) => {
             const haystackCode = normalize(row.codigo);
             const haystackDesc = normalizeDescriptionSearch(row.descricao);
-            return terms.every((term) => haystackCode.includes(term) || haystackDesc.includes(term));
+            return matchesSearchTerms(terms, row.descricao || '', (term) => haystackCode.includes(term) || haystackDesc.includes(term));
         });
 
         baseRows = baseRows.filter(item => {
@@ -1263,7 +1264,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
         const matches = rows.filter((row) => {
             const haystack = `${normalizeDescriptionSearch(row.codigo)} ${normalizeDescriptionSearch(row.descricao)}`;
-            return terms.every((term) => haystack.includes(term));
+            return matchesSearchTerms(terms, row.descricao || '', (term) => haystack.includes(term));
         });
 
         return limit ? matches.slice(0, limit) : matches;

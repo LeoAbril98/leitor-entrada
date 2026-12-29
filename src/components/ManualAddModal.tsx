@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ArrowLeft, ChevronRight, MapPin, Plus, Search, SearchX, X } from 'lucide-react';
 import { StockItem } from '../types';
+import { matchesSearchTerms } from '../utils/wheelVariations';
 import { QtyStepper, Sheet, Thumb } from './ui/parts';
 
 interface ManualAddModalProps {
@@ -59,7 +60,7 @@ export function ManualAddModal({ isOpen, onClose, stock, onAdd, mode = 'add', ti
             const codeClean = (item.codigo || '').toLowerCase().replace(/[,.]/g, '');
             const descClean = (item.descricao || '').toLowerCase().replace(/[,.]/g, '');
             const searchSource = `${codeClean} ${descClean}`;
-            return terms.every(t => searchSource.includes(t));
+            return matchesSearchTerms(terms, item.descricao || '', t => searchSource.includes(t));
         }).slice(0, 50);
     }, [searchTerm, stock]);
 

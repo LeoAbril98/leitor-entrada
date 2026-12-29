@@ -20,6 +20,7 @@ import {
     updateCloudCargaItemQty,
     clearCloudCargaItems
 } from '../lib/supabase';
+import { matchesSearchTerms } from '../utils/wheelVariations';
 import { StockItem } from '../types';
 import { cn } from '../utils';
 import { isTouchDevice, useHardwareScanner } from '../hooks/useHardwareScanner';
@@ -1381,8 +1382,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     const filteredStockForLink = useMemo(() => {
         if (!stockSearchTerm.trim()) return stock.slice(0, 15);
         return stock.filter(s => {
-            return isMatchSearchQuery(s.descricao, stockSearchTerm) ||
-                   isMatchSearchQuery(s.codigo, stockSearchTerm);
+            return matchesSearchTerms(stockSearchTerm.trim().split(/\s+/), s.descricao || '', t => isMatchSearchQuery(s.descricao, t) || isMatchSearchQuery(s.codigo, t));
         }).slice(0, 30);
     }, [stock, stockSearchTerm]);
 
@@ -1390,8 +1390,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     const filteredStockForPreview = useMemo(() => {
         if (!previewSearchTerm.trim()) return stock.slice(0, 15);
         return stock.filter(s => {
-            return isMatchSearchQuery(s.descricao, previewSearchTerm) ||
-                   isMatchSearchQuery(s.codigo, previewSearchTerm);
+            return matchesSearchTerms(previewSearchTerm.trim().split(/\s+/), s.descricao || '', t => isMatchSearchQuery(s.descricao, t) || isMatchSearchQuery(s.codigo, t));
         }).slice(0, 30);
     }, [stock, previewSearchTerm]);
 

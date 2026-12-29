@@ -129,7 +129,7 @@ const SpecsEditor: React.FC<Props> = ({ onBack, onNavigate }) => {
             if (filtro === 'todas') return true;
             return falta(g).includes(filtro);
         })
-        .filter(g => !q || q.split(' ').every(t => `${g.model} ${g.furacao} ${g.aros.join(' ')} ${g.wheels.map(w => w.codigo).join(' ')}`.toUpperCase().includes(t)))
+        .filter(g => !q || q.split(' ').every(t => /^(1[2-9]|2[0-8])$/.test(t) ? g.aros.map(String).includes(t) : `${g.model} ${g.furacao} ${g.aros.join(' ')} ${g.wheels.map(w => w.codigo).join(' ')}`.toUpperCase().includes(t)))
         .sort((a, b) => ordem === 'modelo'
             ? compareGroup(a, b)
             : b.units - a.units || compareGroup(a, b)),

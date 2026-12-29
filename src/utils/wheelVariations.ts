@@ -56,6 +56,18 @@ export function extractAro(description?: string): string {
     return '';
 }
 
+/**
+ * Busca por palavras em que o número sozinho (12 a 28) é o aro: "M16 16 4x100" acha só as M16 aro 16,
+ * e não todas as que têm "16" no nome. Dois aros somam ("15 16"). Sem aro na descrição, vale o texto.
+ */
+export function matchesSearchTerms(terms: string[], descricao: string, contem: (term: string) => boolean): boolean {
+    const aro = extractAro(descricao).replace('"', '') || (descricao || '').match(/\d{2,3}\/\d{2}\s*Z?R\s*(\d{2})\b/i)?.[1] || '';
+    const isAro = (t: string) => !!aro && /^(1[2-9]|2[0-8])$/.test(t);
+    const aros = terms.filter(isAro);
+    if (aros.length && !aros.includes(aro)) return false;
+    return terms.every(t => isAro(t) || (!!aro && /^aro$/i.test(t)) || contem(t));
+}
+
 export function extractTala(description?: string): string {
     if (!description) return '';
     // Ex: "15X7,0" -> "7" | "15X4" -> "4" | "19X8,5" -> "8,5"

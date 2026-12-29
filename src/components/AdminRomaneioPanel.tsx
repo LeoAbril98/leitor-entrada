@@ -17,6 +17,7 @@ import {
     fetchAndSyncRomaneios
 } from '../services/romaneioService';
 import { getInventory, saveCloudCargaCodeMapping } from '../lib/supabase';
+import { matchesSearchTerms } from '../utils/wheelVariations';
 import { StockItem } from '../types';
 import { FlagPR, FlagSC, FlagSP } from './StateFlags';
 import { SCLoadOrdersAdmin } from './SCLoadOrdersAdmin';
@@ -281,7 +282,7 @@ export const AdminRomaneioPanel: React.FC<AdminRomaneioPanelProps> = ({ onBack, 
             const code = (s.codigo || '').toLowerCase();
             const desc = (s.descricao || '').toLowerCase();
             const loc = (s.local || '').toLowerCase();
-            return tokens.every(tok => code.includes(tok) || desc.includes(tok) || loc.includes(tok));
+            return matchesSearchTerms(tokens, s.descricao || '', tok => code.includes(tok) || desc.includes(tok) || loc.includes(tok));
         }).slice(0, 50);
     }, [stockList, linkingSearchQuery]);
 

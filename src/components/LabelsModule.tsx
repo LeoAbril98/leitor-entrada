@@ -15,7 +15,8 @@ import {
     extractTala, 
     extractMedida, 
     extractFuracao, 
-    extractET 
+    extractET,
+    matchesSearchTerms,
 } from '../utils/wheelVariations';
 import { BarcodeDisplay } from '../utils/barcodeUtils';
 import { StockItem } from '../types';
@@ -895,7 +896,7 @@ export const LabelsModule: React.FC<LabelsModuleProps> = ({ onBackToMenu, onNavi
             const searchable = `${code} ${desc} ${descNorm} ${model} aro ${aro} ${aro} ${tala} ${medida} ${furacao} ${furacaoNorm} ${finish}`;
 
             // Cada token digitado pelo usuário deve estar presente na representação da roda
-            return tokens.every(token => {
+            return matchesSearchTerms(tokens, item.descricao, token => {
                 const cleanToken = token.replace(/[\/\-]/g, 'x');
                 return searchable.includes(token) || searchable.includes(cleanToken);
             });

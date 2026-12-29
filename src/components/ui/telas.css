@@ -1,0 +1,109 @@
+/* Etiquetas, pedidos de SC/CM e Administração. Usa as mesmas cores e peças de ui.css. */
+.mk-sub { font-size: 16px; font-weight: 700; margin: 14px 4px 8px; }
+.mk-optn { font-size: 20px; margin-right: 2px; }
+.mk-optd { color: var(--del); }
+.mk-menu > li, .mk-sheet .mk-menu > li { padding: 0; }
+.mk-vz { padding: 26px 16px; }
+.mk .mk-abas { margin-bottom: 10px; }
+.mk-abas button { padding: 0 4px; min-width: 0; font-size: 15.5px; }
+.mk-mcs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.mk-mcs button { min-height: 44px; border-radius: 14px; background: var(--s1); border: 1px solid var(--ln); padding: 4px 13px; font-weight: 650; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.mk-rolar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: -16px; margin-right: -16px; padding: 3px 16px; }
+.mk-rolar button { flex: none; white-space: nowrap; }
+.mk-sheet .mk-mcs button:not(.mk-sel), .mk-card .mk-mcs button:not(.mk-sel), .mk-sheet .mk-fil button:not(.mk-sel):not(.mk-amb) { background: var(--sk); }
+.mk-card { border-radius: 24px; background: var(--s2); border: 1px solid var(--ln); padding: 12px; margin-bottom: 10px; }
+.mk-card .mk-who { margin-bottom: 10px; }
+.mk-card .mk-who > .mk-line { width: auto; min-height: 46px; margin-left: auto; }
+.mk-lig2 { width: 100%; display: flex; align-items: center; gap: 11px; border-radius: 16px; background: var(--sk); border: 1px solid var(--ln); padding: 8px 12px; min-height: 54px; margin-bottom: 10px; }
+.mk-lig2 > span { flex: 1; min-width: 0; }
+.mk-lig2 b { display: block; font-weight: 700; }
+.mk-lig2 small { display: block; color: var(--k2); font-size: 14px; }
+.mk-lig2 i { width: 50px; height: 30px; border-radius: 15px; background: #8b8f99; position: relative; flex: none; }
+.mk-lig2 i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
+.mk-lig2[aria-checked="true"] i { background: var(--sel); }
+.mk-lig2[aria-checked="true"] i::after { left: 23px; background: var(--selk); }
+.mk-main > .mk-lig2 { background: var(--s1); }
+.mk-card > .mk-lig2:last-child { margin-bottom: 0; }
+.mk-par { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; align-items: end; }
+.mk-ter { display: grid; grid-template-columns: 1fr 1.2fr 70px; gap: 0 8px; align-items: end; }
+.mk-par .mk-in, .mk-ter .mk-in { padding: 0 11px; }
+.mk-tb td .mk-in { height: 44px; }
+.mk-erro { color: var(--del); font-weight: 600; }
+
+/* Pedidos */
+.mk-carga { width: 100%; }
+.mk-carga .mk-flag { width: 42px; height: 29px; border-radius: 6px; }
+.mk-carga strong { font-size: 34px; line-height: 1.05; font-weight: 800; display: block; overflow-wrap: anywhere; }
+.mk-carga small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-carga em { font-style: normal; font-weight: 700; display: flex; align-items: center; gap: 5px; background: #ffffff2b; min-height: 46px; padding: 0 13px; border-radius: 15px; color: #fff; }
+button.mk-carga { cursor: pointer; }
+.mk .mk-carga:disabled { opacity: 1; }
+.mk-tres { display: grid; grid-template-columns: auto auto auto 1fr; gap: 14px; text-align: center; align-items: center; margin-top: 5px; }
+.mk-tres small { display: block; font-size: 13px; color: var(--k2); white-space: nowrap; }
+.mk-tres strong { display: block; font-size: 21px; font-weight: 800; line-height: 1.15; }
+.mk-pe { justify-self: end; min-width: 94px; height: 46px; border-radius: 14px; border: 2px solid #777a83; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; font-size: 17px; padding: 0 10px; }
+.mk-pe.mk-sel { border-color: var(--sel); }
+.mk-li > li > .mk-pe { min-width: 70px; }
+.mk-qty input { width: 100%; text-align: center; background: transparent; font-size: 54px; line-height: 1; height: 60px; font-weight: 800; appearance: textfield; }
+.mk-qty input::-webkit-inner-spin-button { display: none; }
+.mk-datas > p { font-size: 14px; color: var(--k2); }
+.mk-datas > p.mk-warn { color: var(--warn); font-weight: 600; }
+.mk-note > button { margin-left: auto; min-height: 44px; border-radius: 13px; padding: 0 13px; font-weight: 700; white-space: nowrap; background: var(--sk); }
+.mk-note.mk-yel > button { background: #241600; color: #ffdfae; }
+.mk-okl { text-align: center; }
+.mk-okl > div { width: 170px; height: 170px; margin: 0 auto; }
+
+@media (max-width: 374px) {
+  .mk-tres { gap: 10px; }
+  .mk-pe { min-width: 80px; }
+  .mk-card .mk-who > .mk-line { width: 46px; padding: 0; font-size: 0; gap: 0; }
+}
+@media (min-width: 1024px) {
+  .mk-rolar { margin-left: 0; margin-right: 0; padding-left: 3px; flex-wrap: wrap; overflow: visible; }
+  .mk-pedcab .mk-note { margin-bottom: 10px; }
+  .mk-tbp th:last-child { width: 150px; }
+  .mk-tb td > .mk-pe { margin: 0 auto; }
+}
+.mk-nav-ped { grid-template-columns: 1fr 1fr 1.6fr; }
+.mk-dica { color: var(--k2); font-size: 14px; margin: -2px 6px 10px; }
+.mk-pilha { display: grid; gap: 8px; }
+.mk-pedbus .mk-lig2 { background: var(--s1); }
+.mk-mais3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.mk-mais3 button { height: 46px; border-radius: 14px; background: var(--sk); font-weight: 700; text-align: center; }
+.mk-mais3 button:disabled { opacity: .4; }
+.mk-sheet .mk-duo h3 { justify-content: flex-start; margin: 0; color: inherit; }
+.mk-sheet .mk-rvs > li { padding: 9px 0; }
+.mk-rvs .mk-more { margin: 0; }
+.mk-note small.mk-warn { font-weight: 600; color: var(--warn); }
+.mk-note.mk-yel small.mk-warn { color: #241600; }
+@media (min-width: 640px) { .mk-pedbus { display: grid; grid-template-columns: 1fr 230px; gap: 10px; } .mk-pedbus .mk-lig2 { min-height: 48px; padding: 6px 12px; } }
+
+/* Etiquetas */
+.mk-tipos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.mk-tipos button { height: 72px; border-radius: 18px; background: var(--s1); border: 1px solid var(--ln); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-weight: 700; font-size: 15px; }
+.mk-papel button, .mk-tam button { min-height: 62px; border-radius: 18px; background: var(--s1); border: 1px solid var(--ln); display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+.mk-papel b, .mk-tam b { display: block; font-weight: 700; }
+.mk-papel small, .mk-tam small { display: block; font-size: 13.5px; line-height: 1.2; color: var(--k2); }
+.mk-tam { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.mk-tam button { flex-direction: column; justify-content: center; gap: 1px; text-align: center; padding: 6px 4px; }
+.mk-tam b { font-size: 15px; }
+.mk-tam small { font-size: 12.5px; }
+.mk .mk-papel .mk-sel small, .mk .mk-tam .mk-sel small { color: var(--selk2); }
+.mk-esc { margin-bottom: 10px; }
+.mk-def2 .mk-mcs { margin-bottom: 0; }
+.mk-folha { background: #fff; color: #0f172a; border-radius: 18px; border: 1px solid var(--bd); padding: 12px; margin-bottom: 10px; display: grid; gap: 12px; font-family: var(--font-sans); font-stretch: 100%; line-height: 1.5; overflow-x: auto; }
+.mk-uma { justify-items: center; background: #d9dce2; }
+.mk-cont input { font-size: 44px; height: 50px; }
+.mk-sheet .mk-cls > li { padding: 11px 0; align-items: center; gap: 8px; }
+.mk-cls .mk-rd p { display: block; }
+.mk-cls > li > div:last-child { display: flex; align-items: center; }
+.mk-cls .mk-more { margin: 0; }
+.mk-cls .mk-tag { margin: 0 2px 0 0; }
+@media (max-width: 480px) { .mk-cls > li > div:last-child { display: grid; grid-template-columns: 44px 44px; } .mk-cls .mk-tag { grid-column: 1 / -1; justify-content: center; } }
+@media (min-width: 640px) { .mk-folha:not(.mk-uma) { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) {
+  .mk-etiq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+  .mk-tipos button { flex-direction: row; height: 56px; gap: 10px; font-size: 16px; }
+  .mk-previa { position: sticky; top: 90px; max-height: calc(100vh - 100px); overflow-y: auto; }
+  .mk-previa .mk-sub { margin-top: 2px; }
+}

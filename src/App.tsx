@@ -216,7 +216,7 @@ export default function App() {
         return <PendenciesModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'sc-load-order':
       case 'cm-load-order':
-        return <SCLoadOrderModule origem={mode === 'cm-load-order' ? 'CM' : 'SC'} onBack={() => goBack('romaneio')} />;
+        return <SCLoadOrderModule origem={mode === 'cm-load-order' ? 'CM' : 'SC'} onBack={() => goBack('romaneio')} onNavigate={openFromMenu} />;
       case 'update-wheels':
         return <UpdateWheelsModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'conference':
@@ -265,7 +265,7 @@ export default function App() {
           ? <StockModule onBackToMenu={backToMenu} standalone />
           : <StockInterno onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'labels':
-        return <LabelsModule onBackToMenu={backToMenu} />;
+        return <LabelsModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'admin-management':
         return (
           <AdminManagementPanel

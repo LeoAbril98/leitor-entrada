@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HomeMenu } from './components/HomeMenu';
 import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
+import { HoldConfirmHost } from './components/HoldConfirm';
 
 // Módulos carregados sob demanda: só baixa o código da tela que for aberta.
 const CountingModule = lazy(() => import('./components/CountingModule').then(m => ({ default: m.CountingModule })));
@@ -288,5 +289,8 @@ export default function App() {
     }
   };
 
-  return <Suspense fallback={<ModuleLoading />}>{renderScreen()}</Suspense>;
+  return <>
+    <Suspense fallback={<ModuleLoading />}>{renderScreen()}</Suspense>
+    <HoldConfirmHost />
+  </>;
 }

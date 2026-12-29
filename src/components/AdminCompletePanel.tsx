@@ -45,6 +45,7 @@ import Lottie from 'lottie-react';
 import { saveAs } from 'file-saver';
 import cloudSyncAnimation from '../assets/cloud-sync.json';
 import { cn } from '../utils';
+import { confirmHold } from './HoldConfirm';
 import LinkedItemsTable, { LinkedItem, LinkedItemLink } from './LinkedItemsTable';
 import {
     loadPedidosFabrica,
@@ -1016,7 +1017,11 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const handleClearAllCodeMappings = async () => {
-        if (!window.confirm('ATENÇÃO: Isso irá excluir TODOS os vínculos de códigos salvos no sistema. O sistema deixará de associar os códigos alternativos nos próximos uploads.\n\nDeseja continuar?')) return;
+        if (!await confirmHold({
+            title: 'Apagar todos os vínculos?',
+            message: <>Todos os vínculos de códigos de <b>importação e exportação</b> serão apagados, e os próximos uploads deixam de associar os códigos alternativos. Não dá para desfazer.</>,
+            action: 'Segure para apagar',
+        })) return;
 
         setCodeMappings({});
         localStorage.setItem(CODE_MAPPING_STORAGE_KEY, JSON.stringify({}));
@@ -1932,7 +1937,11 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const clearVariableValues = async () => {
-        if (!window.confirm('ATENÇÃO: isso vai arquivar os pedidos atuais no histórico, zerar pedidos, estoques e pendências do Painel Completo, remover as rodas semanais da tela atual e limpar áudios, rascunhos e tags. A base semanal continuará salva no banco até você importar uma nova base.\n\nDeseja continuar?')) return;
+        if (!await confirmHold({
+            title: 'Arquivar e zerar tudo?',
+            message: <>Os pedidos atuais vão para o histórico. <b>Pedidos, estoques e pendências</b> são zerados, as rodas semanais saem da tela e os áudios, rascunhos e etiquetas são limpos. A base semanal continua salva até você importar outra.</>,
+            action: 'Segure para zerar',
+        })) return;
 
         const toastId = toast.loading('Limpando dados e arquivos...');
         try {

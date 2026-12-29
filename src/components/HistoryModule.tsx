@@ -20,6 +20,7 @@ import { toast } from 'react-hot-toast';
 import { getHistoryBatches, getHistoryItems, restoreHistoryBatch } from '../lib/supabase';
 import { saveSketch, saveAudio } from '../lib/sketchStore';
 import { cn } from '../utils';
+import { confirmHold } from './HoldConfirm';
 import { AudioPlayerModal } from './AudioPlayerModal';
 import { SketchModal } from './SketchModal';
 import { AudioRecorderModal } from './AudioRecorderModal';
@@ -80,7 +81,12 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ onBack }) => {
     const handleRestore = async () => {
         if (!selectedBatch) return;
 
-        if (window.confirm(`ATENÇÃO: Isso irá substituir todos os pedidos atuais, ETIQUETAS, RASCUNHOS e ÁUDIOS pelo conteúdo de "${selectedBatch}". Deseja continuar?`)) {
+        if (await confirmHold({
+            title: 'Restaurar este histórico?',
+            message: <>Os pedidos, etiquetas, rascunhos e áudios <b>atuais</b> serão substituídos pelos de <b>{selectedBatch}</b>.</>,
+            action: 'Segure para restaurar',
+            icon: <RotateCcw className="w-7 h-7" />,
+        })) {
             const loadingToast = toast.loading("Restaurando snapshot total...");
             
             try {

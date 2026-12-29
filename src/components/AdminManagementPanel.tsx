@@ -1,23 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-    ArrowLeft, 
-    Download, 
-    Upload, 
-    RotateCcw, 
-    Search, 
-    Save, 
-    X, 
-    TrendingUp, 
-    Package, 
-    ShoppingCart, 
-    Factory,
-    FileSpreadsheet,
-    Pencil,
-    History as HistoryIcon,
-    Tag,
-    Trash2
-} from 'lucide-react';
+import { Download, History as HistoryIcon, Pencil, RotateCcw, SearchX, Table2, Tag } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -32,26 +14,26 @@ import {
     getGlobalTags,
     addGlobalTag,
     deleteGlobalTag,
-    getPhotoOverrides,
-    savePhotoOverride
+    getPhotoOverrides
 } from '../lib/supabase';
-import { 
-    getWheelPhotoUrl, 
-    setPhotoOverrides, 
-    getModelAndFinish,
-    photoMap
-} from '../utils/photoUtils';
+import { setPhotoOverrides } from '../utils/photoUtils';
 import { getAllSketches, getAllAudioKeys, getAudio, deleteSketch, deleteAudio } from '../lib/sketchStore';
 import { StockItem } from '../types';
-import { cn } from '../utils';
+import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
+import { ShellMode } from './ui/AppShell';
+import { BotaoTopo, Busca, Campo, Opcao, Topo, Vazio } from './ui/campos';
+import { Carregando, TelaAdmin } from './ui/EntrarEquipe';
+import { Etiquetas, TotaisSemana } from './ui/pendadmin';
+import { Sheet, Thumb } from './ui/parts';
 
 interface AdminManagementPanelProps {
     onBack: () => void;
     onViewTable: () => void;
     onViewHistory: () => void;
+    onNavigate: (mode: ShellMode) => void;
 }
 
-export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBack, onViewTable, onViewHistory }) => {
+export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBack, onViewTable, onViewHistory, onNavigate }) => {
     const [stock, setStock] = useState<StockItem[]>([]);
     const [pendencies, setPendencies] = useState<Record<string, any>>({});
     const [isLoading, setIsLoading] = useState(true);
@@ -64,6 +46,7 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
     // Gestão de Tags Globais
     const [globalTags, setGlobalTags] = useState<string[]>([]);
     const [isTagModalOpen, setIsTagModalOpen] = useState(false);
+    const [confirmar, setConfirmar] = useState<ConfirmDialogConfig | null>(null);
     const [newTagName, setNewTagName] = useState("");
 
 
@@ -96,7 +79,7 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
             setAllTags(tags);
             setGlobalTags(gTags);
         } catch (error) {
-            toast.error("Erro ao carregar dados administrativos");
+            toast.error('Não deu para carregar as pendências');
         } finally {
             setIsLoading(false);
         }
@@ -146,7 +129,7 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
 
     const handleExportExcel = async () => {
         setIsExporting(true);
-        const loadingToast = toast.loading("Gerando relatório profissional...");
+        const loadingToast = toast.loading('Gerando a planilha');
 
         try {
             // Buscar dados de mídia frescos para o export
@@ -302,7 +285,7 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
             const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
             saveAs(blob, `Relatorio_Geral_${dateStr}.xlsx`);
 
-            toast.success("Excel gerado com sucesso!", { id: loadingToast });
+            toast.success('Planilha pronta', { id: loadingToast });
         } catch (err) {
             console.error(err);
             toast.error("Erro ao gerar Excel", { id: loadingToast });
@@ -317,28 +300,24 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
         if (success) {
             setGlobalTags(prev => [...prev, newTagName.trim().toUpperCase()].sort());
             setNewTagName("");
-            toast.success("Tag adicionada!");
+            toast.success('Etiqueta adicionada');
         } else {
-            toast.error("Erro ao adicionar tag");
+            toast.error('Não deu para adicionar a etiqueta');
         }
     };
 
     const handleDeleteTag = async (tagName: string) => {
-        if (!window.confirm(`Excluir a etiqueta "${tagName}" da biblioteca?`)) return;
         const success = await deleteGlobalTag(tagName);
         if (success) {
             setGlobalTags(prev => prev.filter(t => t !== tagName));
-            toast.success("Tag removida");
+            toast.success('Etiqueta removida');
         } else {
-            toast.error("Erro ao remover tag");
+            toast.error('Não deu para remover a etiqueta');
         }
     };
 
     const handleClearWeek = async () => {
-        const confirmMsg = "ATENÇÃO: Isso irá ARQUIVAR todos os pedidos atuais, incluindo Etiquetas, Rascunhos e Áudios, e zerar a tabela para uma nova semana. Deseja continuar?";
-        
-        if (window.confirm(confirmMsg)) {
-            const loadingToast = toast.loading("Preparando snapshot completo...");
+            const loadingToast = toast.loading('Guardando a semana no Histórico');
             try {
                 // 1. Coletar Etiquetas
                 const tags = await getItemTags();
@@ -369,13 +348,12 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
                 for (const key of Object.keys(sketches)) await deleteSketch(key);
                 for (const key of audioKeys) await deleteAudio(key);
 
-                toast.success("Semana zerada e snapshot total arquivado!", { id: loadingToast });
+                toast.success('Semana zerada. Os pedidos estão no Histórico.', { id: loadingToast });
                 loadData();
             } catch (error) {
                 console.error(error);
                 toast.error("Erro ao zerar semana", { id: loadingToast });
             }
-        }
     };
 
     const startEditing = (item: StockItem) => {
@@ -396,357 +374,56 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
     ).slice(0, 100);
 
 
+    const editando = editingId ? stock.find(i => i.codigo === editingId) : undefined;
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-4 md:p-8">
-            <div className="max-w-7xl mx-auto">
-                {/* Header Superior */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-                    <button 
-                        onClick={onBack}
-                        className="flex items-center gap-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors group"
-                    >
-                        <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-                        <span className="font-bold uppercase tracking-widest text-sm">Painel Principal</span>
-                    </button>
-
-                    <div className="flex flex-wrap gap-3">
-                        <button 
-                            onClick={onViewHistory}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 rounded-xl font-bold hover:bg-slate-50 transition-all shadow-sm active:scale-95"
-                        >
-                            <HistoryIcon className="w-4 h-4 text-amber-500" />
-                            Histórico
-                        </button>
-                        <button 
-                            disabled={isExporting}
-                            onClick={handleExportExcel}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20 active:scale-95 disabled:opacity-50"
-                        >
-                            <FileSpreadsheet className="w-4 h-4" />
-                            Exportar Excel
-                        </button>
-                        <button 
-                            onClick={handleClearWeek}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/30 rounded-xl text-red-600 dark:text-red-400 font-bold hover:bg-red-100 transition-all shadow-sm active:scale-95"
-                        >
-                            <RotateCcw className="w-4 h-4" />
-                            Zerar Semana
-                        </button>
-                        <button 
-                            onClick={onViewTable}
-                            className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-500/20 active:scale-95"
-                        >
-                            <LayoutGrid className="w-4 h-4" />
-                            Acessar Tabela
-                        </button>
-                        <button 
-                            onClick={() => setIsTagModalOpen(true)}
-                            className="flex items-center gap-2 px-6 py-2.5 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900 transition-all shadow-lg active:scale-95 border border-slate-700"
-                        >
-                            <Tag className="w-4 h-4" />
-                            Gestão de Tags
-                        </button>
-                    </div>
-                </div>
-
-                {/* Grid de Totais Estruturado em 3 Blocos */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-                    {/* BLOCO 1: ESTOQUE TOTAL */}
-                    <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col group hover:border-indigo-500/50 transition-colors">
-                        <div className="p-8 border-b border-slate-50 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-                            <div className="flex items-center gap-4 mb-4">
-                                <div className="p-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-2xl">
-                                    <Package className="w-6 h-6" />
-                                </div>
-                                <span className="text-sm font-black text-slate-400 uppercase tracking-widest">Estoque Geral</span>
-                            </div>
-                            <div className="text-5xl font-black text-slate-800 dark:text-slate-100 tracking-tighter">
-                                {totals.totalStock}
-                            </div>
-                        </div>
-                        <div className="p-8 grid grid-cols-2 gap-y-6 gap-x-4 flex-1 bg-white dark:bg-slate-900">
-                            {Object.entries(totals.byFactoryEst).map(([filial, valor]) => (
-                                <div key={filial} className="flex flex-col">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{filial}</span>
-                                    <span className="text-xl font-black text-slate-700 dark:text-slate-300">{valor}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* BLOCO 2: PENDÊNCIAS (DO EXCEL) */}
-                    <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col group hover:border-amber-500/50 transition-colors">
-                        <div className="p-8 border-b border-slate-50 dark:border-slate-800 bg-amber-50/20 dark:bg-amber-900/10">
-                            <div className="flex items-center gap-4 mb-4">
-                                <div className="p-3 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-2xl">
-                                    <TrendingUp className="w-6 h-6" />
-                                </div>
-                                <span className="text-sm font-black text-slate-400 uppercase tracking-widest">Pendências Fixas</span>
-                            </div>
-                            <div className="text-5xl font-black text-amber-600 dark:text-amber-500 tracking-tighter">
-                                {totals.totalPnd}
-                            </div>
-                        </div>
-                        <div className="p-8 grid grid-cols-2 gap-y-6 gap-x-4 flex-1 bg-white dark:bg-slate-900">
-                            {Object.entries(totals.byFactoryPnd).map(([filial, valor]) => (
-                                <div key={filial} className="flex flex-col">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{filial}</span>
-                                    <span className="text-xl font-black text-slate-700 dark:text-slate-300">{valor}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* BLOCO 3: PEDIDOS DA SEMANA */}
-                    <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col group hover:border-emerald-500/50 transition-colors">
-                        <div className="p-8 border-b border-slate-50 dark:border-slate-800 bg-emerald-50/20 dark:bg-emerald-900/10">
-                            <div className="flex items-center gap-4 mb-4">
-                                <div className="p-3 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-2xl">
-                                    <ShoppingCart className="w-6 h-6" />
-                                </div>
-                                <span className="text-sm font-black text-slate-400 uppercase tracking-widest">Pedidos da Semana</span>
-                            </div>
-                            <div className="text-5xl font-black text-emerald-600 dark:text-emerald-500 tracking-tighter">
-                                {totals.totalOrders}
-                            </div>
-                        </div>
-                        <div className="p-8 grid grid-cols-2 gap-y-6 gap-x-4 flex-1 bg-white dark:bg-slate-900">
-                            {Object.entries(totals.byFactoryOrders).map(([filial, valor]) => (
-                                <div key={filial} className="flex flex-col">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{filial}</span>
-                                    <span className="text-xl font-black text-slate-700 dark:text-slate-300 transition-colors group-hover:text-emerald-600">{valor}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Gestor de Dados - Edição Rápida */}
-                <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden">
-                    <div className="p-8 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">Gestor de Modelos e Preços</h2>
-                            <p className="text-slate-500 text-sm font-medium">Edite descrições e preços rapidamente sem sair do painel.</p>
-                        </div>
-                        <div className="relative w-full md:w-96">
-                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-                            <input 
-                                type="text"
-                                placeholder="Buscar código ou descrição..."
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                className="w-full pl-12 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-2xl outline-none focus:ring-2 focus:ring-indigo-500/50 text-slate-700 dark:text-slate-200"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr className="bg-slate-50 dark:bg-slate-800/50 text-slate-400 text-[10px] font-black uppercase tracking-[0.2em]">
-                                    <th className="px-8 py-4 w-32 text-center">Código</th>
-                                    <th className="px-4 py-4 w-20 text-center">Foto</th>
-                                    <th className="px-6 py-4">Descrição do Produto</th>
-                                    <th className="px-6 py-4 w-40">Preço Atual</th>
-                                    <th className="px-8 py-4 w-32 border-l border-slate-100 dark:border-slate-800 text-center">Ação</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <AnimatePresence>
-                                    {filteredStock.map(item => (
-                                        <motion.tr 
-                                            key={item.codigo}
-                                            initial={{ opacity: 0 }}
-                                            animate={{ opacity: 1 }}
-                                            exit={{ opacity: 0 }}
-                                            transition={{ duration: 0.2 }}
-                                            className="border-b border-slate-50 dark:border-slate-800/50 hover:bg-indigo-500/5 transition-colors group"
-                                        >
-                                            <td className="px-8 py-5">
-                                                <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg text-xs font-black text-slate-600 dark:text-slate-300 text-center">
-                                                    {item.codigo}
-                                                </div>
-                                            </td>
-                                            <td className="px-4 py-5 text-center">
-                                                <div className="w-12 h-12 mx-auto rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
-                                                    <img 
-                                                        src={getWheelPhotoUrl(item.descricao, item.codigo)} 
-                                                        alt="Roda"
-                                                        className="w-full h-full object-cover"
-                                                        onError={(e) => (e.currentTarget.src = "https://placehold.co/100x100?text=NF")}
-                                                    />
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-5">
-                                                {editingId === item.codigo ? (
-                                                    <input 
-                                                        autoFocus
-                                                        value={editValues.descricao}
-                                                        onChange={e => setEditValues({ ...editValues, descricao: e.target.value })}
-                                                        className="w-full bg-indigo-50 dark:bg-slate-800 border-2 border-indigo-200 dark:border-indigo-900 rounded-lg px-3 py-2 text-sm font-bold text-slate-700 dark:text-slate-200 outline-none"
-                                                    />
-                                                ) : (
-                                                    <div className="text-sm font-bold text-slate-700 dark:text-slate-200 truncate max-w-md">
-                                                        {item.descricao}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="px-6 py-5">
-                                                {editingId === item.codigo ? (
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-sm font-black text-slate-400">R$</span>
-                                                        <input 
-                                                            type="number"
-                                                            value={editValues.preco}
-                                                            onChange={e => setEditValues({ ...editValues, preco: parseFloat(e.target.value) })}
-                                                            className="w-full bg-indigo-50 dark:bg-slate-800 border-2 border-indigo-200 dark:border-indigo-900 rounded-lg px-3 py-2 text-sm font-black text-slate-700 dark:text-slate-200 outline-none"
-                                                        />
-                                                    </div>
-                                                ) : (
-                                                    <div className="text-sm font-black text-indigo-600 dark:text-indigo-400">
-                                                        {item.preco ? `R$ ${item.preco.toFixed(2)}` : 'R$ 0,00'}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="px-8 py-5 border-l border-slate-50 dark:border-slate-800/50">
-                                                <div className="flex items-center justify-center">
-                                                    {editingId === item.codigo ? (
-                                                        <div className="flex items-center gap-1.5">
-                                                            <button 
-                                                                onClick={saveEdit}
-                                                                className="p-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition-all"
-                                                            >
-                                                                <Save className="w-4 h-4" />
-                                                            </button>
-                                                            <button 
-                                                                onClick={() => setEditingId(null)}
-                                                                className="p-2 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-300 transition-all"
-                                                            >
-                                                                <X className="w-4 h-4" />
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <button 
-                                                            onClick={() => startEditing(item)}
-                                                            className="opacity-0 group-hover:opacity-100 p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 rounded-lg transition-all"
-                                                        >
-                                                            <Pencil className="w-4 h-4" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </motion.tr>
-                                    ))}
-                                </AnimatePresence>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div className="p-6 bg-slate-50 dark:bg-slate-800/20 text-center">
-                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center justify-center gap-2">
-                            <TrendingUp className="w-3 h-3" />
-                            Mostrando as primeiras 50 rodas encontradas. Use a busca para filtrar.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Modal de Gestão de Tags */}
-            <AnimatePresence>
-                {isTagModalOpen && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                        <motion.div 
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setIsTagModalOpen(false)}
-                            className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
-                        />
-                        <motion.div 
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl overflow-hidden"
-                        >
-                            <div className="p-8 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                                <div>
-                                    <h3 className="text-xl font-black text-slate-800 dark:text-slate-100 uppercase">Biblioteca de Tags</h3>
-                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Personalize suas sugestões</p>
-                                </div>
-                                <button onClick={() => setIsTagModalOpen(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
-                                    <X className="w-5 h-5 text-slate-400" />
-                                </button>
-                            </div>
-
-                            <div className="p-8">
-                                <div className="flex gap-2 mb-6">
-                                    <input 
-                                        type="text"
-                                        placeholder="Nova etiqueta..."
-                                        value={newTagName}
-                                        onChange={e => setNewTagName(e.target.value)}
-                                        onKeyDown={e => e.key === 'Enter' && handleAddTag()}
-                                        className="flex-1 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-700 rounded-xl text-sm font-bold outline-none focus:border-indigo-500 transition-all uppercase"
-                                    />
-                                    <button 
-                                        onClick={handleAddTag}
-                                        className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-500/20 active:scale-95"
-                                    >
-                                        Add
-                                    </button>
-                                </div>
-
-                                <div className="space-y-2 max-h-64 overflow-y-auto pr-2 custom-scrollbar">
-                                    {globalTags.map(tag => (
-                                        <div key={tag} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800 group">
-                                            <span className="text-sm font-black text-slate-600 dark:text-slate-300 tracking-wider">
-                                                {tag}
-                                            </span>
-                                            <button 
-                                                onClick={() => handleDeleteTag(tag)}
-                                                className="p-3.5 text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-2xl transition-all active:scale-90"
-                                                title="Excluir etiqueta"
-                                            >
-                                                <Trash2 className="w-6 h-6" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                    {globalTags.length === 0 && (
-                                        <p className="text-center py-4 text-slate-400 text-sm italic">Nenhuma tag cadastrada.</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="p-6 bg-slate-50 dark:bg-slate-800/20 text-center">
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                                    Alterações sincronizadas em tempo real
-                                </p>
-                            </div>
-                        </motion.div>
-                    </div>
+        <TelaAdmin onNavigate={onNavigate}>
+            <Topo dentro titulo="Pendências da semana" texto={isLoading ? 'Carregando' : `${stock.length.toLocaleString('pt-BR')} rodas`} onBack={onBack} voltar="Voltar à Administração">
+                <BotaoTopo icon={Download} nome="Exportar" onClick={handleExportExcel} disabled={isExporting || isLoading} />
+            </Topo>
+            {isLoading ? <Carregando texto="Carregando as pendências" /> : <>
+                <TotaisSemana t={totals} />
+                <button type="button" className="mk-go" style={{ marginBottom: 10 }} onClick={onViewTable}><Table2 size={21} />Abrir a tabela</button>
+                <ul className="mk-li mk-menu mk-2c">
+                    <Opcao icon={HistoryIcon} nome="Histórico" texto="Pedidos das semanas passadas" onClick={onViewHistory} />
+                    <Opcao icon={Tag} nome="Etiquetas" texto="As que a equipe pode usar" n={globalTags.length} onClick={() => setIsTagModalOpen(true)} />
+                    <Opcao apagar icon={RotateCcw} nome="Zerar a semana" texto="Guarda os pedidos no Histórico" onClick={() => setConfirmar({
+                        title: 'Zerar a semana?', message: 'Os pedidos, as etiquetas, os bilhetes e os áudios vão para o Histórico e a tabela começa do zero.',
+                        actions: [{ label: 'Zerar a semana', variant: 'danger', onClick: () => void handleClearWeek() }, { label: 'Voltar', onClick: () => {} }],
+                    })} />
+                </ul>
+                <h2 className="mk-sub">Descrição e preço das rodas</h2>
+                <Busca value={searchQuery} onChange={setSearchQuery} dica="Código ou descrição" />
+                {filteredStock.length === 0 ? <Vazio icon={SearchX} titulo="Nenhuma roda encontrada" /> : (
+                    <ul className="mk-li">
+                        {filteredStock.map(item => (
+                            <li key={item.codigo} style={{ padding: '9px 0' }}>
+                                <Thumb descricao={item.descricao} codigo={item.codigo} />
+                                <div className="mk-rd"><b>{item.descricao}</b><span className="mk-cod">{item.codigo}</span><p>{(item.preco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</p></div>
+                                <button type="button" className="mk-more" style={{ margin: 0 }} aria-label={`Editar ${item.descricao}`} onClick={() => startEditing(item)}><Pencil size={20} /></button>
+                            </li>
+                        ))}
+                    </ul>
                 )}
-            </AnimatePresence>
+                {filteredStock.length === 100 && <p className="mk-hint">Aparecem as 100 primeiras. Use a busca para achar as outras.</p>}
+            </>}
 
-        </div>
+            {editando && (
+                <Sheet title="Editar roda" onClose={() => setEditingId(null)}>
+                    <div className="mk-who"><Thumb descricao={editando.descricao} codigo={editando.codigo} /><div><b>{editando.descricao}</b><span className="mk-cod">{editando.codigo}</span></div></div>
+                    <Campo nome="Descrição" value={editValues.descricao ?? ''} onChange={descricao => setEditValues({ ...editValues, descricao })} autoFocus />
+                    <Campo nome="Preço (R$)" type="number" step="0.01" inputMode="decimal" value={editValues.preco ?? ''} onChange={v => setEditValues({ ...editValues, preco: parseFloat(v) })} />
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className="mk-line" onClick={() => setEditingId(null)}>Cancelar</button>
+                        <button type="button" className="mk-go" onClick={saveEdit}>Salvar</button>
+                    </div>
+                </Sheet>
+            )}
+            {isTagModalOpen && (
+                <Sheet title="Etiquetas" className="mk-tall" onClose={() => setIsTagModalOpen(false)}>
+                    <Etiquetas tags={globalTags} nova={newTagName} onNova={setNewTagName} onAdd={() => void handleAddTag()} onDelete={tag => void handleDeleteTag(tag)} />
+                </Sheet>
+            )}
+            <ConfirmDialog config={confirmar} onClose={() => setConfirmar(null)} />
+        </TelaAdmin>
     );
 };
-
-// Adicionar um tipo LayoutGrid manual se o lucide-react do user for antigo
-const LayoutGrid = (props: any) => (
-    <svg 
-        {...props} 
-        xmlns="http://www.w3.org/2000/svg" 
-        width="24" height="24" 
-        viewBox="0 0 24 24" 
-        fill="none" 
-        stroke="currentColor" 
-        strokeWidth="2" 
-        strokeLinecap="round" 
-        strokeLinejoin="round" 
-    >
-        <rect width="7" height="7" x="3" y="3" rx="1" />
-        <rect width="7" height="7" x="14" y="3" rx="1" />
-        <rect width="7" height="7" x="14" y="14" rx="1" />
-        <rect width="7" height="7" x="3" y="14" rx="1" />
-    </svg>
-);

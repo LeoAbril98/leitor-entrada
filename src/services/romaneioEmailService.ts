@@ -33,7 +33,7 @@ export const testOrderGmail = (origem: LoadOrderOrigin, password: string) =>
 export async function sendOrderEmail(pedidoId: string): Promise<OrderEmailResult> {
     try { return await emailRequest<OrderEmailResult>({ action: 'send', pedidoId }); }
     catch (error) {
-        return { estado: 'incerto', mensagem: `Pedido salvo na gestao. ${error instanceof Error ? error.message : 'Nao foi possivel confirmar o e-mail.'}` };
+        return { estado: 'incerto', mensagem: `Pedido salvo na gestão. ${error instanceof Error ? error.message : 'Não deu para confirmar o e-mail.'}` };
     }
 }
 

@@ -1,49 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Toaster, toast } from 'react-hot-toast';
+import { toast } from 'react-hot-toast';
 import {
-    AlertTriangle,
-    ArrowLeft,
-    ArrowRight,
-    ArrowUp,
-    ArrowDown,
-    ArrowUpDown,
-    Camera,
-    CloudUpload,
-    Database,
-    Disc,
-    Download,
-    FileSpreadsheet,
-    Filter,
-    History as HistoryIcon,
-    Info,
-    LayoutGrid,
-    Loader2,
-    Package,
-    Pencil,
-    Plus,
-    Printer,
-    RefreshCw,
-    RotateCcw,
-    Save,
-    Search,
-    Settings,
-    ShoppingCart,
-    Sliders,
-    Tag,
-    Trash2,
-    TrendingUp,
-    Upload,
-    X,
-    Mic,
-    PenTool,
-    Volume2
+    ArrowDown, ArrowLeft, ArrowUp, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, CloudUpload, Download, EllipsisVertical, FileSpreadsheet,
+    GitCompareArrows, Hash, History as HistoryIcon, Link, Link2Off, ListFilter, Loader2, MoreHorizontal, PackageOpen, Pencil, Pin, Plus, Printer,
+    RefreshCw, RotateCcw, Search, SearchX, Settings, Smartphone, StickyNote, Table2, Tag, Trash2, TriangleAlert, Upload, Volume2, X
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import * as ExcelJS from 'exceljs';
-import Lottie from 'lottie-react';
 import { saveAs } from 'file-saver';
-import cloudSyncAnimation from '../assets/cloud-sync.json';
 import { cn } from '../utils';
 import LinkedItemsTable, { LinkedItem, LinkedItemLink } from './LinkedItemsTable';
 import {
@@ -69,29 +33,29 @@ import {
     saveItemTags,
     getItemCosts,
     saveItemCosts,
-    saveCloudSketch,
     deleteCloudSketch,
-    saveCloudAudio,
     deleteCloudAudio,
-    getCloudAudio,
     getAllCloudSketches,
     getAllCloudAudios,
     archiveAndClearPedidos
 } from '../lib/supabase';
-import {
-    getModelAndFinish,
-    getWheelPhotoUrl
-} from '../utils/photoUtils';
+import { getModelAndFinish } from '../utils/photoUtils';
 import { finishFromCode } from '../utils/finishes';
 import { SketchModal } from './SketchModal';
 import { WheelPhotosModal } from './WheelPhotosModal';
-import { AudioRecorderModal } from './AudioRecorderModal';
 import { AudioPlayerModal } from './AudioPlayerModal';
-import { saveSketch, getSketch, getAllSketches, deleteSketch, saveAudio, getAudio, getAllAudioKeys, deleteAudio } from '../lib/sketchStore';
+import { saveSketch, getAllSketches, deleteSketch, saveAudio, getAudio, getAllAudioKeys, deleteAudio } from '../lib/sketchStore';
+import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
+import { ShellMode } from './ui/AppShell';
+import { Abas, BotaoTopo, Busca, Campo, Interruptor, Marcas, Opcao, Topo, Vazio } from './ui/campos';
+import { Carregando, TelaAdmin } from './ui/EntrarEquipe';
+import { Etiquetas, TotaisSemana } from './ui/pendadmin';
+import { Sheet, Thumb, useTabela } from './ui/parts';
 
 interface AdminCompletePanelProps {
     onBack: () => void;
     onViewHistory: () => void;
+    onNavigate: (mode: ShellMode) => void;
 }
 
 type DepotKey = 'pr' | 'sc' | 'cm' | 'rs';
@@ -181,28 +145,11 @@ const DEPOT_FACTORIES: Record<DepotKey, FactoryName> = {
     rs: 'OLIMPO'
 };
 
-const DEPOT_STYLES: Record<DepotKey, { group: string; order: string; body: string }> = {
-    pr: {
-        group: 'bg-indigo-100 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-300',
-        order: 'bg-indigo-200 dark:bg-indigo-800',
-        body: 'bg-indigo-50/20 dark:bg-indigo-900/5'
-    },
-    sc: {
-        group: 'bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-300',
-        order: 'bg-emerald-200 dark:bg-emerald-800',
-        body: 'bg-emerald-50/20 dark:bg-emerald-900/5'
-    },
-    cm: {
-        group: 'bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-300',
-        order: 'bg-amber-200 dark:bg-amber-800',
-        body: 'bg-amber-50/20 dark:bg-amber-900/5'
-    },
-    rs: {
-        group: 'bg-rose-100 dark:bg-rose-900 text-rose-800 dark:text-rose-300',
-        order: 'bg-rose-200 dark:bg-rose-800',
-        body: 'bg-rose-50/20 dark:bg-rose-900/5'
-    }
-};
+const DEPOT_NOMES: Record<DepotKey, string> = { pr: 'MK', sc: 'Moleri', cm: 'CM', rs: 'Olimpo' };
+const corDe = (key: DepotKey) => `mk-f mk-f-${DEPOT_FACTORIES[key]}`;
+const PLANILHAS = '.xlsx,.xls,.xlsm,.csv';
+/** '0' depois de mandar para a nuvem; '1' quando uma planilha entrou e os outros ainda não veem */
+const FALTA_ENVIAR_KEY = '@MK_PENDENCIA_COMPLETA_FALTA_ENVIAR';
 
 const REPLACEMENT_RULES_STORAGE_KEY = '@MK_COMPLETA_REPLACEMENT_RULES';
 
@@ -266,9 +213,9 @@ const DEFAULT_REPLACEMENT_RULES: ReplacementRule[] = [
     }
 ];
 
-const UPLOAD_SLOTS: UploadSlot[] = DEPOTS.flatMap(({ key, label }) => [
-    { depot: key, metric: 'estoque', label: `Estoque ${label}` },
-    { depot: key, metric: 'pendencia', label: `Pendência ${label}` }
+const UPLOAD_SLOTS: UploadSlot[] = DEPOTS.flatMap(({ key }) => [
+    { depot: key, metric: 'estoque', label: `Estoque ${DEPOT_NOMES[key]}` },
+    { depot: key, metric: 'pendencia', label: `Pendência ${DEPOT_NOMES[key]}` }
 ]);
 
 const getUploadKey = (slot: UploadSlot) => `${slot.metric}_${slot.depot}`;
@@ -325,8 +272,6 @@ const parseNumber = (value: unknown) => {
     const parsed = Number.parseFloat(decimal);
     return Number.isFinite(parsed) ? parsed : 0;
 };
-
-const formatNumber = (value: number) => value.toLocaleString('pt-BR');
 
 const normalizeCodeKey = (value: unknown) => String(value || '').replace(/\s+/g, '').toUpperCase();
 
@@ -544,7 +489,15 @@ const loadCatalogOrder = async () => {
     }
 };
 
-export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, onViewHistory }) => {
+export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, onViewHistory, onNavigate }) => {
+    const tabela = useTabela();
+    const [confirmar, setConfirmar] = useState<ConfirmDialogConfig | null>(null);
+    const [menuAberto, setMenuAberto] = useState(false);
+    const [rodaAberta, setRodaAberta] = useState<string | null>(null);
+    const [mover, setMover] = useState<{ codigo: string; pos: string } | null>(null);
+    const [posicao, setPosicao] = useState('');
+    const [faltaEnviar, setFaltaEnviar] = useState(() => localStorage.getItem(FALTA_ENVIAR_KEY));
+    const marcarEnvio = (falta: boolean) => { const v = falta ? '1' : '0'; localStorage.setItem(FALTA_ENVIAR_KEY, v); setFaltaEnviar(v); };
     const [view, setView] = useState<'dashboard' | 'table'>('dashboard');
     const [rows, setRows] = useState<CompleteWheelRow[]>([]);
     const [catalogOrder, setCatalogOrder] = useState<Map<string, number>>(new Map());
@@ -553,9 +506,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     const [editingCode, setEditingCode] = useState<string | null>(null);
     const [draft, setDraft] = useState<CompleteWheelRow>(emptyRow);
     const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-    const [showUnsyncedWarning, setShowUnsyncedWarning] = useState(false);
-    const [showSyncConfirm, setShowSyncConfirm] = useState(false);
-    const [showSyncSuccess, setShowSyncSuccess] = useState(false);
     const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [isCrossVerificationModalOpen, setIsCrossVerificationModalOpen] = useState(false);
     const [pendingExport, setPendingExport] = useState<{ action: () => void; title: string } | null>(null);
@@ -574,10 +524,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     const [isLinkingCode, setIsLinkingCode] = useState(false);
     const [linkSearch, setLinkSearch] = useState('');
     const [addTargetItem, setAddTargetItem] = useState<MissingImportItem | null>(null);
-    const [resetUploadSlot, setResetUploadSlot] = useState<UploadSlot | null>(null);
-    const [expandedMobileCode, setExpandedMobileCode] = useState<string | null>(null);
     const [photoTarget, setPhotoTarget] = useState<PhotoTarget | null>(null);
-    const [lastUploads, setLastUploads] = useState<Record<string, string>>({});
     const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(() => localStorage.getItem(CLOUD_SYNC_STATUS_STORAGE_KEY));
     const [globalTags, setGlobalTags] = useState<string[]>([]);
     const [newTagName, setNewTagName] = useState("");
@@ -683,20 +630,17 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
     // Tags, Sketch e Audio States
     const [itemTags, setItemTags] = useState<Record<string, string[]>>({});
-    const [tagMenuOpen, setTagMenuOpen] = useState<string | null>(null);
 
     const [sketches, setSketches] = useState<Record<string, string>>({});
     const [sketchModalOpen, setSketchModalOpen] = useState(false);
     const [activeSketchItem, setActiveSketchItem] = useState<{ codigo: string, title: string } | null>(null);
 
     const [audios, setAudios] = useState<Record<string, string>>({}); // codigo -> blobUrl
-    const [audioModalOpen, setAudioModalOpen] = useState(false);
     const [audioPlayerOpen, setAudioPlayerOpen] = useState(false);
     const [activeAudioItem, setActiveAudioItem] = useState<{ codigo: string, title: string } | null>(null);
 
     const baseInputRef = useRef<HTMLInputElement | null>(null);
     const costFileInputRef = useRef<HTMLInputElement | null>(null);
-    const tableContainerRef = useRef<HTMLDivElement | null>(null);
 
     const markCloudSaved = () => {
         const timestamp = new Date().toISOString();
@@ -716,8 +660,8 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const formatCloudSyncStatus = () => {
-        if (!lastCloudSyncAt) return 'Status da nuvem indisponível';
-        return `Salvo na nuvem às ${new Date(lastCloudSyncAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+        if (!lastCloudSyncAt) return 'Ainda não buscou na nuvem';
+        return `Igual à nuvem às ${new Date(lastCloudSyncAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
     };
 
     // Lógicas de Carregamento
@@ -819,7 +763,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             if (cloudRows.length === 0) {
                 setRows([]);
                 setHasPendingCloudUpdate(false);
-                if (showToast) toast.success('Tabela limpa na nuvem.');
+                if (showToast) toast.success('A tabela da nuvem está vazia.');
                 return;
             }
 
@@ -877,10 +821,10 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             setRows(rowsWithOrders);
             setHasPendingCloudUpdate(false);
             markCloudSaved();
-            if (showToast) toast.success('Tabela sincronizada com a nuvem!', { duration: 2000 });
+            if (showToast) toast.success('Tudo igual à nuvem', { duration: 2000 });
         } catch (err) {
             console.error('Erro ao buscar dados da nuvem:', err);
-            if (showToast) toast.error('Erro ao sincronizar com a nuvem.');
+            if (showToast) toast.error('Não deu para buscar na nuvem.');
         } finally {
             setIsCheckingCloud(false);
         }
@@ -1016,8 +960,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const handleClearAllCodeMappings = async () => {
-        if (!window.confirm('ATENÇÃO: Isso irá excluir TODOS os vínculos de códigos salvos no sistema. O sistema deixará de associar os códigos alternativos nos próximos uploads.\n\nDeseja continuar?')) return;
-
         setCodeMappings({});
         localStorage.setItem(CODE_MAPPING_STORAGE_KEY, JSON.stringify({}));
         setExportCodeMappings({});
@@ -1060,16 +1002,16 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         }
 
         if (!importDeleted || !exportDeleted) {
-            toast.error('Vínculo removido localmente, mas falhou ao remover da nuvem.');
+            toast.error('Vínculo excluído só neste aparelho. Não deu para excluir da nuvem.');
             return;
         }
 
-        toast.success('Vínculo excluído com sucesso.');
+        toast.success('Vínculo excluído');
     };
 
     const deleteCodeMappingsBatch = async (items: LinkedItem[]) => {
         if (items.length === 0) return;
-        const toastId = toast.loading(`Excluindo ${items.length} vínculo(s)...`);
+        const toastId = toast.loading(`Excluindo ${items.length} vínculos`);
         try {
             const newMappings = { ...codeMappings };
             const nextExportMappings = { ...exportCodeMappings };
@@ -1106,7 +1048,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
                 deletePendenciaExportCodeMappingsBatch(exportCodesToDelete)
             ]);
 
-            toast.success(`${items.length} vínculo(s) excluído(s) com sucesso.`, { id: toastId });
+            toast.success(`${items.length} vínculos excluídos`, { id: toastId });
         } catch (err) {
             console.error('Erro ao excluir lote de vínculos:', err);
             toast.error('Erro ao excluir lote de vínculos.', { id: toastId });
@@ -1128,27 +1070,29 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         persistRows(updated);
     };
 
-    const moveRowToPosition = (rowCode: string, currentPos: number) => {
-        const total = rows.length;
-        const input = window.prompt(`Mover item para qual posição? (1 a ${total}):`, String(currentPos));
-        if (!input) return;
-        const targetPos = parseInt(input.trim(), 10);
-        if (isNaN(targetPos) || targetPos < 1 || targetPos > total) {
-            toast.error(`Posição inválida. Informe um número entre 1 e ${total}.`);
-            return;
-        }
-        const targetIndex = targetPos - 1;
-
-        const sorted = [...rows].sort((a, b) => a.ordem - b.ordem);
-        const index = sorted.findIndex(r => r.codigo === rowCode);
-        if (index === -1 || index === targetIndex) return;
-
-        const [movedItem] = sorted.splice(index, 1);
-        sorted.splice(targetIndex, 0, movedItem);
-
-        const updated = sorted.map((r, i) => ({ ...r, ordem: i }));
-        persistRows(updated);
-        toast.success(`Item movido para a posição ${targetPos}.`);
+    const reordenar = (lista: CompleteWheelRow[], codigo: string, pos: number) => {
+        const sorted = [...lista].sort((a, b) => a.ordem - b.ordem);
+        const index = sorted.findIndex(r => r.codigo === codigo);
+        if (index === -1 || index === pos - 1) return lista;
+        const [movida] = sorted.splice(index, 1);
+        sorted.splice(pos - 1, 0, movida);
+        return sorted.map((r, i) => ({ ...r, ordem: i }));
+    };
+    const posicaoValida = (texto: string, total: number) => {
+        const pos = parseInt(texto.trim(), 10);
+        if (pos >= 1 && pos <= total) return pos;
+        toast.error(`A posição vai de 1 a ${total}.`);
+        return null;
+    };
+    const confirmarMover = () => {
+        if (!mover) return;
+        const pos = posicaoValida(mover.pos, rows.length);
+        if (!pos) return;
+        const next = reordenar(rows, mover.codigo, pos);
+        setMover(null);
+        if (next === rows) return;
+        persistRows(next);
+        toast.success(`Roda na posição ${pos}`);
     };
 
     const persistReplacementRules = (newRules: ReplacementRule[]) => {
@@ -1161,7 +1105,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             r.id === ruleId ? { ...r, active: !r.active } : r
         );
         persistReplacementRules(newRules);
-        toast.success('Status da regra atualizado!');
+        toast.success('Regra atualizada');
     };
 
     const getFields = (item: CompleteWheelRow) => {
@@ -1247,31 +1191,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         }, {} as Record<DepotKey, { estoque: number; pendencia: number; pedido: number }>);
     }, [rows]);
 
-    const mobileDepots = DEPOTS.map((depot) => ({
-        ...depot,
-        shortLabel: depot.label === 'PR' ? 'MK' : depot.label,
-        color: depot.key === 'pr'
-            ? 'bg-indigo-50 dark:bg-indigo-950/40'
-            : depot.key === 'sc'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40'
-                : depot.key === 'cm'
-                    ? 'bg-amber-50 dark:bg-amber-950/40'
-                    : 'bg-slate-100 dark:bg-slate-800',
-        text: depot.key === 'pr'
-            ? 'text-indigo-700 dark:text-indigo-300'
-            : depot.key === 'sc'
-                ? 'text-emerald-700 dark:text-emerald-300'
-                : depot.key === 'cm'
-                    ? 'text-amber-700 dark:text-amber-300'
-                    : 'text-slate-700 dark:text-slate-300',
-        border: depot.key === 'pr'
-            ? 'border-indigo-300 dark:border-indigo-700'
-            : depot.key === 'sc'
-                ? 'border-emerald-300 dark:border-emerald-700'
-                : depot.key === 'cm'
-                    ? 'border-amber-300 dark:border-amber-700'
-                    : 'border-slate-300 dark:border-slate-700'
-    }));
     const getDepotValue = (row: CompleteWheelRow, depot: DepotKey, metric: MetricKey | 'pedido') => Number(row[`${metric}_${depot}` as keyof CompleteWheelRow] || 0);
 
     useEffect(() => {
@@ -1279,7 +1198,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     }, [query, rows.length, filterLinha, filterAro, filterFuracao, filterModelo, filterAcabamento]);
 
     useEffect(() => {
-        tableContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
         window.scrollTo({ top: 0, behavior: 'auto' });
     }, [currentPage]);
 
@@ -1351,14 +1269,13 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         return limit ? matches.slice(0, limit) : matches;
     };
     const linkSearchResults = useMemo(() => getCodeLinkSuggestions(linkSearch, 80), [linkSearch, rows]);
-    const linkSuggestionCounts = useMemo(() => {
-        if (!importReport) return {};
-
-        return importReport.missingItems.reduce<Record<string, number>>((acc, item) => {
-            const search = item.descricao === '-' ? item.codigo : item.descricao;
-            acc[item.codigo] = getCodeLinkSuggestions(search).length;
-            return acc;
-        }, {});
+    const sugestoes = useMemo(() => {
+        const achadas: Record<string, { n: number; unica?: CompleteWheelRow }> = {};
+        importReport?.missingItems.forEach(item => {
+            const r = getCodeLinkSuggestions(item.descricao === '-' ? item.codigo : item.descricao);
+            achadas[item.codigo] = { n: r.length, unica: r.length === 1 ? r[0] : undefined };
+        });
+        return achadas;
     }, [importReport?.missingItems, rows]);
 
     const handleUpdateCost = async (codigo: string, value: string) => {
@@ -1374,7 +1291,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const handleDeleteCost = async (codigo: string) => {
-        if (!window.confirm(`Excluir o custo associado ao código ${codigo}?`)) return;
         const nextCosts = { ...itemCosts };
         delete nextCosts[codigo];
         setItemCosts(nextCosts);
@@ -1483,7 +1399,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             setItemCosts(nextCosts);
             const saved = await saveItemCosts(nextCosts);
             if (!saved) {
-                toast.error('Erro de sincronização: Custos salvos localmente, mas falhou ao salvar na nuvem. Verifique se a tabela "item_costs" foi criada no Supabase.', { duration: 6000 });
+                toast.error('Custos salvos só neste aparelho. Não deu para mandar para a nuvem.', { duration: 6000 });
             }
 
             // Also update any matching rows in current dashboard rows
@@ -1578,6 +1494,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
             await syncPendenciasToCloud(rowsToStockItems(merged), 'BaseSemanal_Completa');
             markCloudSaved();
+            marcarEnvio(false);
             toast.success(`${mergedRows.length} rodas semanais importadas. ${preservedRows.length} fixas mantidas. ${merged.length} itens salvos na nuvem.`, { id: toastId });
         } catch (error) {
             console.error(error);
@@ -1589,7 +1506,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
     const importMetricFile = async (file: File, slot: UploadSlot) => {
         if (rows.length === 0) {
-            toast.error('Importe a base semanal ou adicione uma roda antes de carregar estoque ou pendência.');
+            toast.error('Importe a tabela base antes do estoque e da pendência.');
             return;
         }
 
@@ -1694,7 +1611,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
                 pendingRows: nextRows,
                 exportCodeMappings: uploadExportCodeMappings
             });
-            toast.success(`${slot.label}: prévia pronta para confirmar.`, { id: toastId });
+            toast.success(`${slot.label}: confira antes de salvar.`, { id: toastId });
         } catch (error) {
             console.error(error);
             toast.error(`Erro ao importar ${slot.label}.`, { id: toastId });
@@ -1703,6 +1620,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
     const startEdit = (row?: CompleteWheelRow) => {
         setDraft(row ? { ...row } : { ...emptyRow(), fixa: true });
+        setPosicao(row ? String(row.ordem + 1) : '');
         setEditingCode(row?.codigo || 'new');
     };
 
@@ -1743,7 +1661,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             )
         });
         setAddTargetItem(null);
-        toast.success(`${item.codigo} adicionado como roda semanal pendente.`);
+        toast.success(`${item.codigo} entra na tabela quando você salvar.`);
     };
 
     const linkMissingItemToExistingCode = (item: MissingImportItem, targetCodigoInput?: string) => {
@@ -1777,11 +1695,11 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
                     [item.codigo]: item.descricao === '-' ? undefined : item.descricao
                 }, [item.codigo]);
                 if (!savedImportMappings) {
-                    toast.error('Vínculo salvo localmente, mas falhou ao salvar a memória fixa na nuvem.');
+                    toast.error('Vínculo salvo só neste aparelho. Não deu para mandar para a nuvem.');
                 }
                 const savedExportMappings = await persistExportCodeMappings(nextExportMappings);
                 if (!savedExportMappings) {
-                    toast.error('Vínculo salvo localmente, mas falhou ao salvar na nuvem.');
+                    toast.error('Vínculo salvo só neste aparelho. Não deu para mandar para a nuvem.');
                     return;
                 }
                 setImportReport({
@@ -1811,7 +1729,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
     const cancelPendingUpload = () => {
         setImportReport(null);
-        toast('Upload cancelado. Nada foi salvo.');
+        toast('Cancelado. Nada foi salvo.');
     };
 
     const confirmPendingUpload = async () => {
@@ -1819,15 +1737,14 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
         const saved = await persistRows(importReport.pendingRows);
         if (!saved) {
-            toast.error('Erro ao salvar o upload na nuvem.');
+            toast.error('Não deu para salvar a planilha na nuvem.');
             return;
         }
         const savedExportMappings = await persistExportCodeMappings(mergeExportCodeMappings(exportCodeMappings, importReport.exportCodeMappings));
         if (!savedExportMappings) {
-            toast.error('Upload salvo, mas falhou ao salvar os códigos originais para exportação.');
+            toast.error('Planilha salva, mas os códigos originais para exportar não foram.');
             return;
         }
-        setLastUploads((current) => ({ ...current, [importReport.uploadKey]: importReport.fileName }));
         persistUploadSummaries({
             ...uploadSummaries,
             [importReport.uploadKey]: {
@@ -1836,14 +1753,13 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
                 quantidadeTotal: importReport.quantidadeImportada
             }
         });
+        marcarEnvio(true);
         setImportReport(null);
         setIsUploadModalOpen(true);
-        toast.success(`${importReport.totalImportado} itens confirmados. Quantidade total ${importReport.quantidadeImportada}. Salvo na nuvem.`);
+        toast.success(`${importReport.totalImportado} códigos salvos, ${importReport.quantidadeImportada} rodas.`);
     };
 
-    const confirmResetUpload = () => {
-        if (!resetUploadSlot) return;
-
+    const refazerPlanilha = (resetUploadSlot: UploadSlot) => {
         const key = getUploadKey(resetUploadSlot);
         const field = getUploadField(resetUploadSlot);
         const nextRows = rows.map((row) => ({ ...row, [field]: 0 }));
@@ -1852,13 +1768,8 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
 
         persistRows(nextRows);
         persistUploadSummaries(nextSummaries);
-        setLastUploads((current) => {
-            const nextUploads = { ...current };
-            delete nextUploads[key];
-            return nextUploads;
-        });
-        setResetUploadSlot(null);
-        toast.success(`${resetUploadSlot.label} liberado para refazer upload.`);
+        marcarEnvio(true);
+        toast.success(`${resetUploadSlot.label} pronta para enviar de novo.`);
     };
 
     const openPhotoSelection = (row: CompleteWheelRow) => {
@@ -1888,6 +1799,9 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             return;
         }
 
+        const pos = editingCode === 'new' ? null : posicaoValida(posicao, rows.length);
+        if (editingCode !== 'new' && !pos) return;
+
         const nextRows = editingCode === 'new'
             ? [...rows, { ...normalizedDraft, ordem: rows.length, fixa: normalizedDraft.fixa !== false }]
             : rows.map((row) => (row.codigo === editingCode ? normalizedDraft : row));
@@ -1897,13 +1811,12 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         setItemCosts(nextCosts);
         saveItemCosts(nextCosts);
 
-        persistRows(nextRows);
+        persistRows(pos && pos !== normalizedDraft.ordem + 1 ? reordenar(nextRows, codigo, pos) : nextRows);
         setEditingCode(null);
         toast.success(editingCode === 'new' ? 'Item adicionado.' : 'Item atualizado.');
     };
 
     const deleteRow = (codigo: string) => {
-        if (!window.confirm('Apagar este item da tabela?')) return;
         persistRows(rows.filter((row) => row.codigo !== codigo));
         toast.success('Item removido da base.');
     };
@@ -1932,8 +1845,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const clearVariableValues = async () => {
-        if (!window.confirm('ATENÇÃO: isso vai arquivar os pedidos atuais no histórico, zerar pedidos, estoques e pendências do Painel Completo, remover as rodas semanais da tela atual e limpar áudios, rascunhos e tags. A base semanal continuará salva no banco até você importar uma nova base.\n\nDeseja continuar?')) return;
-
         const toastId = toast.loading('Limpando dados e arquivos...');
         try {
             const nextRows = rows
@@ -1954,7 +1865,6 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
                     pedido_rs: 0
                 }));
             setRows(nextRows);
-            setLastUploads({});
             persistUploadSummaries({});
 
             const audioKeys = Array.from(new Set([...await getAllAudioKeys(), ...Object.keys(audios)]));
@@ -1985,6 +1895,7 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
             }
             await syncPendenciasToCloud(rowsToStockItems(nextRows), 'BaseFixa_Zerada');
             markCloudSaved();
+            marcarEnvio(false);
 
             // Apagar rascunhos locais e na nuvem
             for (const codigo of Object.keys(sketches)) {
@@ -2021,22 +1932,18 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
     };
 
     const syncToSupabase = async () => {
-        setShowSyncConfirm(false);
         setIsUploadModalOpen(false);
         setIsSyncingCloud(true);
-        setShowSyncSuccess(true);
+        const toastId = toast.loading('Mandando para a nuvem');
 
         try {
             await syncPendenciasToCloud(rowsToStockItems(rows), 'BaseFixa_Completa');
             markCloudSaved();
-
-            setTimeout(() => {
-                setShowSyncSuccess(false);
-            }, 3000);
+            marcarEnvio(false);
+            toast.success('Tudo na nuvem. Os outros aparelhos já veem.', { id: toastId });
         } catch (error) {
             console.error('Erro na sincronização:', error);
-            toast.error('Erro ao sincronizar com a nuvem.');
-            setShowSyncSuccess(false);
+            toast.error('Não deu para mandar para a nuvem. Tente de novo.', { id: toastId });
         } finally {
             setIsSyncingCloud(false);
         }
@@ -2262,20 +2169,19 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         if (success) {
             setGlobalTags(prev => [...prev, newTagName.trim().toUpperCase()].sort());
             setNewTagName("");
-            toast.success("Tag adicionada!");
+            toast.success('Etiqueta adicionada');
         } else {
-            toast.error("Erro ao adicionar tag");
+            toast.error('Não deu para adicionar a etiqueta');
         }
     };
 
     const handleDeleteTag = async (tagName: string) => {
-        if (!window.confirm(`Excluir a etiqueta "${tagName}" da biblioteca?`)) return;
         const success = await deleteGlobalTag(tagName);
         if (success) {
             setGlobalTags(prev => prev.filter(t => t !== tagName));
-            toast.success("Tag removida");
+            toast.success('Etiqueta removida');
         } else {
-            toast.error("Erro ao remover tag");
+            toast.error('Não deu para remover a etiqueta');
         }
     };
 
@@ -2411,2243 +2317,483 @@ export const AdminCompletePanel: React.FC<AdminCompletePanelProps> = ({ onBack, 
         }
     };
 
+    const num = (v: number) => v.toLocaleString('pt-BR');
+    const rodas = (v: number) => `${num(v)} ${v === 1 ? 'roda' : 'rodas'}`;
+    const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const valor = (v: number, pend = false) => (v === 0 ? 'mk-zero' : pend ? 'mk-warn' : '');
+    const pedir = (title: string, message: string, label: string, onClick: () => void) =>
+        setConfirmar({ title, message, actions: [{ label, variant: 'danger', onClick }, { label: 'Voltar', onClick: () => {} }] });
+
+    const enviadas = UPLOAD_SLOTS.filter(slot => uploadSummaries[getUploadKey(slot)]).length;
+    const naoEnviou = enviadas > 0 && faltaEnviar !== '0';
+    const situacao = isSyncingCloud ? 'Mandando para a nuvem' : isCheckingCloud ? 'Buscando na nuvem' : naoEnviou ? 'Falta mandar para a nuvem' : formatCloudSyncStatus();
+
+    const mandar = () => setConfirmar({
+        title: 'Mandar para a nuvem?', message: 'Todos os vendedores passam a ver este estoque e esta pendência.',
+        actions: [{ label: 'Mandar', variant: 'primary', onClick: () => void syncToSupabase() }, { label: 'Voltar', onClick: () => {} }],
+    });
+    const fecharPlanilhas = () => {
+        if (!naoEnviou) return setIsUploadModalOpen(false);
+        setConfirmar({
+            title: 'Falta mandar para a nuvem', message: 'Você enviou planilhas, mas os vendedores ainda veem o estoque antigo.',
+            actions: [{ label: 'Continuar aqui', variant: 'primary', onClick: () => {} }, { label: 'Sair sem mandar', variant: 'danger', onClick: () => setIsUploadModalOpen(false) }],
+        });
+    };
+    const pedirZerar = () => pedir('Zerar a semana?',
+        'Os pedidos vão para o Histórico. Estoque, pendência, pedidos, etiquetas, bilhetes e áudios são zerados e as rodas semanais saem da tabela. As fixas ficam.',
+        'Zerar a semana', () => { setMenuAberto(false); setIsUploadModalOpen(false); void clearVariableValues(); });
+    const pedirApagar = (row: CompleteWheelRow) => pedir('Apagar esta roda da tabela?', `${row.descricao} (${row.codigo})`, 'Apagar roda', () => { setRodaAberta(null); deleteRow(row.codigo); });
+
+    const listas: [string, string, (v: string) => void, string[]][] = [
+        ['Linha', filterLinha, setFilterLinha, uniqueLinhas], ['Modelo', filterModelo, setFilterModelo, uniqueModelos], ['Aro e tala', filterAro, setFilterAro, uniqueAros],
+        ['Furação', filterFuracao, setFilterFuracao, uniqueFuracoes], ['Acabamento', filterAcabamento, setFilterAcabamento, uniqueAcabamentos],
+    ];
+    const anotacoes: [string, boolean, (v: boolean) => void][] = [
+        ['Com etiqueta', filterHasTags, setFilterHasTags], ['Com bilhete', filterHasSketch, setFilterHasSketch], ['Com áudio', filterHasAudio, setFilterHasAudio],
+    ];
+    const filtrosAtivos = listas.filter(l => l[1]).length + anotacoes.filter(a => a[1]).length;
+    const limparFiltros = () => { listas.forEach(l => l[2]('')); anotacoes.forEach(a => a[2](false)); setFilterFactoryOrders(false); setQuery(''); };
+
+    const verBilhete = (row: CompleteWheelRow) => { setActiveSketchItem({ codigo: row.codigo, title: row.descricao }); setSketchModalOpen(true); };
+    const ouvirAudio = (row: CompleteWheelRow) => { setActiveAudioItem({ codigo: row.codigo, title: row.descricao }); setAudioPlayerOpen(true); };
+    const trocarEtiqueta = async (codigo: string, tag: string) => {
+        const atuais = itemTags[codigo] || [];
+        const next = { ...itemTags, [codigo]: atuais.includes(tag) ? atuais.filter(t => t !== tag) : [...atuais, tag] };
+        setItemTags(next);
+        await saveItemTags(next);
+    };
+
+    const marcas = (row: CompleteWheelRow) => {
+        const tags = itemTags[row.codigo] || [];
+        if (row.fixa !== false && !tags.length && !sketches[row.codigo] && !audios[row.codigo]) return null;
+        return (
+            <div className="mk-marks">
+                {row.fixa === false && <span className="mk-sem">Semanal</span>}
+                {tags.map(tag => <span key={tag}>{tag}</span>)}
+                {sketches[row.codigo] && <button type="button" onClick={() => verBilhete(row)} aria-label="Ver bilhete"><img src={sketches[row.codigo]} alt="" /></button>}
+                {audios[row.codigo] && <button type="button" onClick={() => ouvirAudio(row)} aria-label="Ouvir áudio"><Volume2 size={18} /></button>}
+            </div>
+        );
+    };
+    const acoes = (row: CompleteWheelRow) => (
+        <div className="mk-ac mk-ac5">
+            <button type="button" onClick={() => moveRow(row.codigo, 'up')} disabled={row.ordem === 0} aria-label="Subir uma posição" title="Subir uma posição"><ArrowUp size={19} /></button>
+            <button type="button" onClick={() => moveRow(row.codigo, 'down')} disabled={row.ordem === rows.length - 1} aria-label="Descer uma posição" title="Descer uma posição"><ArrowDown size={19} /></button>
+            <button type="button" onClick={() => setMover({ codigo: row.codigo, pos: String(row.ordem + 1) })} aria-label={`Posição ${row.ordem + 1}. Trocar`} title="Escolher a posição"><Hash size={16} />{row.ordem + 1}</button>
+            <button type="button" onClick={() => { setRodaAberta(null); startEdit(row); }}><Pencil size={18} />Editar</button>
+            <button type="button" className="mk-optd" onClick={() => pedirApagar(row)} aria-label="Apagar roda" title="Apagar roda"><Trash2 size={19} /></button>
+        </div>
+    );
+    const matriz = (get: (key: DepotKey, metric: MetricKey | 'pedido') => number) => (
+        <div className="mk-mx">
+            <span />{DEPOTS.map(d => <b key={d.key} className={corDe(d.key)}>{DEPOT_NOMES[d.key]}</b>)}
+            <small>Est.</small>{DEPOTS.map(d => { const v = get(d.key, 'estoque'); return <strong key={d.key} className={valor(v)}>{num(v)}</strong>; })}
+            <small>Pend.</small>{DEPOTS.map(d => { const v = get(d.key, 'pendencia'); return <strong key={d.key} className={valor(v, true)}>{num(v)}</strong>; })}
+            <small className="mk-forte">Ped.</small>{DEPOTS.map(d => { const v = get(d.key, 'pedido'); return <strong key={d.key} className={v ? 'mk-sel' : 'mk-zero'}>{num(v)}</strong>; })}
+        </div>
+    );
+
+    const avisoNuvem = hasPendingCloudUpdate && (
+        <div className="mk-note mk-yel" role="status"><RefreshCw size={22} /><div>Tem tabela nova na nuvem</div>
+            <button type="button" onClick={() => fetchAndApplyCloudRows(true)} disabled={isCheckingCloud}>Carregar</button>
+            <button type="button" style={{ marginLeft: 0, padding: 0, width: 44 }} onClick={() => setHasPendingCloudUpdate(false)} aria-label="Ignorar"><X size={20} style={{ margin: 'auto' }} /></button>
+        </div>
+    );
+    const rodaDaVez = rodaAberta ? rows.find(r => r.codigo === rodaAberta) : undefined;
+    const carregando = isCheckingCloud && rows.length === 0;
+    const lerArquivo = (fn: (file: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) fn(file); };
+    const custos = Object.entries(itemCosts)
+        .map(([codigo, custo]) => ({ codigo, custo, desc: rows.find(r => r.codigo === codigo)?.descricao || '' }))
+        .filter(c => { const q = normalize(itemCostsSearchQuery); return normalize(c.codigo).includes(q) || normalize(c.desc).includes(q); })
+        .sort((a, b) => a.codigo.localeCompare(b.codigo));
+    const somaTrocados = (k: 'totalPedidos' | 'pedidoPR' | 'pedidoSC' | 'pedidoCM' | 'pedidoRS') => crossVerificationItems.reduce((acc, i) => acc + i[k], 0);
+    const fecharTrocados = () => { setIsCrossVerificationModalOpen(false); setPendingExport(null); };
+
     return (
-        <>
-            <Toaster position="top-center" />
+        <TelaAdmin onNavigate={onNavigate}>
+            <input ref={baseInputRef} type="file" accept={PLANILHAS} hidden onChange={lerArquivo(importBaseFile)} />
+            <input ref={costFileInputRef} type="file" accept={PLANILHAS} hidden onChange={lerArquivo(importCostsFile)} />
 
-            {view === 'dashboard' ? (
-                <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-4 md:p-8">
-                    <div className="max-w-7xl mx-auto">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-                            <button
-                                onClick={onBack}
-                                className="flex items-center gap-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors group"
-                            >
-                                <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-                                <span className="font-bold uppercase tracking-widest text-sm">Painel Principal</span>
-                            </button>
+            {view === 'dashboard' ? <>
+                <Topo dentro titulo="Pendências" texto={situacao} onBack={onBack} voltar="Voltar à Administração">
+                    <BotaoTopo icon={RefreshCw} nome="Atualizar" onClick={() => fetchAndApplyCloudRows(true)} disabled={isCheckingCloud} girando={isCheckingCloud} />
+                </Topo>
+                {avisoNuvem}
+                {carregando ? <Carregando texto="Carregando as pendências" /> : <TotaisSemana t={dashboardTotals} />}
+                <button type="button" className="mk-go" style={{ marginBottom: 10 }} onClick={() => setView('table')}><Table2 size={21} />Abrir a tabela</button>
+                <ul className="mk-li mk-menu mk-2c">
+                    <Opcao icon={CloudUpload} nome="Planilhas da semana" texto={naoEnviou ? 'Falta mandar para a nuvem' : `${enviadas} de ${UPLOAD_SLOTS.length} enviadas`} onClick={() => setIsUploadModalOpen(true)} />
+                    <Opcao icon={Download} nome="Exportar" texto="Tabela, códigos trocados e pedidos" onClick={() => setIsExportModalOpen(true)} />
+                    <Opcao icon={HistoryIcon} nome="Histórico" texto="Pedidos das semanas passadas" onClick={onViewHistory} />
+                    <Opcao icon={Settings} nome="Configurar" texto="Vínculos, regras, etiquetas e custos" onClick={() => setIsSettingsModalOpen(true)} />
+                </ul>
+            </> : <>
+                <div className="mk-bar">
+                    <div className="mk-top">
+                        <button type="button" className="mk-back mk-keep" onClick={() => setView('dashboard')} aria-label="Voltar às Pendências"><ArrowLeft size={26} /></button>
+                        <div className="mk-ttl"><h1>Tabela da semana</h1><p className={naoEnviou ? 'mk-warn' : ''} role="status">{situacao}</p></div>
+                        <button type="button" className="mk-ic" onClick={() => startEdit()} aria-label="Adicionar roda" title="Adicionar roda"><Plus size={22} /><span>Adicionar</span></button>
+                        <button type="button" className="mk-ic" onClick={() => setMenuAberto(true)} aria-label="Mais opções" title="Mais opções"><EllipsisVertical size={22} /></button>
+                    </div>
+                    <div className="mk-ff">
+                        <label className="mk-in"><Search size={21} /><span className="mk-sr">Buscar roda</span>
+                            <input type="text" placeholder="Buscar roda" value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" />
+                            {query && <button type="button" onClick={() => setQuery('')} aria-label="Limpar busca"><X size={20} /></button>}
+                        </label>
+                        <button type="button" className={cn('mk-pick', filtrosAtivos > 0 && 'mk-sel')} onClick={() => setShowFilters(true)}><ListFilter size={18} />Filtros{filtrosAtivos > 0 && ` ${filtrosAtivos}`}</button>
+                        <button type="button" className={cn('mk-pick', filterFactoryOrders && 'mk-sel')} aria-pressed={filterFactoryOrders} onClick={() => setFilterFactoryOrders(!filterFactoryOrders)}><Pin size={18} />Pedidos</button>
+                    </div>
+                </div>
+                {avisoNuvem}
 
-                            <div className="flex flex-wrap gap-3">
-                                <button
-                                    onClick={() => fetchAndApplyCloudRows(true)}
-                                    disabled={isCheckingCloud}
-                                    className="flex items-center gap-2 px-5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 rounded-xl font-bold hover:bg-slate-50 transition-all shadow-sm active:scale-95 disabled:opacity-50"
-                                >
-                                    <RefreshCw className={cn("w-4 h-4 text-indigo-500", isCheckingCloud && "animate-spin")} />
-                                    Sincronizar Nuvem
-                                </button>
-                                <button
-                                    onClick={onViewHistory}
-                                    className="flex items-center gap-2 px-5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 rounded-xl font-bold hover:bg-slate-50 transition-all shadow-sm active:scale-95"
-                                >
-                                    <HistoryIcon className="w-4 h-4 text-amber-500" />
-                                    Histórico
-                                </button>
-                                <button
-                                    onClick={() => setIsExportModalOpen(true)}
-                                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20 active:scale-95"
-                                >
-                                    <FileSpreadsheet className="w-4 h-4" />
-                                    Exportar Excel
-                                </button>
-                                <button
-                                    onClick={() => setIsSettingsModalOpen(true)}
-                                    className="flex items-center gap-2 px-6 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-xl font-bold hover:bg-slate-50 transition-all shadow-sm active:scale-95"
-                                >
-                                    <Settings className="w-4 h-4" />
-                                    Configurações
-                                </button>
-                                <button
-                                    onClick={() => setView('table')}
-                                    className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-500/20 active:scale-95"
-                                >
-                                    <LayoutGrid className="w-4 h-4" />
-                                    Acessar Tabela
-                                </button>
-                            </div>
-                        </div>
+                {carregando ? <Carregando texto="Carregando a tabela" /> : filteredRows.length === 0 ? (
+                    rows.length === 0
+                        ? <Vazio icon={PackageOpen} titulo="A tabela está vazia" texto="Importe a planilha da base da semana para começar."><button type="button" className="mk-line" onClick={() => baseInputRef.current?.click()}><Upload size={19} />Importar tabela base</button></Vazio>
+                        : <Vazio icon={SearchX} titulo="Nenhuma roda com esse filtro" texto="Mude a busca ou limpe os filtros."><button type="button" className="mk-line" onClick={limparFiltros}>Limpar filtros</button></Vazio>
+                ) : tabela ? (
+                    <table className="mk-pt">
+                        <thead>
+                            <tr><th rowSpan={2}>Roda</th>{DEPOTS.map(d => <th key={d.key} colSpan={3}><b className={corDe(d.key)}>{DEPOT_NOMES[d.key]}</b></th>)}</tr>
+                            <tr>{DEPOTS.map(d => <React.Fragment key={d.key}><th>Est.</th><th>Pend.</th><th>Pedido</th></React.Fragment>)}</tr>
+                        </thead>
+                        <tbody>
+                            {currentPageRows.map(row => (
+                                <tr key={row.codigo}>
+                                    <td><div className="mk-pt-r">
+                                        <Thumb descricao={row.descricao} codigo={row.codigo} />
+                                        <div className="mk-rd"><b>{row.descricao}</b><span className="mk-cod">{row.codigo}</span><p>{row.ordem + 1}ª, {row.custo ? reais(row.custo) : 'sem custo'}</p>{marcas(row)}</div>
+                                        <button type="button" className="mk-more" onClick={() => setRodaAberta(row.codigo)} aria-label={`Mover, editar ou apagar ${row.descricao}`} title="Mover, editar ou apagar"><MoreHorizontal size={22} /></button>
+                                    </div></td>
+                                    {DEPOTS.map(d => {
+                                        const [est, pend, ped] = (['estoque', 'pendencia', 'pedido'] as const).map(m => getDepotValue(row, d.key, m));
+                                        return <React.Fragment key={d.key}><td className={valor(est)}>{num(est)}</td><td className={valor(pend, true)}>{num(pend)}</td><td className={ped ? '' : 'mk-zero'}>{ped ? <span className="mk-pd mk-sel">{num(ped)}</span> : 0}</td></React.Fragment>;
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot><tr><td>Total</td>{DEPOTS.map(d => <React.Fragment key={d.key}><td>{num(totals[d.key].estoque)}</td><td className="mk-warn">{num(totals[d.key].pendencia)}</td><td>{num(totals[d.key].pedido)}</td></React.Fragment>)}</tr></tfoot>
+                    </table>
+                ) : (
+                    <ul className="mk-pcs">
+                        {currentPageRows.map(row => (
+                            <li key={row.codigo} className="mk-pc">
+                                <div className="mk-pc-top"><Thumb descricao={row.descricao} codigo={row.codigo} />
+                                    <div className="mk-rd"><b>{row.descricao}</b><span className="mk-cod">{row.codigo}</span><p><span>Custo <strong>{row.custo ? reais(row.custo) : 'não tem'}</strong></span></p></div></div>
+                                {marcas(row)}
+                                {matriz((k, m) => getDepotValue(row, k, m))}
+                                {acoes(row)}
+                            </li>
+                        ))}
+                    </ul>
+                )}
 
-                        {hasPendingCloudUpdate && (
-                            <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 bg-amber-500/20 text-amber-500 rounded-xl flex items-center justify-center shrink-0">
-                                        <RefreshCw className="w-5 h-5 animate-spin" />
-                                    </div>
-                                    <div>
-                                        <h4 className="text-sm font-black text-amber-900 dark:text-amber-200">
-                                            Novos dados de pendência disponíveis na nuvem!
-                                        </h4>
-                                        <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                                            Foi detectada uma atualização nos dados da pendência. Recarregue a tabela para exibir as alterações mais recentes.
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                                    <button
-                                        onClick={() => fetchAndApplyCloudRows(true)}
-                                        className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-md transition-all active:scale-95 flex items-center gap-1.5"
-                                    >
-                                        <RefreshCw className="w-3.5 h-3.5" /> Recarregar Tabela Agora
-                                    </button>
-                                    <button
-                                        onClick={() => setHasPendingCloudUpdate(false)}
-                                        className="px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
-                                    >
-                                        Ignorar
-                                    </button>
-                                </div>
+                {filteredRows.length > 0 && (
+                    <div className="mk-tot">
+                        {!tabela && (
+                            <div className="mk-mx">
+                                <span />{DEPOTS.map(d => <b key={d.key} className={corDe(d.key)}>{DEPOT_NOMES[d.key]}</b>)}
+                                <small>Est.</small>{DEPOTS.map(d => <strong key={d.key}>{num(totals[d.key].estoque)}</strong>)}
+                                <small>Pend.</small>{DEPOTS.map(d => <strong key={d.key} className={valor(totals[d.key].pendencia, true)}>{num(totals[d.key].pendencia)}</strong>)}
                             </div>
                         )}
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-                            {/* BLOCO 1 */}
-                            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col group hover:border-indigo-500/50 transition-colors">
-                                <div className="p-8 border-b border-slate-50 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-                                    <div className="flex items-center gap-4 mb-4">
-                                        <div className="p-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-2xl">
-                                            <Package className="w-6 h-6" />
-                                        </div>
-                                        <span className="text-sm font-black text-slate-400 uppercase tracking-widest">Estoque Geral</span>
-                                    </div>
-                                    <div className="text-5xl font-black text-slate-800 dark:text-slate-100 tracking-tighter">
-                                        {dashboardTotals.totalStock}
-                                    </div>
-                                </div>
-                                <div className="p-8 grid grid-cols-2 gap-y-6 gap-x-4 flex-1 bg-white dark:bg-slate-900">
-                                    {Object.entries(dashboardTotals.byFactoryEst).map(([filial, valor]) => (
-                                        <div key={filial} className="flex flex-col">
-                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{filial}</span>
-                                            <span className="text-xl font-black text-slate-700 dark:text-slate-300">{valor}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* BLOCO 2 */}
-                            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col group hover:border-amber-500/50 transition-colors">
-                                <div className="p-8 border-b border-slate-50 dark:border-slate-800 bg-amber-50/20 dark:bg-amber-900/10">
-                                    <div className="flex items-center gap-4 mb-4">
-                                        <div className="p-3 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-2xl">
-                                            <TrendingUp className="w-6 h-6" />
-                                        </div>
-                                        <span className="text-sm font-black text-slate-400 uppercase tracking-widest">Pendências Fixas</span>
-                                    </div>
-                                    <div className="text-5xl font-black text-amber-600 dark:text-amber-500 tracking-tighter">
-                                        {dashboardTotals.totalPnd}
-                                    </div>
-                                </div>
-                                <div className="p-8 grid grid-cols-2 gap-y-6 gap-x-4 flex-1 bg-white dark:bg-slate-900">
-                                    {Object.entries(dashboardTotals.byFactoryPnd).map(([filial, valor]) => (
-                                        <div key={filial} className="flex flex-col">
-                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{filial}</span>
-                                            <span className="text-xl font-black text-slate-700 dark:text-slate-300">{valor}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* BLOCO 3 */}
-                            <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col group hover:border-emerald-500/50 transition-colors">
-                                <div className="p-8 border-b border-slate-50 dark:border-slate-800 bg-emerald-50/20 dark:bg-emerald-900/10">
-                                    <div className="flex items-center gap-4 mb-4">
-                                        <div className="p-3 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-2xl">
-                                            <ShoppingCart className="w-6 h-6" />
-                                        </div>
-                                        <span className="text-sm font-black text-slate-400 uppercase tracking-widest">Pedidos da Semana</span>
-                                    </div>
-                                    <div className="text-5xl font-black text-emerald-600 dark:text-emerald-500 tracking-tighter">
-                                        {dashboardTotals.totalOrders}
-                                    </div>
-                                </div>
-                                <div className="p-8 grid grid-cols-2 gap-y-6 gap-x-4 flex-1 bg-white dark:bg-slate-900">
-                                    {Object.entries(dashboardTotals.byFactoryOrders).map(([filial, valor]) => (
-                                        <div key={filial} className="flex flex-col">
-                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{filial}</span>
-                                            <span className="text-xl font-black text-slate-700 dark:text-slate-300 transition-colors group-hover:text-emerald-600">{valor}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
+                        <div className="mk-pg">
+                            <button type="button" className="mk-ic" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} aria-label="Página anterior"><ChevronLeft size={21} /></button>
+                            <span>{num(firstVisibleItem)} a {num(lastVisibleItem)} de {rodas(filteredRows.length)}</span>
+                            <button type="button" className="mk-ic" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} aria-label="Próxima página"><ChevronRight size={21} /></button>
                         </div>
                     </div>
-                </div>
-            ) : (
-                <div className="h-screen flex flex-col bg-slate-50 dark:bg-slate-950 px-2 py-2 transition-colors">
-                    <div className="w-full max-w-[110rem] mx-auto flex-1 flex flex-col min-h-0">
-                        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={() => setView('dashboard')}
-                                    className="p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-200 transition-all shadow-sm active:scale-95"
-                                    title="Voltar ao Dashboard"
-                                >
-                                    <ArrowLeft className="w-4 h-4" />
-                                </button>
-                                <div>
-                                    <h1 className="text-lg md:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5 leading-tight">
-                                        <Database className="w-4 h-4 text-indigo-500" />
-                                        Tabela semanal
-                                    </h1>
-                                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                                        <span className={cn(
-                                            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold",
-                                            lastCloudSyncAt
-                                                ? "border-emerald-100 dark:border-emerald-900/40 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300"
-                                                : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400"
-                                        )}>
-                                            <CloudUpload className="w-3 h-3" />
-                                            {formatCloudSyncStatus()}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={refreshSystem}
-                                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                                            title="Buscar a versão mais nova do sistema"
-                                        >
-                                            <RefreshCw className="w-3 h-3" />
-                                            Atualizar sistema
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
+                )}
+            </>}
 
-                            <div className="flex flex-wrap gap-1.5">
-                                <input
-                                    ref={baseInputRef}
-                                    type="file"
-                                    accept=".xlsx,.xls,.xlsm,.csv"
-                                    className="hidden"
-                                    onChange={(event) => {
-                                        const file = event.target.files?.[0];
-                                        if (file) importBaseFile(file);
-                                    }}
-                                />
-                                <button
-                                    onClick={() => baseInputRef.current?.click()}
-                                    className="h-10 px-4 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-sm active:scale-95 transition-all"
-                                >
-                                    <Upload className="w-4 h-4" />
-                                    Importar tabela
-                                </button>
-                                <button
-                                    onClick={() => setIsUploadModalOpen(true)}
-                                    disabled={rows.length === 0}
-                                    className="h-10 px-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 rounded-lg font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-sm active:scale-95 transition-all"
-                                >
-                                    <FileSpreadsheet className="w-4 h-4" />
-                                    Uploads
-                                </button>
-                                <button
-                                    onClick={() => startEdit()}
-                                    className="h-10 px-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-lg font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-sm active:scale-95 transition-all"
-                                >
-                                    <Plus className="w-4 h-4" />
-                                    Adicionar
-                                </button>
-                                <button
-                                    onClick={() => fetchAndApplyCloudRows(true)}
-                                    disabled={isCheckingCloud}
-                                    title="Sincronizar dados com a nuvem"
-                                    className="h-10 px-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 rounded-lg font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-sm active:scale-95 transition-all disabled:opacity-40"
-                                >
-                                    <RefreshCw className={cn("w-4 h-4", isCheckingCloud && "animate-spin")} />
-                                    <span className="hidden sm:inline">Sincronizar Nuvem</span>
-                                </button>
-                                <button
-                                    onClick={() => setIsExportModalOpen(true)}
-                                    disabled={rows.length === 0}
-                                    className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 rounded-lg font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-sm active:scale-95 transition-all"
-                                >
-                                    <FileSpreadsheet className="w-4 h-4" />
-                                    Exportar
-                                </button>
-                            </div>
-                        </header>
+            {menuAberto && (
+                <Sheet title="Tabela da semana" onClose={() => setMenuAberto(false)}>
+                    <ul className="mk-li mk-menu">
+                        <Opcao icon={RefreshCw} nome="Atualizar" texto="Busca a tabela da nuvem" disabled={isCheckingCloud} onClick={() => { setMenuAberto(false); void fetchAndApplyCloudRows(true); }} />
+                        <Opcao icon={CloudUpload} nome="Planilhas da semana" texto="Tabela base, estoque e pendência" onClick={() => { setMenuAberto(false); setIsUploadModalOpen(true); }} />
+                        <Opcao icon={Download} nome="Exportar" texto="Tabela, códigos trocados e pedidos" disabled={rows.length === 0} onClick={() => { setMenuAberto(false); setIsExportModalOpen(true); }} />
+                        <Opcao icon={Smartphone} nome="Atualizar o app" texto="Busca a versão mais nova do sistema" onClick={refreshSystem} />
+                    </ul>
+                    <ul className="mk-li mk-menu"><Opcao apagar icon={RotateCcw} nome="Zerar a semana" texto="Guarda os pedidos no Histórico" disabled={rows.length === 0} onClick={pedirZerar} /></ul>
+                </Sheet>
+            )}
 
-                        <section className="flex-1 flex flex-col min-h-0">
-                            {hasPendingCloudUpdate && (
-                                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 mb-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md shrink-0">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className="w-8 h-8 bg-amber-500/20 text-amber-500 rounded-lg flex items-center justify-center shrink-0">
-                                            <RefreshCw className="w-4 h-4 animate-spin" />
-                                        </div>
-                                        <div>
-                                            <h4 className="text-xs font-black text-amber-900 dark:text-amber-200">
-                                                Novos dados de pendência disponíveis na nuvem!
-                                            </h4>
-                                            <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                                                Foi detectada uma versão atualizada na nuvem. Recarregue para atualizar.
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                                        <button
-                                            onClick={() => fetchAndApplyCloudRows(true)}
-                                            className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg shadow-sm transition-all active:scale-95 flex items-center gap-1.5"
-                                        >
-                                            <RefreshCw className="w-3 h-3" /> Recarregar Tabela
-                                        </button>
-                                        <button
-                                            onClick={() => setHasPendingCloudUpdate(false)}
-                                            className="px-2.5 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors"
-                                        >
-                                            Ignorar
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                            <main className="flex-1 flex flex-col min-h-0">
-                                <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-sm">
-                                    <div className="px-2 py-1.5 border-b border-slate-200 dark:border-slate-800">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                            <div className="flex items-center gap-1.5">
-                                                <div className="relative w-full sm:max-w-xs md:max-w-sm">
-                                                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                                    <input
-                                                        value={query}
-                                                        onChange={(event) => setQuery(event.target.value)}
-                                                        placeholder="Buscar por código ou descrição"
-                                                        className="w-full h-8 pl-8 pr-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-xs outline-none focus:border-indigo-500"
-                                                    />
-                                                </div>
-
-                                                <button
-                                                    onClick={() => setShowFilters(!showFilters)}
-                                                    className={cn(
-                                                        "px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1 h-8",
-                                                        showFilters ? "bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                                    )}
-                                                >
-                                                    <Filter className="w-3.5 h-3.5" /> Filtros
-                                                </button>
-
-                                                {(filterLinha || filterAro || filterFuracao || filterModelo || filterAcabamento || query) && (
-                                                    <button onClick={() => { setFilterLinha(""); setFilterAro(""); setFilterFuracao(""); setFilterModelo(""); setFilterAcabamento(""); setQuery(""); }} className="px-2 py-1 text-[10px] uppercase tracking-wider font-black text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors border border-red-200 dark:border-red-900/40 h-8">
-                                                        Limpar
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-[11px] font-bold text-slate-500">
-                                                    {filteredRows.length} de {rows.length} itens
-                                                </span>
-                                            </div>
-                                        </div>
-                                        {showFilters && (
-                                            <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-1.5 border-t border-slate-100 dark:border-slate-800">
-                                                <select value={filterLinha} onChange={e => setFilterLinha(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer shadow-sm">
-                                                    <option value="">Linhas</option>
-                                                    {uniqueLinhas.map(o => <option key={o} value={o}>Linha {o}</option>)}
-                                                </select>
-
-                                                <select value={filterModelo} onChange={e => setFilterModelo(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer shadow-sm">
-                                                    <option value="">Modelos</option>
-                                                    {uniqueModelos.map(o => <option key={o} value={o}>{o}</option>)}
-                                                </select>
-
-                                                <select value={filterAro} onChange={e => setFilterAro(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer shadow-sm">
-                                                    <option value="">Aros / Talas</option>
-                                                    {uniqueAros.map(o => <option key={o} value={o}>{o}</option>)}
-                                                </select>
-
-                                                <select value={filterFuracao} onChange={e => setFilterFuracao(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer shadow-sm">
-                                                    <option value="">Furações</option>
-                                                    {uniqueFuracoes.map(o => <option key={o} value={o}>{o}</option>)}
-                                                </select>
-
-                                                <select value={filterAcabamento} onChange={e => setFilterAcabamento(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer shadow-sm">
-                                                    <option value="">Acabamentos</option>
-                                                    {uniqueAcabamentos.map(o => <option key={o} value={o}>{o}</option>)}
-                                                </select>
-
-                                                <div className="flex items-center gap-2 ml-auto">
-                                                    <button
-                                                        onClick={() => setFilterFactoryOrders(!filterFactoryOrders)}
-                                                        className={cn(
-                                                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 shadow-sm active:scale-95",
-                                                            filterFactoryOrders
-                                                                ? "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/30 dark:border-emerald-800 dark:text-emerald-400"
-                                                                : "bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                                        )}
-                                                        title="Filtrar apenas itens que têm pedido em alguma fábrica"
-                                                    >
-                                                        <ShoppingCart className="w-3.5 h-3.5" />
-                                                        Com Pedidos
-                                                    </button>
-
-                                                    <button
-                                                        onClick={() => setFilterHasTags(!filterHasTags)}
-                                                        className={cn(
-                                                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 shadow-sm active:scale-95",
-                                                            filterHasTags
-                                                                ? "bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-900/30 dark:border-indigo-800 dark:text-indigo-400"
-                                                                : "bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                                        )}
-                                                    >
-                                                        <Tag className="w-3.5 h-3.5" />
-                                                        Tags
-                                                    </button>
-
-                                                    <button
-                                                        onClick={() => setFilterHasSketch(!filterHasSketch)}
-                                                        className={cn(
-                                                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 shadow-sm active:scale-95",
-                                                            filterHasSketch
-                                                                ? "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-900/30 dark:border-amber-800 dark:text-amber-400"
-                                                                : "bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                                        )}
-                                                    >
-                                                        <PenTool className="w-3.5 h-3.5" />
-                                                        Posts
-                                                    </button>
-
-                                                    <button
-                                                        onClick={() => setFilterHasAudio(!filterHasAudio)}
-                                                        className={cn(
-                                                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 shadow-sm active:scale-95",
-                                                            filterHasAudio
-                                                                ? "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-900/30 dark:border-rose-800 dark:text-rose-400"
-                                                                : "bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                                        )}
-                                                    >
-                                                        <Mic className="w-3.5 h-3.5" />
-                                                        Áudio
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="md:hidden flex-1 overflow-auto bg-slate-50 dark:bg-slate-950 px-3 py-3 space-y-3">
-                                        {filteredRows.length === 0 ? (
-                                            <div className="px-4 py-10 text-center text-sm font-bold text-slate-400">
-                                                Importe a base semanal para começar.
-                                            </div>
-                                        ) : currentPageRows.map((row) => {
-                                            const photoUrl = getWheelPhotoUrl(row.descricao, row.codigo);
-                                            const isExpanded = expandedMobileCode === row.codigo;
-
-                                            return (
-                                                <div key={row.codigo} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setExpandedMobileCode(isExpanded ? null : row.codigo)}
-                                                        className="w-full p-3 flex gap-3 text-left active:bg-slate-50 dark:active:bg-slate-800 transition-colors"
-                                                    >
-                                                        <img
-                                                            src={photoUrl}
-                                                            alt={`Foto ${row.descricao}`}
-                                                            className="w-20 h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-700 bg-white shrink-0"
-                                                        />
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex items-start justify-between gap-2">
-                                                                <div className="min-w-0">
-                                                                    <h3 className="text-base font-black text-slate-900 dark:text-slate-100 leading-tight line-clamp-2">
-                                                                        {row.descricao}
-                                                                    </h3>
-                                                                    <p className="mt-1 text-xs font-mono text-slate-400">{row.codigo}</p>
-                                                                </div>
-                                                                <span className="shrink-0 text-sm font-bold text-slate-600 dark:text-slate-300">
-                                                                    {row.custo ? row.custo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="mt-2 flex items-center justify-between">
-                                                                <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                                                    {isExpanded ? 'Fechar detalhes' : 'Abrir detalhes'}
-                                                                </span>
-                                                                <span className={cn("text-lg leading-none text-slate-500 transition-transform", isExpanded && "rotate-180")}>
-                                                                    ^
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </button>
-
-                                                    <div className="px-3 pb-3">
-                                                        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-                                                            <div className="grid grid-cols-[54px_repeat(4,minmax(0,1fr))] bg-slate-50 dark:bg-slate-950">
-                                                                <div className="border-r border-slate-200 dark:border-slate-800" />
-                                                                {mobileDepots.map((depot) => (
-                                                                    <div key={depot.key} className={cn("h-9 flex items-center justify-center px-1 text-[10px] font-black uppercase text-center border-r last:border-r-0 border-slate-200 dark:border-slate-800", depot.color, depot.text)}>
-                                                                        {depot.shortLabel}
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                            {[
-                                                                { label: 'Est.', color: 'text-blue-600', getValue: (depot: typeof mobileDepots[number]) => getDepotValue(row, depot.key, 'estoque') },
-                                                                { label: 'Pend.', color: 'text-orange-600', getValue: (depot: typeof mobileDepots[number]) => getDepotValue(row, depot.key, 'pendencia') },
-                                                                { label: 'Ped.', color: 'text-emerald-600', getValue: (depot: typeof mobileDepots[number]) => getDepotValue(row, depot.key, 'pedido') }
-                                                            ].map((metric) => (
-                                                                <div key={metric.label} className="grid grid-cols-[54px_repeat(4,minmax(0,1fr))] border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                                                                    <div className="h-9 flex items-center justify-center text-[10px] font-black uppercase text-slate-400 border-r border-slate-200 dark:border-slate-800">
-                                                                        {metric.label}
-                                                                    </div>
-                                                                    {mobileDepots.map((depot) => (
-                                                                        <div key={depot.key} className="h-9 flex items-center justify-center border-r last:border-r-0 border-slate-200 dark:border-slate-800">
-                                                                            <span className={cn("text-base font-black", metric.color)}>
-                                                                                {metric.getValue(depot)}
-                                                                            </span>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-
-                                                    <AnimatePresence initial={false}>
-                                                        {isExpanded && (
-                                                            <motion.div
-                                                                initial={{ height: 0, opacity: 0 }}
-                                                                animate={{ height: 'auto', opacity: 1 }}
-                                                                exit={{ height: 0, opacity: 0 }}
-                                                                className="overflow-hidden border-t border-slate-100 dark:border-slate-800"
-                                                            >
-                                                                {mobileDepots.map((depot) => (
-                                                                    <div key={depot.key} className="grid grid-cols-[92px_1fr_1fr_1fr] min-h-[58px] border-b last:border-b-0 border-slate-100 dark:border-slate-800">
-                                                                        <div className={cn("flex items-center justify-center px-2 text-[11px] font-black uppercase text-center", depot.color, depot.text)}>
-                                                                            {depot.shortLabel}
-                                                                        </div>
-                                                                        <div className="flex flex-col items-center justify-center border-l border-slate-100 dark:border-slate-800">
-                                                                            <span className="text-[10px] font-bold uppercase text-slate-400">Est.</span>
-                                                                            <span className="text-lg font-black text-blue-600">{getDepotValue(row, depot.key, 'estoque')}</span>
-                                                                        </div>
-                                                                        <div className="flex flex-col items-center justify-center border-l border-slate-100 dark:border-slate-800">
-                                                                            <span className="text-[10px] font-bold uppercase text-slate-400">Pend.</span>
-                                                                            <span className="text-lg font-black text-orange-600">{getDepotValue(row, depot.key, 'pendencia')}</span>
-                                                                        </div>
-                                                                        <div className={cn("m-2 rounded-lg border bg-white dark:bg-slate-950 flex items-center justify-center font-black text-base", depot.border, depot.text)}>
-                                                                            {getDepotValue(row, depot.key, 'pedido')}
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                                <div className="p-3 flex items-center gap-2 bg-slate-50 dark:bg-slate-950">
-                                                                    <button
-                                                                        onClick={() => moveRow(row.codigo, 'up')}
-                                                                        disabled={row.ordem === 0}
-                                                                        className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-30 flex items-center justify-center active:scale-95 transition-all"
-                                                                        title="Subir Posição"
-                                                                    >
-                                                                        <ArrowUp className="w-4 h-4" />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => moveRow(row.codigo, 'down')}
-                                                                        disabled={row.ordem === rows.length - 1}
-                                                                        className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 disabled:opacity-30 flex items-center justify-center active:scale-95 transition-all"
-                                                                        title="Descer Posição"
-                                                                    >
-                                                                        <ArrowDown className="w-4 h-4" />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => moveRowToPosition(row.codigo, row.ordem + 1)}
-                                                                        className="h-10 px-3 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center active:scale-95 transition-all"
-                                                                        title="Alterar Posição"
-                                                                    >
-                                                                        <ArrowUpDown className="w-4 h-4" />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => startEdit(row)}
-                                                                        className="flex-1 h-10 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2"
-                                                                    >
-                                                                        <Pencil className="w-4 h-4" />
-                                                                        Editar
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => deleteRow(row.codigo)}
-                                                                        className="h-10 px-4 rounded-lg border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 font-black text-xs uppercase tracking-widest flex items-center justify-center"
-                                                                    >
-                                                                        <Trash2 className="w-4 h-4" />
-                                                                    </button>
-                                                                </div>
-                                                            </motion.div>
-                                                        )}
-                                                    </AnimatePresence>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-
-                                    <div ref={tableContainerRef} className="hidden md:block flex-1 overflow-auto relative">
-                                        <table className="w-full min-w-[1390px] text-[13px] text-left whitespace-nowrap border-separate border-spacing-0">
-                                            <thead className="sticky top-0 z-20 text-[10px] font-black uppercase bg-white dark:bg-slate-900 shadow-sm text-slate-500 dark:text-slate-300">
-                                                <tr className="h-8">
-                                                    <th rowSpan={2} className="sticky left-0 top-0 z-40 px-2 py-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-w-[56px] align-middle">Foto</th>
-                                                    <th rowSpan={2} className="sticky left-[56px] top-0 z-40 px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-w-[250px] lg:min-w-[310px] shadow-[4px_0_8px_-4px_rgba(0,0,0,0.1)] align-middle">Identificação do produto</th>
-                                                    <th rowSpan={2} className="top-0 px-2 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-right min-w-[82px] align-middle bg-white dark:bg-slate-900">Custo</th>
-                                                    {DEPOTS.map((depot) => (
-                                                        <th
-                                                            key={depot.key}
-                                                            className={cn('top-0 px-1.5 py-0 border-r border-slate-200 dark:border-slate-700 text-center tracking-[0.18em] align-middle', DEPOT_STYLES[depot.key].group)}
-                                                            colSpan={3}
-                                                        >
-                                                            <div className="p-1 text-center font-black">{depot.label}</div>
-                                                        </th>
-                                                    ))}
-                                                    <th className="p-1.5 w-16">Ações</th>
-                                                </tr>
-                                                <tr className="h-6 text-[8px] uppercase tracking-widest">
-                                                    {DEPOTS.map((depot) => (
-                                                        <React.Fragment key={depot.key}>
-                                                            <th className={cn('px-1.5 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center', DEPOT_STYLES[depot.key].group)}>Est.</th>
-                                                            <th className={cn('px-1.5 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center', DEPOT_STYLES[depot.key].group)}>Pend.</th>
-                                                            <th className={cn('px-1.5 py-0 border-b border-r border-slate-200 dark:border-slate-700 text-center', DEPOT_STYLES[depot.key].order)}>Pedido</th>
-                                                        </React.Fragment>
-                                                    ))}
-                                                    <th />
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {filteredRows.length === 0 ? (
-                                                    <tr>
-                                                        <td colSpan={16} className="p-10 text-center text-slate-400 font-bold">
-                                                            Importe a base semanal para começar.
-                                                        </td>
-                                                    </tr>
-                                                ) : currentPageRows.map((row, index) => {
-                                                    const isEven = index % 2 === 0;
-                                                    const bgNormal = isEven ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800';
-                                                    const photoUrl = getWheelPhotoUrl(row.descricao, row.codigo);
-                                                    const modelCode = row.descricao.split(' ')[0].toUpperCase();
-
-                                                    return (
-                                                        <tr key={row.codigo} className="border-t border-slate-100 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors group">
-                                                            <td className={cn('sticky left-0 z-10 px-2 py-1 min-w-[56px]', bgNormal)}>
-                                                                <img
-                                                                    src={photoUrl}
-                                                                    alt={`Foto ${modelCode}`}
-                                                                    className="w-12 h-12 rounded object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
-                                                                />
-                                                            </td>
-                                                            <td className={cn('sticky left-[56px] z-[5] px-2 py-1 min-w-[250px] lg:min-w-[310px] border-r border-slate-200 dark:border-slate-700/50 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.1)]', bgNormal)}>
-                                                                <div className="flex flex-col gap-0.5">
-                                                                    <span className="text-slate-700 dark:text-slate-200 font-bold text-[15px] leading-tight">{row.descricao}</span>
-                                                                    <div className="flex items-center gap-1">
-                                                                        <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">{row.codigo}</span>
-                                                                        <span className="px-1 py-0.2 rounded text-[9px] font-mono font-bold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400" title={`Posição #${row.ordem + 1}`}>#{row.ordem + 1}</span>
-                                                                        <span className={cn(
-                                                                            "px-1 py-0.5 rounded text-[8px] font-black uppercase tracking-widest border",
-                                                                            row.fixa === false
-                                                                                ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
-                                                                                : "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-400 dark:border-indigo-800"
-                                                                        )}>
-                                                                            {row.fixa === false ? 'Semanal' : 'Fixa'}
-                                                                        </span>
-                                                                    </div>
-
-                                                                    {/* Tags List */}
-                                                                    {itemTags[row.codigo]?.length > 0 && (
-                                                                        <div className="flex flex-wrap gap-1">
-                                                                            {itemTags[row.codigo].map(tag => (
-                                                                                <span
-                                                                                    key={tag}
-                                                                                    className="px-1.5 py-0.5 text-[9px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 rounded border border-slate-200 dark:border-slate-700 flex items-center shadow-sm"
-                                                                                >
-                                                                                    {tag}
-                                                                                </span>
-                                                                            ))}
-                                                                        </div>
-                                                                    )}
-
-                                                                    {/* Action Hub (Only Read/Preview) */}
-                                                                    {(sketches[row.codigo] || audios[row.codigo]) && (
-                                                                    <div className="flex items-center gap-1 mt-0.5">
-                                                                        {/* Sketch Preview */}
-                                                                        {sketches[row.codigo] && (
-                                                                            <button
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    setActiveSketchItem({ codigo: row.codigo, title: row.descricao });
-                                                                                    setSketchModalOpen(true);
-                                                                                }}
-                                                                                className="w-5 h-5 rounded border border-amber-200 bg-amber-50 overflow-hidden shadow-sm hover:scale-115 transition-all"
-                                                                                title="Ver Post-it"
-                                                                            >
-                                                                                <img src={sketches[row.codigo]} alt="Rascunho" className="w-full h-full object-contain" />
-                                                                            </button>
-                                                                        )}
-
-                                                                        {/* Audio Preview */}
-                                                                        {audios[row.codigo] && (
-                                                                            <button
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    setActiveAudioItem({ codigo: row.codigo, title: row.descricao });
-                                                                                    setAudioPlayerOpen(true);
-                                                                                }}
-                                                                                className="p-0.5 rounded-full bg-rose-50 dark:bg-rose-900/30 text-rose-500 hover:bg-rose-100 hover:scale-115 transition-all border border-rose-100 dark:border-rose-800 shadow-sm"
-                                                                                title="Ouvir Nota de Voz"
-                                                                            >
-                                                                                <Volume2 className="w-2.5 h-2.5" />
-                                                                            </button>
-                                                                        )}
-                                                                    </div>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-                                                            <td className={cn('px-2 py-1 text-right font-semibold text-slate-500 text-xs', bgNormal)}>
-                                                                {row.custo ? row.custo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-'}
-                                                            </td>
-                                                            {DEPOTS.map((depot) => (
-                                                                <React.Fragment key={depot.key}>
-                                                                    <td className={cn('px-1.5 py-1 text-center font-bold text-slate-500 text-[15px]', DEPOT_STYLES[depot.key].body)}>{row[`estoque_${depot.key}`] || 0}</td>
-                                                                    <td className={cn('px-1.5 py-1 text-center text-slate-400 text-[15px]', DEPOT_STYLES[depot.key].body)}>{row[`pendencia_${depot.key}`] || 0}</td>
-                                                                    <td className={cn('px-1.5 py-1 text-center border-x border-slate-200 dark:border-slate-700 font-black text-red-600 dark:text-red-400', DEPOT_STYLES[depot.key].body)}>
-                                                                        <div className="flex items-center justify-center mx-auto w-12 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-600 rounded-md py-0.5 shadow-sm">
-                                                                            <span className="text-[17px]">{row[`pedido_${depot.key}`] || 0}</span>
-                                                                        </div>
-                                                                    </td>
-                                                                </React.Fragment>
-                                                            ))}
-                                                            <td className={cn('p-1', bgNormal)}>
-                                                                <div className="flex items-center justify-center gap-0.5">
-                                                                    <button
-                                                                        onClick={() => moveRow(row.codigo, 'up')}
-                                                                        disabled={row.ordem === 0}
-                                                                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-20 transition-colors"
-                                                                        title="Mover para cima"
-                                                                    >
-                                                                        <ArrowUp className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => moveRow(row.codigo, 'down')}
-                                                                        disabled={row.ordem === rows.length - 1}
-                                                                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-20 transition-colors"
-                                                                        title="Mover para baixo"
-                                                                    >
-                                                                        <ArrowDown className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => moveRowToPosition(row.codigo, row.ordem + 1)}
-                                                                        className="p-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 transition-colors"
-                                                                        title="Alterar posição exata..."
-                                                                    >
-                                                                        <ArrowUpDown className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                    <button onClick={() => startEdit(row)} className="p-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600" title="Editar">
-                                                                        <Pencil className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                    <button onClick={() => deleteRow(row.codigo)} className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600" title="Apagar">
-                                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                                    </button>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    <div className="flex-none border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 z-20 shadow-[0_-8px_15px_-3px_rgba(0,0,0,0.1)]">
-                                        <div className="md:hidden p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-                                            <div className="grid grid-cols-4 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                                                {mobileDepots.map((depot) => (
-                                                    <div key={depot.key} className="border-r last:border-r-0 border-slate-200 dark:border-slate-800">
-                                                        <div className={cn("h-10 flex items-center justify-center px-1 text-[10px] font-black uppercase text-center", depot.color, depot.text)}>
-                                                            {depot.shortLabel}
-                                                        </div>
-                                                        <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-950">
-                                                            <div className="py-2 text-center">
-                                                                <span className="block text-[9px] font-bold uppercase text-slate-400">Est.</span>
-                                                                <span className="text-xs font-black text-slate-800 dark:text-slate-100">{totals[depot.key].estoque}</span>
-                                                            </div>
-                                                            <div className="py-2 text-center">
-                                                                <span className="block text-[9px] font-bold uppercase text-slate-400">Pend.</span>
-                                                                <span className="text-xs font-black text-orange-600">{totals[depot.key].pendencia}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <button
-                                                onClick={clearVariableValues}
-                                                disabled={rows.length === 0}
-                                                className="mt-3 w-full h-10 bg-white dark:bg-slate-950 border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 disabled:opacity-40 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all"
-                                            >
-                                                <RotateCcw className="w-4 h-4" />
-                                                Zerar Valores
-                                            </button>
-                                        </div>
-
-                                        <div className="hidden md:flex px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 overflow-x-auto items-center justify-between gap-4">
-                                            <div className="flex items-center justify-start gap-4 min-w-max">
-                                                {DEPOTS.map((depot) => (
-                                                    <div key={depot.key} className="flex items-center gap-2 border-r last:border-r-0 border-slate-200 dark:border-slate-700 pr-4 last:pr-0">
-                                                        <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">{depot.label}</span>
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="flex items-baseline gap-1">
-                                                                <span className="text-[9px] text-slate-500 uppercase">Est</span>
-                                                                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{totals[depot.key].estoque}</span>
-                                                            </div>
-                                                            <div className="flex items-baseline gap-1">
-                                                                <span className="text-[9px] text-slate-500 uppercase">Pnd</span>
-                                                                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{totals[depot.key].pendencia}</span>
-                                                            </div>
-                                                            <div className="flex items-baseline gap-1 bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
-                                                                <span className="text-[9px] text-amber-700 dark:text-amber-400 font-bold uppercase">Ped</span>
-                                                                <span className="text-sm font-black text-amber-800 dark:text-amber-300">{totals[depot.key].pedido}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <button
-                                                onClick={clearVariableValues}
-                                                disabled={rows.length === 0}
-                                                className="shrink-0 h-9 px-3 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-40 rounded-lg font-black text-[11px] uppercase tracking-widest flex items-center gap-2 shadow-sm active:scale-95 transition-all"
-                                            >
-                                                <RotateCcw className="w-4 h-4" />
-                                                Zerar Valores
-                                            </button>
-                                        </div>
-
-                                        <div className="px-3 py-1.5 flex flex-col sm:flex-row items-center justify-between gap-2 bg-white dark:bg-slate-900">
-                                            <div className="flex items-center gap-4">
-                                                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                                    Mostrando {firstVisibleItem} - {lastVisibleItem} de {filteredRows.length} rodas
-                                                </span>
-                                            </div>
-                                            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700 shadow-sm">
-                                                <button
-                                                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                                                    disabled={currentPage === 1}
-                                                    className="px-3 py-1 text-sm font-semibold rounded cursor-pointer transition-colors text-slate-600 dark:text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600"
-                                                >
-                                                    Anterior
-                                                </button>
-                                                <div className="text-sm font-black text-amber-600 dark:text-amber-500 px-3 py-0.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded shadow-inner">
-                                                    {currentPage} <span className="text-slate-400 font-medium">/ {totalPages}</span>
-                                                </div>
-                                                <button
-                                                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                                                    disabled={currentPage === totalPages}
-                                                    className="px-3 py-1 text-sm font-semibold rounded cursor-pointer transition-colors text-slate-600 dark:text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600"
-                                                >
-                                                    Próximo
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </main>
-                        </section>
+            {showFilters && (
+                <Sheet title="Filtros" onClose={() => setShowFilters(false)}>
+                    <div className="mk-two">
+                        {listas.map(([nome, atual, mudar, opcoes]) => (
+                            <label key={nome} className={cn('mk-pick', atual && 'mk-sel')}>
+                                <span aria-hidden="true">{atual || nome}</span><ChevronDown size={18} aria-hidden="true" />
+                                <select aria-label={nome} value={atual} onChange={e => mudar(e.target.value)}><option value="">{nome}: todos</option>{opcoes.map(o => <option key={o} value={o}>{o}</option>)}</select>
+                            </label>
+                        ))}
                     </div>
-                </div>
+                    <h3>Mostrar só</h3>
+                    <Marcas nome="Mostrar só" itens={anotacoes.map(([nome, on]) => ({ id: nome, nome, on }))} onToggle={id => { const a = anotacoes.find(x => x[0] === id)!; a[2](!a[1]); }} />
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className="mk-line" onClick={limparFiltros}>Limpar</button>
+                        <button type="button" className="mk-go" onClick={() => setShowFilters(false)}>Ver {rodas(filteredRows.length)}</button>
+                    </div>
+                </Sheet>
             )}
 
-            {importReport && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100">
-                                    Resultado do upload
-                                </h2>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    {importReport.label}
-                                </p>
-                            </div>
-                            <button onClick={cancelPendingUpload} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="p-5">
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Total lido</div>
-                                    <div className="mt-2 text-2xl font-black text-slate-800 dark:text-slate-100">{formatNumber(importReport.totalLido)}</div>
-                                </div>
-                                <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">Quantidade importada</div>
-                                    <div className="mt-2 text-4xl font-black text-emerald-700 dark:text-emerald-300 leading-none">{formatNumber(importReport.quantidadeImportada)}</div>
-                                    <div className="mt-2 inline-flex items-center rounded bg-white/80 dark:bg-slate-950/50 px-2 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
-                                        {formatNumber(importReport.totalImportado)} códigos
-                                    </div>
-                                </div>
-                                <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-red-600 dark:text-red-400">Não encontrados</div>
-                                    <div className="mt-2 text-2xl font-black text-red-700 dark:text-red-300">{formatNumber(importReport.missingItems.length)}</div>
-                                    <div className="text-[10px] font-bold text-red-600 dark:text-red-400">Qtd {formatNumber(importReport.quantidadeNaoImportada)}</div>
-                                </div>
-                                <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">Status</div>
-                                    <div className="mt-2 text-sm font-black text-amber-700 dark:text-amber-300">
-                                        {importReport.missingItems.length > 0 ? 'Revisar lista' : 'Tudo importado'}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="mt-5">
-                                <div className="mb-2 flex items-center justify-between gap-3">
-                                    <h3 className="text-sm font-black uppercase tracking-widest text-slate-700 dark:text-slate-200">
-                                        Itens não importados
-                                    </h3>
-                                    <span className="text-xs font-bold text-slate-400">
-                                        {importReport.missingItems.length} itens
-                                    </span>
-                                </div>
-
-                                {importReport.missingItems.length === 0 ? (
-                                    <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 p-6 text-center text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                                        Todos os códigos do arquivo foram encontrados na tabela.
-                                    </div>
-                                ) : (
-                                    <div className="max-h-80 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
-                                        <table className="w-full text-sm">
-                                            <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-300">
-                                                <tr>
-                                                    <th className="p-3 text-left w-44">Código</th>
-                                                    <th className="p-3 text-left">Descrição</th>
-                                                    <th className="p-3 text-right w-32">Quantidade</th>
-                                                    <th className="p-3 text-left w-64">Nosso código</th>
-                                                    <th className="p-3 text-center w-32">Ação</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {importReport.missingItems.map((item) => (
-                                                    <tr key={item.codigo} className="border-t border-slate-100 dark:border-slate-800">
-                                                        <td className="p-3 font-mono font-bold text-slate-700 dark:text-slate-200">{item.codigo}</td>
-                                                        <td className="p-3 font-semibold text-slate-600 dark:text-slate-300">{item.descricao}</td>
-                                                        <td className="p-3 text-right font-black text-red-600 dark:text-red-400">{formatNumber(item.quantidade)}</td>
-                                                        <td className="p-3">
-                                                            <button
-                                                                onClick={() => {
-                                                                    setLinkTargetItem(item);
-                                                                    setLinkSearch(item.descricao === '-' ? '' : item.descricao);
-                                                                }}
-                                                                className="w-full h-9 px-3 flex items-center justify-center gap-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/30 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-indigo-600 dark:text-indigo-400 transition-colors shadow-sm"
-                                                            >
-                                                                <Search className="w-3.5 h-3.5" />
-                                                                {linkDrafts[item.codigo]
-                                                                    ? `Vinculado: ${linkDrafts[item.codigo]}`
-                                                                    : `Vincular código (${linkSuggestionCounts[item.codigo] || 0})`}
-                                                            </button>
-                                                        </td>
-                                                        <td className="p-3 text-center">
-                                                            <button
-                                                                onClick={() => setAddTargetItem(item)}
-                                                                className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-widest"
-                                                            >
-                                                                Adicionar
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="mt-4 flex justify-end gap-2">
-                                <button
-                                    onClick={cancelPendingUpload}
-                                    className="h-11 px-4 rounded-lg font-black text-xs uppercase tracking-widest text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                                >
-                                    Cancelar upload
-                                </button>
-                                <button
-                                    onClick={confirmPendingUpload}
-                                    className="h-11 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-black text-xs uppercase tracking-widest"
-                                >
-                                    Confirmar upload
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
+            {rodaDaVez && (
+                <Sheet title="Roda da tabela" onClose={() => setRodaAberta(null)}>
+                    <div className="mk-who"><Thumb descricao={rodaDaVez.descricao} codigo={rodaDaVez.codigo} /><div><b>{rodaDaVez.descricao}</b><span className="mk-cod">{rodaDaVez.codigo}</span></div></div>
+                    {acoes(rodaDaVez)}
+                </Sheet>
             )}
 
-            {resetUploadSlot && (
-                <div className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-lg font-black text-slate-800 dark:text-slate-100">
-                                    Refazer upload
-                                </h2>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    Isso vai limpar os valores de {resetUploadSlot.label} e liberar o card para um novo arquivo.
-                                </p>
-                            </div>
-                            <button onClick={() => setResetUploadSlot(null)} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-                        <div className="p-5 flex justify-end gap-2">
-                            <button
-                                onClick={() => setResetUploadSlot(null)}
-                                className="h-11 px-4 rounded-lg font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                onClick={confirmResetUpload}
-                                className="h-11 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-widest"
-                            >
-                                Limpar e refazer
-                            </button>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-
-            {addTargetItem && (
-                <div className="fixed inset-0 z-[68] flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
-                            <div>
-                                <h2 className="text-lg font-black text-slate-800 dark:text-slate-100">
-                                    Adicionar à tabela
-                                </h2>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    Confirme apenas se esse item realmente deve entrar na tabela.
-                                </p>
-                            </div>
-                            <button onClick={() => setAddTargetItem(null)} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="p-5 space-y-4">
-                            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
-                                Ao clicar em adicionar, este item será incluído na prévia da tabela como roda semanal com a quantidade deste upload. Depois, ao clicar em <strong>Confirmar upload</strong>, ele será salvo na lista principal e poderá ser usado nos próximos uploads.
-                            </div>
-
-                            <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                                <div className="grid grid-cols-[120px_1fr] border-b border-slate-200 dark:border-slate-800">
-                                    <div className="p-3 bg-slate-50 dark:bg-slate-950 text-[10px] font-black uppercase tracking-widest text-slate-500">Código</div>
-                                    <div className="p-3 font-mono font-bold text-slate-800 dark:text-slate-100">{addTargetItem.codigo}</div>
-                                </div>
-                                <div className="grid grid-cols-[120px_1fr] border-b border-slate-200 dark:border-slate-800">
-                                    <div className="p-3 bg-slate-50 dark:bg-slate-950 text-[10px] font-black uppercase tracking-widest text-slate-500">Descrição</div>
-                                    <div className="p-3 font-semibold text-slate-700 dark:text-slate-200">{addTargetItem.descricao}</div>
-                                </div>
-                                <div className="grid grid-cols-[120px_1fr]">
-                                    <div className="p-3 bg-slate-50 dark:bg-slate-950 text-[10px] font-black uppercase tracking-widest text-slate-500">Quantidade</div>
-                                    <div className="p-3 font-black text-emerald-700 dark:text-emerald-300">{formatNumber(addTargetItem.quantidade)}</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="p-5 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-                            <button
-                                onClick={() => setAddTargetItem(null)}
-                                className="h-11 px-4 rounded-lg font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                onClick={() => addMissingItemToFixedList(addTargetItem)}
-                                className="h-11 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-widest"
-                            >
-                                Adicionar à tabela
-                            </button>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-
-            {linkTargetItem && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100">
-                                    Vincular código
-                                </h2>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    {linkTargetItem.codigo} - {linkTargetItem.descricao}
-                                </p>
-                            </div>
-                            <button onClick={() => setLinkTargetItem(null)} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="p-5">
-                            <div className="relative">
-                                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                <input
-                                    autoFocus
-                                    value={linkSearch}
-                                    onChange={(event) => setLinkSearch(event.target.value)}
-                                    placeholder="Buscar pela descrição da tabela"
-                                    className="w-full h-11 pl-9 pr-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm outline-none focus:border-indigo-500"
-                                />
-                            </div>
-
-                            <div className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
-                                <table className="w-full text-sm">
-                                    <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-[10px] uppercase tracking-widest text-slate-500 dark:text-slate-300">
-                                        <tr>
-                                            <th className="p-3 text-left w-44">Código</th>
-                                            <th className="p-3 text-left">Descrição</th>
-                                            <th className="p-3 text-center w-32">Ação</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {linkSearchResults.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={3} className="p-8 text-center text-slate-400 font-bold">
-                                                    Nenhum item encontrado.
-                                                </td>
-                                            </tr>
-                                        ) : linkSearchResults.map((row) => (
-                                            <tr key={row.codigo} className="border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                                                <td className="p-3 font-mono font-bold text-slate-700 dark:text-slate-200">{row.codigo}</td>
-                                                <td className="p-3 font-semibold text-slate-600 dark:text-slate-300">{row.descricao}</td>
-                                                <td className="p-3 text-center">
-                                                    <button
-                                                        onClick={() => linkMissingItemToExistingCode(linkTargetItem, row.codigo)}
-                                                        disabled={isLinkingCode}
-                                                        className="h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black uppercase tracking-widest disabled:cursor-wait disabled:opacity-60"
-                                                    >
-                                                        Usar
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-
-            {isLinkingCode && (
-                <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/70 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.94, y: 12 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.96, y: 8 }}
-                        className="w-full max-w-sm rounded-lg border border-indigo-200 bg-white p-6 text-center shadow-2xl dark:border-indigo-900 dark:bg-slate-900"
-                    >
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
-                            <Loader2 className="h-7 w-7 animate-spin" />
-                        </div>
-                        <h3 className="mt-4 text-lg font-black text-slate-800 dark:text-slate-100">
-                            Vinculando código
-                        </h3>
-                        <p className="mt-2 text-sm font-semibold text-slate-500 dark:text-slate-400">
-                            Aplicando a sugestão, salvando o código original e atualizando a prévia do upload.
-                        </p>
-                    </motion.div>
-                </div>
+            {mover && (
+                <Sheet title="Mudar de posição" onClose={() => setMover(null)}>
+                    <form onSubmit={e => { e.preventDefault(); confirmarMover(); }}>
+                        <p className="mk-hint">{rows.find(r => r.codigo === mover.codigo)?.descricao}</p>
+                        <Campo nome={`Posição, de 1 a ${rows.length}`} icon={Hash} type="number" inputMode="numeric" min={1} max={rows.length} autoFocus value={mover.pos} onChange={pos => setMover({ ...mover, pos })} onFocus={e => e.target.select()} />
+                        <button type="submit" className="mk-go"><Check size={20} />Mudar</button>
+                    </form>
+                </Sheet>
             )}
 
             {isUploadModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-6 flex items-start justify-between gap-4">
-                            <div className="flex items-start gap-4">
-                                <div className="w-14 h-14 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 flex items-center justify-center text-indigo-600 dark:text-indigo-300">
-                                    <Upload className="w-7 h-7" />
-                                </div>
-                                <div>
-                                    <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">
-                                        Upload das tabelas
-                                    </h2>
-                                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                                        Envie os arquivos de estoque e pendência por filial quando precisar atualizar a base.
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => {
-                                    if (Object.keys(uploadSummaries).length > 0) {
-                                        setShowUnsyncedWarning(true);
-                                    } else {
-                                        setIsUploadModalOpen(false);
-                                    }
-                                }}
-                                className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="px-6 pb-6">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                {UPLOAD_SLOTS.map((slot) => {
-                                    const key = getUploadKey(slot);
-                                    const summary = uploadSummaries[key];
-                                    const isStock = slot.metric === 'estoque';
-                                    const accent = isStock
-                                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-900'
-                                        : 'bg-indigo-50 text-indigo-600 border-indigo-100 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-900';
-
-                                    return (
-                                        <label
-                                            key={key}
-                                            className={cn(
-                                                'group flex items-center gap-4 p-4 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer transition-all bg-white dark:bg-slate-950/30 shadow-sm',
-                                                rows.length === 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md',
-                                                summary && 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20'
-                                            )}
-                                        >
-                                            <div className={cn('w-12 h-12 rounded-lg border flex items-center justify-center shrink-0', accent)}>
-                                                <FileSpreadsheet className="w-6 h-6" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="text-sm font-black text-slate-800 dark:text-slate-100">{slot.label}</div>
-                                                    {summary && (
-                                                        <span className="rounded bg-emerald-600 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-white">
-                                                            Feito
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 truncate">{summary?.fileName || lastUploads[key] || 'Nenhum arquivo'}</div>
-                                                {summary && (
-                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
-                                                            Qtd {formatNumber(summary.quantidadeTotal)}
-                                                        </span>
-                                                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                                                            {formatNumber(summary.totalItens)} itens
-                                                        </span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {summary ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={(event) => {
-                                                        event.preventDefault();
-                                                        event.stopPropagation();
-                                                        setResetUploadSlot(slot);
-                                                    }}
-                                                    className="h-10 px-3 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-[10px] font-black uppercase tracking-widest hover:bg-red-50 dark:hover:bg-red-950/30"
-                                                >
-                                                    Refazer
-                                                </button>
-                                            ) : (
-                                                <div className="w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200 transition-colors">
-                                                    <Upload className="w-4 h-4" />
-                                                </div>
-                                            )}
-                                            <input
-                                                type="file"
-                                                accept=".xlsx,.xls,.xlsm,.csv"
-                                                disabled={rows.length === 0 || Boolean(summary)}
-                                                className="hidden"
-                                                onChange={(event) => {
-                                                    const file = event.target.files?.[0];
-                                                    if (file) importMetricFile(file, slot);
-                                                    event.currentTarget.value = '';
-                                                }}
-                                            />
+                <Sheet title="Planilhas da semana" className="mk-tall" onClose={fecharPlanilhas}>
+                    {naoEnviou && <div className="mk-note mk-yel"><TriangleAlert size={22} /><div>Falta mandar para a nuvem<small>Os outros ainda veem o estoque antigo</small></div></div>}
+                    <ul className="mk-li mk-menu"><Opcao icon={FileSpreadsheet} nome="Tabela base" texto={rows.length ? `${rodas(rows.length)} na tabela. Toque para importar outra` : 'Comece por aqui'} onClick={() => baseInputRef.current?.click()} /></ul>
+                    <div className={cn('mk-us', rows.length === 0 && 'mk-off')}>
+                        <span /><small>Estoque</small><small>Pendência</small>
+                        {DEPOTS.map(d => (
+                            <React.Fragment key={d.key}>
+                                <b className={corDe(d.key)}>{DEPOT_NOMES[d.key]}</b>
+                                {UPLOAD_SLOTS.filter(slot => slot.depot === d.key).map(slot => {
+                                    const key = getUploadKey(slot), feito = uploadSummaries[key];
+                                    return feito ? (
+                                        <button key={key} type="button" className="mk-ok2" title={feito.fileName} aria-label={`${slot.label} enviado, ${num(feito.quantidadeTotal)}. Refazer`}
+                                            onClick={() => pedir(`Refazer ${slot.label}?`, `Os valores de ${feito.fileName} (${num(feito.totalItens)} códigos, ${rodas(feito.quantidadeTotal)}) são zerados para você enviar outra planilha.`, 'Zerar e refazer', () => refazerPlanilha(slot))}>
+                                            <Check size={18} strokeWidth={3} /><span>{num(feito.quantidadeTotal)}<small>refazer</small></span>
+                                        </button>
+                                    ) : (
+                                        <label key={key} className="mk-arq"><Upload size={19} />Enviar
+                                            <input type="file" accept={PLANILHAS} aria-label={`Enviar ${slot.label}`} disabled={rows.length === 0} onChange={lerArquivo(file => importMetricFile(file, slot))} />
                                         </label>
                                     );
                                 })}
-                            </div>
+                            </React.Fragment>
+                        ))}
+                    </div>
+                    <p className="mk-hint">Excel ou CSV com o código e a quantidade. Você confere antes de salvar.</p>
+                    <div className="mk-stack">
+                        <button type="button" className="mk-go" onClick={mandar} disabled={rows.length === 0 || isSyncingCloud}>{isSyncingCloud ? <Loader2 size={20} className="animate-spin" /> : <CloudUpload size={21} />}Mandar para a nuvem</button>
+                        <button type="button" className="mk-line mk-del" onClick={pedirZerar} disabled={rows.length === 0}><RotateCcw size={19} />Zerar a semana</button>
+                    </div>
+                </Sheet>
+            )}
 
-                            <div className="mt-5 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/20 p-4 flex gap-3">
-                                <Info className="w-5 h-5 text-indigo-600 dark:text-indigo-300 shrink-0 mt-0.5" />
-                                <div>
-                                    <div className="text-sm font-black text-indigo-800 dark:text-indigo-200">Dica</div>
-                                    <p className="mt-1 text-xs leading-relaxed text-indigo-700 dark:text-indigo-300">
-                                        Use arquivos CSV ou Excel com coluna de código como Produto e coluna de quantidade. Após selecionar um arquivo, revise a prévia antes de confirmar o upload.
-                                    </p>
-                                </div>
-                            </div>
+            {importReport && (
+                <Sheet title="Conferir a planilha" className="mk-tall">
+                    <p className="mk-hint">{importReport.label}, {importReport.fileName}</p>
+                    <div className="mk-tri">
+                        <div><strong>{num(importReport.totalLido)}</strong><small>códigos lidos</small></div>
+                        <div><strong>{num(importReport.totalImportado)}</strong><small>entram, {rodas(importReport.quantidadeImportada)}</small></div>
+                        <div className={importReport.missingItems.length ? 'mk-amb' : ''}><strong>{num(importReport.missingItems.length)}</strong><small>sem roda, {num(importReport.quantidadeNaoImportada)} un.</small></div>
+                    </div>
+                    {importReport.missingItems.length === 0 ? <p className="mk-cer" style={{ margin: '0 4px 12px' }}><Check size={18} strokeWidth={3} />Todos os códigos estão na tabela</p> : (
+                        <ul className="mk-li">
+                            {importReport.missingItems.map(item => {
+                                const s = sugestoes[item.codigo];
+                                return (
+                                    <li key={item.codigo} className="mk-rev">
+                                        <div><div className="mk-rd"><b>{item.descricao === '-' ? 'Sem descrição' : item.descricao}</b><span className="mk-cod">{item.codigo}</span></div><strong className="mk-qtd">{num(item.quantidade)}</strong></div>
+                                        {s?.unica && (
+                                            <button type="button" className="mk-lig" disabled={isLinkingCode} onClick={() => linkMissingItemToExistingCode(item, s.unica!.codigo)}>
+                                                <Thumb descricao={s.unica.descricao} codigo={s.unica.codigo} /><div className="mk-rd"><small>Parece esta. Toque para vincular</small><b>{s.unica.descricao}</b></div><Check size={20} strokeWidth={3} />
+                                            </button>
+                                        )}
+                                        <div className="mk-two" style={{ margin: '8px 0 0' }}>
+                                            <button type="button" className="mk-line" disabled={isLinkingCode} onClick={() => { setLinkTargetItem(item); setLinkSearch(item.descricao === '-' ? '' : item.descricao); }}><Link size={18} />Vincular{s && s.n > 1 && ` (${s.n})`}</button>
+                                            <button type="button" className="mk-line" onClick={() => setAddTargetItem(item)}><Plus size={19} />Adicionar</button>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className="mk-line" onClick={cancelPendingUpload}>Cancelar</button>
+                        <button type="button" className="mk-go" onClick={confirmPendingUpload}>Salvar {num(importReport.totalImportado)} códigos</button>
+                    </div>
+                </Sheet>
+            )}
 
-                            <div className="mt-6 flex justify-between gap-3">
-                                <button
-                                    onClick={() => {
-                                        if (Object.keys(uploadSummaries).length > 0) {
-                                            setShowUnsyncedWarning(true);
-                                        } else {
-                                            setIsUploadModalOpen(false);
-                                        }
-                                    }}
-                                    className="h-11 px-5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-black text-xs uppercase tracking-widest hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setShowSyncConfirm(true);
-                                    }}
-                                    disabled={rows.length === 0 || isSyncingCloud}
-                                    className="h-11 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-widest flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50"
-                                >
-                                    {isSyncingCloud ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />}
-                                    {isSyncingCloud ? 'Sincronizando...' : 'Sincronizar com a Nuvem'}
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
+            {linkTargetItem && (
+                <Sheet title="Qual é esta roda?" className="mk-tall" onClose={() => { if (!isLinkingCode) setLinkTargetItem(null); }}>
+                    <p className="mk-hint">Na planilha: {linkTargetItem.descricao === '-' ? '' : linkTargetItem.descricao}<span className="mk-cod">{linkTargetItem.codigo}</span></p>
+                    <Busca value={linkSearch} onChange={setLinkSearch} dica="Código ou descrição da tabela" autoFocus />
+                    {linkSearchResults.length === 0 ? <Vazio icon={SearchX} titulo="Nenhuma roda encontrada" texto="Procure só pelo modelo e pelo aro." /> : (
+                        <ul className="mk-li">{linkSearchResults.map(row => (
+                            <li key={row.codigo}><button type="button" className="mk-pickrow" disabled={isLinkingCode} onClick={() => linkMissingItemToExistingCode(linkTargetItem, row.codigo)}>
+                                <Thumb descricao={row.descricao} codigo={row.codigo} /><span className="mk-rd"><b>{row.descricao}</b><span className="mk-cod">{row.codigo}</span></span>
+                                <span className="mk-tag" style={{ margin: 0 }}>{isLinkingCode ? <Loader2 size={18} className="animate-spin" /> : 'Usar'}</span>
+                            </button></li>
+                        ))}</ul>
+                    )}
+                </Sheet>
+            )}
+
+            {addTargetItem && (
+                <Sheet title="Adicionar à tabela?" onClose={() => setAddTargetItem(null)}>
+                    <div className="mk-who"><Thumb descricao={addTargetItem.descricao} codigo={addTargetItem.codigo} /><div><b>{addTargetItem.descricao}</b><span className="mk-cod">{addTargetItem.codigo}</span></div><strong className="mk-qtd">{num(addTargetItem.quantidade)}</strong></div>
+                    <p className="mk-hint">Entra como roda semanal, com esta quantidade, quando você salvar a planilha.</p>
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className="mk-line" onClick={() => setAddTargetItem(null)}>Voltar</button>
+                        <button type="button" className="mk-go" onClick={() => addMissingItemToFixedList(addTargetItem)}><Plus size={20} />Adicionar</button>
+                    </div>
+                </Sheet>
             )}
 
             {isExportModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 bg-slate-50 dark:bg-slate-950/50">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                                    <FileSpreadsheet className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <h2 className="text-xl font-black text-slate-800 dark:text-slate-100">
-                                        Exportar Dados
-                                    </h2>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                        Escolha o formato e o tipo de dados que deseja baixar
-                                    </p>
-                                </div>
-                            </div>
-                            <button onClick={() => setIsExportModalOpen(false)} className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 transition-colors">
-                                <X className="w-5 h-5" />
+                <Sheet title="Exportar" onClose={() => setIsExportModalOpen(false)}>
+                    <h3>Tabelas</h3>
+                    <ul className="mk-li mk-menu">
+                        <Opcao icon={Printer} nome="Para imprimir" texto="Pedidos em branco, para preencher" onClick={() => handleExportRequest(() => exportCompleteTable(true), 'Tabela para Impressão')} />
+                        <Opcao icon={Table2} nome="Completa" texto="Estoque, pendência e pedidos" onClick={() => handleExportRequest(() => exportCompleteTable(false), 'Tabela Completa')} />
+                        <Opcao icon={GitCompareArrows} nome="Códigos trocados" texto="Conferir os que geraram pedido" n={crossVerificationItems.length} onClick={() => { setPendingExport(null); setIsExportModalOpen(false); setIsCrossVerificationModalOpen(true); }} />
+                    </ul>
+                    <h3>Pedidos por fábrica</h3>
+                    <div className="mk-fab4">
+                        {DEPOTS.map(d => (
+                            <button key={d.key} type="button" className={corDe(d.key)} onClick={() => handleExportRequest(() => exportFactoryOrders(d.key, DEPOT_NOMES[d.key]), `Pedidos ${DEPOT_NOMES[d.key]}`)}>
+                                {DEPOT_NOMES[d.key]}<small>{rodas(totals[d.key].pedido)}</small><Download size={19} />
                             </button>
-                        </div>
-
-                        <div className="p-6">
-                            <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Tabelas</h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-                                <button
-                                    onClick={() => handleExportRequest(() => exportCompleteTable(true), 'Tabela para Impressão')}
-                                    className="cursor-pointer text-left group flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:shadow-sm transition-all active:scale-[0.99]"
-                                >
-                                    <div className="flex items-center gap-4 min-w-0">
-                                        <div className="w-11 h-11 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors">
-                                            <Printer className="w-5 h-5" />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <h4 className="font-bold text-slate-800 dark:text-slate-100 transition-colors">Tabela para impressão</h4>
-                                            <p className="text-sm text-slate-500">Pedidos em branco para preenchimento manual.</p>
-                                        </div>
-                                    </div>
-                                    <div className="shrink-0 w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                                        <Download className="w-4 h-4" />
-                                    </div>
-                                </button>
-
-                                <button
-                                    onClick={() => handleExportRequest(() => exportCompleteTable(false), 'Tabela Completa')}
-                                    className="cursor-pointer text-left group flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:shadow-sm transition-all active:scale-[0.99]"
-                                >
-                                    <div className="flex items-center gap-4 min-w-0">
-                                        <div className="w-11 h-11 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors">
-                                            <Database className="w-5 h-5" />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <h4 className="font-bold text-slate-800 dark:text-slate-100 transition-colors">Tabela completa</h4>
-                                            <p className="text-sm text-slate-500">Tabela com estoques, pendências e pedidos preenchidos.</p>
-                                        </div>
-                                    </div>
-                                    <div className="shrink-0 w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                                        <Download className="w-4 h-4" />
-                                    </div>
-                                </button>
-                            </div>
-
-                            <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Verificação Cruzada</h3>
-                            <div className="mb-8">
-                                <button
-                                    onClick={() => {
-                                        setPendingExport(null);
-                                        setIsExportModalOpen(false);
-                                        setIsCrossVerificationModalOpen(true);
-                                    }}
-                                    className="w-full cursor-pointer text-left group flex items-center justify-between gap-4 p-4 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100/60 dark:hover:bg-indigo-900/40 hover:border-indigo-300 transition-all active:scale-[0.99] shadow-sm"
-                                >
-                                    <div className="flex items-center gap-4 min-w-0">
-                                        <div className="w-11 h-11 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
-                                            <RefreshCw className="w-5 h-5" />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <h4 className="font-bold text-indigo-950 dark:text-indigo-100">Verificação Cruzada de Pedidos</h4>
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-indigo-600 text-white">
-                                                    {crossVerificationItems.length} {crossVerificationItems.length === 1 ? 'item' : 'itens'}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                                Conferir códigos trocados/mapeados que geraram pedidos na fábrica nesta pendência.
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="shrink-0 h-9 px-3 rounded-lg bg-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
-                                        Conferir
-                                        <ArrowRight className="w-3.5 h-3.5" />
-                                    </div>
-                                </button>
-                            </div>
-
-                            <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Pedidos</h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <button
-                                    onClick={() => handleExportRequest(() => exportFactoryOrders('pr', 'MK'), 'Pedidos MK')}
-                                    className="cursor-pointer group flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:shadow-sm transition-all text-left active:scale-[0.99]"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <Package className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200" />
-                                            <span className="font-black text-slate-800 dark:text-slate-100 transition-colors">Pedidos MK</span>
-                                        </div>
-                                        <p className="text-[11px] text-slate-500 leading-relaxed">Pedidos da MK.<br />Código, descrição e quantidade.</p>
-                                    </div>
-                                    <div className="shrink-0 w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                                        <Download className="w-4 h-4" />
-                                    </div>
-                                </button>
-
-                                <button
-                                    onClick={() => handleExportRequest(() => exportFactoryOrders('sc', 'Moleri'), 'Pedidos Moleri')}
-                                    className="cursor-pointer group flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:shadow-sm transition-all text-left active:scale-[0.99]"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <Package className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200" />
-                                            <span className="font-black text-slate-800 dark:text-slate-100 transition-colors">Pedidos Moleri</span>
-                                        </div>
-                                        <p className="text-[11px] text-slate-500 leading-relaxed">Pedidos da Moleri.<br />Código, descrição e quantidade.</p>
-                                    </div>
-                                    <div className="shrink-0 w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                                        <Download className="w-4 h-4" />
-                                    </div>
-                                </button>
-
-                                <button
-                                    onClick={() => handleExportRequest(() => exportFactoryOrders('cm', 'CM'), 'Pedidos CM')}
-                                    className="cursor-pointer group flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:shadow-sm transition-all text-left active:scale-[0.99]"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <Package className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200" />
-                                            <span className="font-black text-slate-800 dark:text-slate-100 transition-colors">Pedidos CM</span>
-                                        </div>
-                                        <p className="text-[11px] text-slate-500 leading-relaxed">Pedidos da CM.<br />Código, descrição e quantidade.</p>
-                                    </div>
-                                    <div className="shrink-0 w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                                        <Download className="w-4 h-4" />
-                                    </div>
-                                </button>
-
-                                <button
-                                    onClick={() => handleExportRequest(() => exportFactoryOrders('rs', 'Olimpo'), 'Pedidos Olimpo')}
-                                    className="cursor-pointer group flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:shadow-sm transition-all text-left active:scale-[0.99]"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <Package className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200" />
-                                            <span className="font-black text-slate-800 dark:text-slate-100 transition-colors">Pedidos Olimpo</span>
-                                        </div>
-                                        <p className="text-[11px] text-slate-500 leading-relaxed">Pedidos da Olimpo.<br />Código, descrição e quantidade.</p>
-                                    </div>
-                                    <div className="shrink-0 w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                                        <Download className="w-4 h-4" />
-                                    </div>
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
+                        ))}
+                    </div>
+                </Sheet>
             )}
 
             {isCrossVerificationModalOpen && (
-                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-4xl max-h-[85vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col"
-                    >
-                        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 bg-slate-50 dark:bg-slate-950/50 shrink-0">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
-                                    <RefreshCw className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <h2 className="text-xl font-black text-slate-800 dark:text-slate-100">
-                                        {pendingExport ? `Verificação Cruzada — ${pendingExport.title}` : 'Verificação Cruzada de Vínculos'}
-                                    </h2>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                        {pendingExport
-                                            ? `Confira abaixo os itens que possuem pedidos e tiveram seu código alterado antes de baixar "${pendingExport.title}".`
-                                            : 'Códigos trocados ou reconciliados que geraram pedidos na fábrica nesta pendência.'}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => {
-                                    setIsCrossVerificationModalOpen(false);
-                                    setPendingExport(null);
-                                }}
-                                className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 transition-colors"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                <Sheet title="Códigos trocados" className="mk-tall" onClose={fecharTrocados}>
+                    <p className="mk-hint">{pendingExport ? `Confira antes de baixar "${pendingExport.title}". Estas rodas têm pedido e vieram com outro código na planilha.` : 'Rodas com pedido que vieram com outro código na planilha.'}</p>
+                    {crossVerificationItems.length === 0 ? <Vazio icon={GitCompareArrows} titulo="Nenhum código trocado com pedido" /> : <>
+                        <div className="mk-pc" style={{ marginBottom: 10 }}>
+                            <p className="mk-hint" style={{ margin: '0 0 8px' }}>{crossVerificationItems.length} {crossVerificationItems.length === 1 ? 'código' : 'códigos'}, {rodas(somaTrocados('totalPedidos'))} pedidas</p>
+                            <div className="mk-mx mk-mx4">{DEPOTS.map(d => <b key={d.key} className={corDe(d.key)}>{DEPOT_NOMES[d.key]}</b>)}
+                                {(['pedidoPR', 'pedidoSC', 'pedidoCM', 'pedidoRS'] as const).map(k => <strong key={k}>{num(somaTrocados(k))}</strong>)}</div>
                         </div>
-
-                        <div className="p-6 flex-1 min-h-0 flex flex-col space-y-4">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
-                                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-                                    <div className="text-[10px] font-black uppercase text-slate-400">Total Itens Trocados</div>
-                                    <div className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5">{crossVerificationItems.length}</div>
-                                </div>
-                                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-                                    <div className="text-[10px] font-black uppercase text-slate-400">Total Pedidos</div>
-                                    <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                                        {formatNumber(crossVerificationItems.reduce((acc, i) => acc + i.totalPedidos, 0))}
-                                    </div>
-                                </div>
-                                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-                                    <div className="text-[10px] font-black uppercase text-slate-400">Pedidos MK / Moleri</div>
-                                    <div className="text-sm font-bold text-slate-700 dark:text-slate-300 mt-1">
-                                        MK: {formatNumber(crossVerificationItems.reduce((acc, i) => acc + i.pedidoPR, 0))} | Moleri: {formatNumber(crossVerificationItems.reduce((acc, i) => acc + i.pedidoSC, 0))}
-                                    </div>
-                                </div>
-                                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-                                    <div className="text-[10px] font-black uppercase text-slate-400">Pedidos CM / Olimpo</div>
-                                    <div className="text-sm font-bold text-slate-700 dark:text-slate-300 mt-1">
-                                        CM: {formatNumber(crossVerificationItems.reduce((acc, i) => acc + i.pedidoCM, 0))} | Olimpo: {formatNumber(crossVerificationItems.reduce((acc, i) => acc + i.pedidoRS, 0))}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {crossVerificationItems.length === 0 ? (
-                                <div className="flex-1 flex flex-col items-center justify-center p-12 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/30">
-                                    <Info className="w-10 h-10 text-slate-400 mb-3" />
-                                    <p className="font-bold text-slate-700 dark:text-slate-300">Nenhum código trocado com pedidos ativos.</p>
-                                    <p className="text-xs text-slate-500 mt-1 max-w-sm">Quando um item trocado durante o upload possuir pedidos em alguma fábrica, ele será listado aqui para conferência.</p>
-                                </div>
-                            ) : (
-                                <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm relative custom-scrollbar">
-                                    <table className="w-full text-sm text-left">
-                                        <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase font-black tracking-widest text-slate-500 dark:text-slate-400">
-                                            <tr>
-                                                <th className="p-3">Código Planilha</th>
-                                                <th className="p-3">Código Vinculado (Base)</th>
-                                                <th className="p-3 text-center">MK</th>
-                                                <th className="p-3 text-center">Moleri</th>
-                                                <th className="p-3 text-center">CM</th>
-                                                <th className="p-3 text-center">Olimpo</th>
-                                                <th className="p-3 text-right">Total Pedido</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                            {crossVerificationItems.map((item) => (
-                                                <tr key={item.importedCode} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                                                    <td className="p-3 font-mono font-bold text-slate-800 dark:text-slate-200">
-                                                        <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-xs">
-                                                            {item.importedCode}
-                                                        </span>
-                                                    </td>
-                                                    <td className="p-3">
-                                                        <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs">
-                                                            {item.fixedCode}
-                                                        </div>
-                                                        <div className="text-xs text-slate-500 truncate max-w-[260px]" title={item.description}>
-                                                            {item.description}
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-3 text-center font-semibold text-xs">{item.pedidoPR || '-'}</td>
-                                                    <td className="p-3 text-center font-semibold text-xs">{item.pedidoSC || '-'}</td>
-                                                    <td className="p-3 text-center font-semibold text-xs">{item.pedidoCM || '-'}</td>
-                                                    <td className="p-3 text-center font-semibold text-xs">{item.pedidoRS || '-'}</td>
-                                                    <td className="p-3 text-right font-black text-emerald-600 dark:text-emerald-400">
-                                                        {formatNumber(item.totalPedidos)}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                            <button
-                                onClick={() => {
-                                    setIsCrossVerificationModalOpen(false);
-                                    setPendingExport(null);
-                                }}
-                                className="h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                                Cancelar
-                            </button>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={exportCrossVerificationExcel}
-                                    disabled={crossVerificationItems.length === 0}
-                                    className="h-10 px-4 rounded-lg border border-emerald-600 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 disabled:opacity-50 font-bold text-xs flex items-center gap-2 transition-colors"
-                                >
-                                    <Download className="w-4 h-4" />
-                                    Excel da Verificação
-                                </button>
-                                {pendingExport && (
-                                    <button
-                                        onClick={() => {
-                                            const runAction = pendingExport.action;
-                                            setIsCrossVerificationModalOpen(false);
-                                            setPendingExport(null);
-                                            runAction();
-                                        }}
-                                        className="h-10 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all"
-                                    >
-                                        <Download className="w-4 h-4" />
-                                        Baixar {pendingExport.title}
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
+                        <ul className="mk-li">
+                            {crossVerificationItems.map(item => (
+                                <li key={item.importedCode} className="mk-rev">
+                                    <div><div className="mk-rd"><span className="mk-de"><span className="mk-cod">{item.importedCode}</span><Link size={15} /><span className="mk-cod">{item.fixedCode}</span></span><b>{item.description}</b></div><strong className="mk-qtd">{num(item.totalPedidos)}</strong></div>
+                                    <p className="mk-pf">{([['pr', item.pedidoPR], ['sc', item.pedidoSC], ['cm', item.pedidoCM], ['rs', item.pedidoRS]] as [DepotKey, number][]).filter(x => x[1] > 0).map(([k, v]) => <b key={k} className={corDe(k)}>{DEPOT_NOMES[k]} {num(v)}</b>)}</p>
+                                </li>
+                            ))}
+                        </ul>
+                    </>}
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className={pendingExport ? 'mk-line' : 'mk-go'} onClick={exportCrossVerificationExcel} disabled={crossVerificationItems.length === 0}><Download size={19} />{pendingExport ? 'Só esta lista' : 'Baixar esta lista'}</button>
+                        {pendingExport && <button type="button" className="mk-go" onClick={() => { const baixar = pendingExport.action; fecharTrocados(); baixar(); }}><Download size={20} />Baixar</button>}
+                    </div>
+                </Sheet>
             )}
 
             {isSettingsModalOpen && (
-                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-5xl h-[85vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col md:flex-row"
-                    >
-                        {/* Sidebar */}
-                        <div className="w-full md:w-64 shrink-0 bg-slate-50 dark:bg-slate-950/50 border-r border-slate-200 dark:border-slate-800 flex flex-col">
-                            <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                    <Settings className="w-5 h-5 text-indigo-500" />
-                                    Configurações
-                                </h2>
-                                <button onClick={() => setIsSettingsModalOpen(false)} className="md:hidden p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500">
-                                    <X className="w-5 h-5" />
-                                </button>
-                            </div>
-                            <nav className="flex-1 overflow-auto p-4 space-y-1">
-                                <button
-                                    onClick={() => setActiveSettingsTab('vinculos')}
-                                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all ${activeSettingsTab === 'vinculos'
-                                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
-                                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200'
-                                        }`}
-                                >
-                                    <Settings className="w-4 h-4" />
-                                    Vínculos de Códigos
-                                </button>
-                                <button
-                                    onClick={() => setActiveSettingsTab('regras')}
-                                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all ${activeSettingsTab === 'regras'
-                                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
-                                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200'
-                                        }`}
-                                >
-                                    <Sliders className="w-4 h-4" />
-                                    Padrões Globais
-                                </button>
-                                <button
-                                    onClick={() => setActiveSettingsTab('tags')}
-                                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all ${activeSettingsTab === 'tags'
-                                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
-                                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200'
-                                        }`}
-                                >
-                                    <Tag className="w-4 h-4" />
-                                    Gestão de Tags
-                                </button>
-                                <button
-                                    onClick={() => setActiveSettingsTab('custo')}
-                                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all ${activeSettingsTab === 'custo'
-                                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20'
-                                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200'
-                                        }`}
-                                >
-                                    <TrendingUp className="w-4 h-4" />
-                                    Custo dos Itens
-                                </button>
-                            </nav>
+                <Sheet title="Configurar" className="mk-tall mk-largo" onClose={() => setIsSettingsModalOpen(false)}>
+                    <Abas nome="O que configurar" value={activeSettingsTab} onChange={setActiveSettingsTab} itens={[{ id: 'vinculos', nome: 'Vínculos' }, { id: 'regras', nome: 'Regras' }, { id: 'tags', nome: 'Etiquetas' }, { id: 'custo', nome: 'Custos' }]} />
+
+                    {activeSettingsTab === 'vinculos' && (Object.keys(codeMappings).length === 0
+                        ? <Vazio icon={Link2Off} titulo="Nenhum código vinculado" texto="Quando você vincular um código ao conferir uma planilha, ele aparece aqui." />
+                        : <>
+                            <p className="mk-hint">Códigos das planilhas que o app já liga sozinho a uma roda. Para trocar, exclua e vincule de novo na próxima planilha.</p>
+                            <LinkedItemsTable data={linkedItemsData} onDelete={items => void (items.length === 1 ? deleteCodeMapping(items[0].code, items[0].fixedCode || '') : deleteCodeMappingsBatch(items))} />
+                            <button type="button" className="mk-line mk-del mk-mais" onClick={() => pedir('Excluir todos os vínculos?', 'O app deixa de reconhecer os códigos diferentes nas próximas planilhas. Não dá para desfazer.', 'Excluir todos', () => void handleClearAllCodeMappings())}><Trash2 size={19} />Excluir todos os vínculos</button>
+                        </>)}
+
+                    {activeSettingsTab === 'regras' && <>
+                        <p className="mk-hint">Trocas feitas nos códigos sempre que uma planilha entra.</p>
+                        <div className="mk-stack">
+                            {replacementRules.map(rule => (
+                                <Interruptor key={rule.id} on={rule.active} onChange={() => toggleRuleActive(rule.id)} nome={rule.description}
+                                    texto={[
+                                        rule.type === 'prefix_swap' ? `Começo ${rule.oldPrefix} vira ${rule.newPrefix}` : rule.type === 'suffix_replace' ? `Fim ${rule.oldSuffix} vira ${rule.newSuffix}` : rule.type === 'remove_char' ? `Tira a letra ${rule.charToRemove}` : 'Tira o *',
+                                        rule.targetPrefixes.length ? `Vale para ${rule.targetPrefixes.join(', ')}` : 'Vale para todos os códigos',
+                                    ].join('. ')} />
+                            ))}
                         </div>
+                    </>}
 
-                        {/* Content Area */}
-                        <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-slate-900 relative">
-                            <div className="hidden md:flex absolute top-4 right-4 z-10">
-                                <button onClick={() => setIsSettingsModalOpen(false)} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm">
-                                    <X className="w-5 h-5" />
-                                </button>
-                            </div>
+                    {activeSettingsTab === 'tags' && <Etiquetas tags={globalTags} nova={newTagName} onNova={setNewTagName} onAdd={() => void handleAddTag()} onDelete={tag => void handleDeleteTag(tag)} />}
 
-                            {activeSettingsTab === 'vinculos' && (
-                                <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden">
-                                    <div className="p-8 border-b border-slate-200 dark:border-slate-800 shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                                        <div>
-                                            <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100">
-                                                Vínculos de Códigos
-                                            </h3>
-                                            <p className="mt-2 text-sm text-slate-500 max-w-2xl">
-                                                Gerencie os códigos importados das planilhas que foram vinculados manualmente à sua tabela. Isso permite que o sistema identifique automaticamente itens com nomes ou códigos diferentes nos próximos uploads.
-                                            </p>
-                                        </div>
-                                        {Object.keys(codeMappings).length > 0 && (
-                                            <button
-                                                onClick={handleClearAllCodeMappings}
-                                                className="shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 font-bold text-sm rounded-xl transition-all shadow-sm active:scale-95"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                                Limpar Todos
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="p-8 flex-1 min-h-0 flex flex-col overflow-hidden">
-                                        {Object.keys(codeMappings).length === 0 ? (
-                                            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/50 dark:bg-slate-900/50">
-                                                <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4 text-slate-400">
-                                                    <Settings className="w-8 h-8" />
-                                                </div>
-                                                <p className="text-slate-600 dark:text-slate-300 font-black text-lg">Nenhum código vinculado no momento.</p>
-                                                <p className="text-sm text-slate-500 mt-2 max-w-md">Quando você vincular um código desconhecido a um item da base durante um upload, ele aparecerá aqui para gerenciamento.</p>
-                                            </div>
-                                        ) : (
-                                            <LinkedItemsTable
-                                                data={linkedItemsData}
-                                                onEdit={async (item) => {
-                                                    if (window.confirm('Para alterar este vínculo, é recomendado excluí-lo e refazer no próximo upload. Deseja excluir agora?')) {
-                                                        await deleteCodeMapping(item.code, item.fixedCode || '');
-                                                    }
-                                                }}
-                                                onDelete={async (item) => {
-                                                    if (window.confirm('Excluir este vínculo? O código original voltará a aparecer nos itens não importados no próximo upload.')) {
-                                                        await deleteCodeMapping(item.code, item.fixedCode || '');
-                                                    }
-                                                }}
-                                                onDeleteBatch={deleteCodeMappingsBatch}
-                                            />
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                            {activeSettingsTab === 'regras' && (
-                                <div className="flex-1 flex flex-col h-full">
-                                    <div className="p-8 border-b border-slate-200 dark:border-slate-800 shrink-0">
-                                        <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-3">
-                                            Padrões Globais
-                                        </h3>
-                                        <p className="mt-2 text-sm text-slate-500 max-w-2xl">
-                                            Estas são as regras de substituição automática de códigos. Elas são aplicadas sempre que você faz o upload de uma planilha para normalizar os prefixos e sufixos antes da vinculação.
-                                        </p>
-                                    </div>
-                                    <div className="p-8 flex-1 min-h-0 overflow-auto">
-                                        <div className="grid grid-cols-1 gap-4 max-w-3xl">
-                                            {replacementRules.map(rule => (
-                                                <div key={rule.id} className={`p-5 rounded-2xl border transition-all ${rule.active ? 'bg-white dark:bg-slate-800/80 border-indigo-200 dark:border-indigo-900 shadow-sm' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 opacity-75'}`}>
-                                                    <div className="flex items-start justify-between gap-4">
-                                                        <div className="flex-1">
-                                                            <div className="flex items-center gap-3 mb-1">
-                                                                <h4 className={`font-black text-base ${rule.active ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                                                                    {rule.description}
-                                                                </h4>
-                                                                {rule.type === 'prefix_swap' && <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400">Trocar Prefixo</span>}
-                                                                {rule.type === 'suffix_replace' && <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400">Trocar Sufixo</span>}
-                                                                {rule.type === 'remove_char' && <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400">Remover Letra</span>}
-                                                                {rule.type === 'remove_asterisk' && <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">Remover (*)</span>}
-                                                            </div>
-                                                            <p className="text-xs text-slate-500 mb-3">
-                                                                Aplica-se em: {rule.targetPrefixes.length > 0 ? <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold">{rule.targetPrefixes.join(', ')}</span> : 'Todos os códigos (Condicional)'}
-                                                            </p>
-
-                                                            {rule.type === 'prefix_swap' && (
-                                                                <div className="flex items-center gap-2 text-sm font-mono bg-slate-50 dark:bg-slate-950 p-2 rounded-lg border border-slate-100 dark:border-slate-800 inline-flex">
-                                                                    <span className="text-rose-500 font-bold">{rule.oldPrefix}</span>
-                                                                    <span className="text-slate-400">→</span>
-                                                                    <span className="text-emerald-500 font-bold">{rule.newPrefix}</span>
-                                                                </div>
-                                                            )}
-                                                            {rule.type === 'suffix_replace' && (
-                                                                <div className="flex items-center gap-2 text-sm font-mono bg-slate-50 dark:bg-slate-950 p-2 rounded-lg border border-slate-100 dark:border-slate-800 inline-flex">
-                                                                    <span className="text-rose-500 font-bold">{rule.oldSuffix}</span>
-                                                                    <span className="text-slate-400">→</span>
-                                                                    <span className="text-emerald-500 font-bold">{rule.newSuffix}</span>
-                                                                </div>
-                                                            )}
-                                                            {rule.type === 'remove_char' && (
-                                                                <div className="flex items-center gap-2 text-sm font-mono bg-slate-50 dark:bg-slate-950 p-2 rounded-lg border border-slate-100 dark:border-slate-800 inline-flex">
-                                                                    <span className="text-slate-600 dark:text-slate-400">Remover:</span>
-                                                                    <span className="text-rose-500 font-bold">"{rule.charToRemove}"</span>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                        <div className="shrink-0 flex items-center">
-                                                            <button
-                                                                onClick={() => toggleRuleActive(rule.id)}
-                                                                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${rule.active ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'}`}
-                                                            >
-                                                                <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${rule.active ? 'translate-x-6' : 'translate-x-1'}`} />
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {activeSettingsTab === 'tags' && (
-                                <div className="flex-1 flex flex-col h-full">
-                                    <div className="p-8 border-b border-slate-200 dark:border-slate-800 shrink-0">
-                                        <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-3">
-                                            Biblioteca de Tags
-                                        </h3>
-                                        <p className="mt-2 text-sm text-slate-500 max-w-2xl">
-                                            Personalize as etiquetas globais que poderão ser vinculadas aos itens do catálogo para facilitar a busca.
-                                        </p>
-                                    </div>
-                                    <div className="p-8 flex-1 overflow-y-auto">
-                                        <div className="flex gap-2 mb-6 max-w-md">
-                                            <input
-                                                type="text"
-                                                placeholder="Nova etiqueta..."
-                                                value={newTagName}
-                                                onChange={e => setNewTagName(e.target.value)}
-                                                onKeyDown={e => e.key === 'Enter' && handleAddTag()}
-                                                className="flex-1 px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-xl text-sm font-bold outline-none focus:border-indigo-500 transition-all uppercase"
-                                            />
-                                            <button
-                                                onClick={handleAddTag}
-                                                className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-500/20 active:scale-95"
-                                            >
-                                                Add
-                                            </button>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                                            {globalTags.map(tag => (
-                                                <div key={tag} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800 group">
-                                                    <span className="text-sm font-black text-slate-600 dark:text-slate-300 tracking-wider">
-                                                        {tag}
-                                                    </span>
-                                                    <button
-                                                        onClick={() => handleDeleteTag(tag)}
-                                                        className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all active:scale-90"
-                                                        title="Excluir etiqueta"
-                                                    >
-                                                        <Trash2 className="w-5 h-5" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                            {globalTags.length === 0 && (
-                                                <p className="text-center py-4 text-slate-400 text-sm italic col-span-full">Nenhuma tag cadastrada.</p>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {activeSettingsTab === 'custo' && (
-                                <div className="flex-1 flex flex-col h-full bg-white dark:bg-slate-900">
-                                    <div className="p-8 border-b border-slate-200 dark:border-slate-800 shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-slate-50/50 dark:bg-slate-950/20">
-                                        <div>
-                                            <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-3">
-                                                <TrendingUp className="w-6 h-6 text-indigo-500" />
-                                                Gerenciamento de Custos
-                                            </h3>
-                                            <p className="mt-2 text-sm text-slate-500 max-w-2xl">
-                                                Cadastre e edite custos de itens da base. Os custos cadastrados aqui persistirão mesmo após as limpezas de estoques e pedidos ("Zerar Semana").
-                                            </p>
-                                        </div>
-                                        <div className="flex gap-2 shrink-0">
-                                            <button
-                                                onClick={() => costFileInputRef.current?.click()}
-                                                className="flex items-center justify-center gap-2 px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl transition-all shadow-md active:scale-95 cursor-pointer"
-                                            >
-                                                <Upload className="w-4 h-4" />
-                                                Importar Planilha
-                                            </button>
-                                            <input
-                                                type="file"
-                                                ref={costFileInputRef}
-                                                accept=".xlsx,.xls,.xlsm,.csv"
-                                                className="hidden"
-                                                onChange={(e) => {
-                                                    const file = e.target.files?.[0];
-                                                    if (file) importCostsFile(file);
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="p-8 flex-1 min-h-0 flex flex-col">
-                                        <div className="mb-6">
-                                            <input
-                                                type="text"
-                                                placeholder="Buscar por código ou descrição..."
-                                                value={itemCostsSearchQuery}
-                                                onChange={(e) => setItemCostsSearchQuery(e.target.value)}
-                                                className="w-full max-w-md px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-xl text-sm font-bold outline-none focus:border-indigo-500 transition-all"
-                                            />
-                                        </div>
-
-                                        {Object.keys(itemCosts).length === 0 ? (
-                                            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/50 dark:bg-slate-900/50">
-                                                <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4 text-slate-400">
-                                                    <TrendingUp className="w-8 h-8" />
-                                                </div>
-                                                <p className="text-slate-600 dark:text-slate-300 font-black text-lg">Nenhum custo cadastrado.</p>
-                                                <p className="text-sm text-slate-500 mt-2 max-w-md">Importe uma planilha de custos ou defina custos diretamente nos itens da tabela principal para vê-los aqui.</p>
-                                            </div>
-                                        ) : (
-                                            <div className="flex-1 min-h-0 overflow-auto rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative">
-                                                <table className="w-full text-sm text-left">
-                                                    <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-950 text-[10px] uppercase tracking-widest text-slate-500 border-b border-slate-200 dark:border-slate-800">
-                                                        <tr>
-                                                            <th className="p-4 font-black">Código</th>
-                                                            <th className="p-4 font-black">Descrição</th>
-                                                            <th className="p-4 font-black w-48">Custo (R$)</th>
-                                                            <th className="p-4 text-right w-24 font-black">Ações</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {Object.entries(itemCosts)
-                                                            .filter(([codigo]) => {
-                                                                const desc = rows.find(r => r.codigo === codigo)?.descricao || '';
-                                                                const normQuery = normalize(itemCostsSearchQuery);
-                                                                return normalize(codigo).includes(normQuery) || normalize(desc).includes(normQuery);
-                                                            })
-                                                            .sort(([a], [b]) => a.localeCompare(b))
-                                                            .map(([codigo, custo]) => {
-                                                                const matchingRow = rows.find(r => r.codigo === codigo);
-                                                                return (
-                                                                    <tr key={codigo} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                                                                        <td className="p-4 font-mono font-bold text-slate-700 dark:text-slate-300">
-                                                                            <div className="bg-slate-100 dark:bg-slate-800 inline-block px-2 py-1 rounded">
-                                                                                {codigo}
-                                                                            </div>
-                                                                        </td>
-                                                                        <td className="p-4 text-slate-600 dark:text-slate-400 font-medium">
-                                                                            {matchingRow?.descricao || <span className="text-slate-400 italic">Não cadastrado na base ativa</span>}
-                                                                        </td>
-                                                                        <td className="p-4">
-                                                                            <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 focus-within:border-indigo-500 transition-colors bg-white dark:bg-slate-900">
-                                                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">R$</span>
-                                                                                <input
-                                                                                    type="number"
-                                                                                    step="0.01"
-                                                                                    min="0"
-                                                                                    defaultValue={custo}
-                                                                                    onBlur={(e) => handleUpdateCost(codigo, e.target.value)}
-                                                                                    onKeyDown={(e) => {
-                                                                                        if (e.key === 'Enter') {
-                                                                                            handleUpdateCost(codigo, e.currentTarget.value);
-                                                                                            e.currentTarget.blur();
-                                                                                        }
-                                                                                    }}
-                                                                                    className="w-full pl-9 pr-3 py-1.5 bg-transparent text-sm font-bold outline-none text-slate-800 dark:text-slate-100"
-                                                                                />
-                                                                            </div>
-                                                                        </td>
-                                                                        <td className="p-4">
-                                                                            <div className="flex items-center justify-end gap-2">
-                                                                                <button
-                                                                                    onClick={() => handleDeleteCost(codigo)}
-                                                                                    className="p-2 rounded-lg hover:bg-red-50 text-red-600 dark:hover:bg-red-900/30 transition-colors cursor-pointer"
-                                                                                    title="Excluir Custo"
-                                                                                >
-                                                                                    <Trash2 className="w-4 h-4" />
-                                                                                </button>
-                                                                            </div>
-                                                                        </td>
-                                                                    </tr>
-                                                                );
-                                                            })}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-
-            {photoTarget && (
-                <WheelPhotosModal
-                    target={photoTarget}
-                    items={rows}
-                    onClose={() => setPhotoTarget(null)}
-                    onSaved={() => {
-                        setRows((current) => [...current]);
-                        setDraft((current) => ({ ...current }));
-                    }}
-                />
+                    {activeSettingsTab === 'custo' && <>
+                        <p className="mk-hint">O custo fica guardado mesmo depois de zerar a semana.</p>
+                        <button type="button" className="mk-line" style={{ marginBottom: 10 }} onClick={() => costFileInputRef.current?.click()}><Upload size={19} />Importar planilha de custos</button>
+                        {Object.keys(itemCosts).length === 0 ? <Vazio icon={Tag} titulo="Nenhum custo ainda" texto="Importe a planilha ou coloque o custo ao editar uma roda." /> : <>
+                            <Busca value={itemCostsSearchQuery} onChange={setItemCostsSearchQuery} dica="Código ou descrição" />
+                            <ListaCustos itens={custos} onSalvar={handleUpdateCost} onApagar={codigo => pedir('Apagar este custo?', codigo, 'Apagar custo', () => void handleDeleteCost(codigo))} />
+                        </>}
+                    </>}
+                </Sheet>
             )}
 
             {editingCode && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl"
-                    >
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                            <h2 className="text-xl font-black text-slate-800 dark:text-slate-100">
-                                {editingCode === 'new' ? 'Adicionar Roda' : 'Editar Roda'}
-                            </h2>
-                            <button onClick={() => setEditingCode(null)} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-                        <div className="p-5 grid grid-cols-1 md:grid-cols-[220px_1fr] gap-5">
-                            <div className="space-y-3">
-                                <div className="aspect-square rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-                                    <img
-                                        src={getWheelPhotoUrl(draft.descricao, draft.codigo)}
-                                        alt={draft.descricao || 'Foto da roda'}
-                                        className="w-full h-full object-cover"
-                                        onError={(event) => (event.currentTarget.src = 'https://placehold.co/300x300/e2e8f0/64748b?text=SEM+FOTO')}
-                                    />
-                                </div>
-                                <button
-                                    onClick={() => openPhotoSelection(draft)}
-                                    className="w-full h-11 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 text-slate-700 dark:text-slate-200 rounded-lg font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all"
-                                >
-                                    <Camera className="w-4 h-4" />
-                                    Ajustar Foto
-                                </button>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-4 content-start">
-                                <label className="space-y-1">
-                                    <span className="text-xs font-black uppercase text-slate-400">Código</span>
-                                    <input
-                                        value={draft.codigo}
-                                        disabled={editingCode !== 'new'}
-                                        onChange={(event) => setDraft((current) => ({ ...current, codigo: event.target.value }))}
-                                        className="w-full h-11 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-indigo-500 disabled:opacity-60"
-                                    />
-                                </label>
-                                <label className="space-y-1">
-                                    <span className="text-xs font-black uppercase text-slate-400">Descrição</span>
-                                    <input
-                                        value={draft.descricao}
-                                        onChange={(event) => setDraft((current) => ({ ...current, descricao: event.target.value }))}
-                                        className="w-full h-11 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-indigo-500"
-                                    />
-                                </label>
-                                <label className="space-y-1">
-                                    <span className="text-xs font-black uppercase text-slate-400">Custo</span>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={draft.custo || ''}
-                                        onChange={(event) => setDraft((current) => ({ ...current, custo: parseNumber(event.target.value) }))}
-                                        className="w-full h-11 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-indigo-500"
-                                    />
-                                </label>
-                                <div className="md:col-span-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-3">
-                                    <div>
-                                        <span className="block text-xs font-black uppercase text-slate-500 dark:text-slate-300">Tipo da roda</span>
-                                        <span className="block text-xs text-slate-400">Semana sai no zerar; fixa permanece até você excluir.</span>
-                                    </div>
-                                    <div className="mt-3 grid grid-cols-2 gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => setDraft((current) => ({ ...current, fixa: false }))}
-                                            className={cn(
-                                                "h-10 rounded-lg border text-xs font-black uppercase tracking-widest transition-colors",
-                                                draft.fixa === false
-                                                    ? "bg-amber-500 text-white border-amber-500"
-                                                    : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                            )}
-                                        >
-                                            Semana
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setDraft((current) => ({ ...current, fixa: true }))}
-                                            className={cn(
-                                                "h-10 rounded-lg border text-xs font-black uppercase tracking-widest transition-colors",
-                                                draft.fixa !== false
-                                                    ? "bg-indigo-600 text-white border-indigo-600"
-                                                    : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                            )}
-                                        >
-                                            Fixa
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="p-5 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-                            <button onClick={() => setEditingCode(null)} className="h-11 px-4 rounded-lg font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
-                                Cancelar
-                            </button>
-                            <button onClick={saveDraft} className="h-11 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-black flex items-center gap-2">
-                                <Save className="w-4 h-4" />
-                                Salvar
-                            </button>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-            {showUnsyncedWarning && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-8 text-center">
-                            <div className="w-16 h-16 bg-amber-100 dark:bg-amber-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
-                                <AlertTriangle className="w-8 h-8 text-amber-500" />
-                            </div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">Atenção!</h2>
-                            <p className="text-sm text-slate-500 dark:text-slate-400 mb-8 leading-relaxed">
-                                Você carregou planilhas mas ainda <strong className="text-slate-700 dark:text-slate-200">NÃO sincronizou</strong> com a nuvem. Se você sair agora, os vendedores continuarão vendo o estoque antigo. Tem certeza que deseja sair sem sincronizar?
-                            </p>
-                            <div className="flex flex-col gap-3">
-                                <button
-                                    onClick={() => {
-                                        setShowUnsyncedWarning(false);
-                                        setIsUploadModalOpen(false);
-                                    }}
-                                    className="w-full h-12 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black text-xs uppercase tracking-widest transition-colors shadow-lg shadow-rose-500/20 active:scale-95"
-                                >
-                                    Sair sem Sincronizar
-                                </button>
-                                <button
-                                    onClick={() => setShowUnsyncedWarning(false)}
-                                    className="w-full h-12 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl font-black text-xs uppercase tracking-widest transition-colors active:scale-95"
-                                >
-                                    Voltar
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-            {showSyncConfirm && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl overflow-hidden"
-                    >
-                        <div className="p-8 text-center">
-                            <div className="w-16 h-16 bg-indigo-100 dark:bg-indigo-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
-                                <CloudUpload className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
-                            </div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">Sincronizar Nuvem</h2>
-                            <p className="text-sm text-slate-500 dark:text-slate-400 mb-8 leading-relaxed">
-                                Você está prestes a atualizar o estoque para todos os vendedores. Deseja sincronizar as tabelas agora mesmo?
-                            </p>
-                            <div className="flex flex-col gap-3">
-                                <button
-                                    onClick={syncToSupabase}
-                                    className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black text-xs uppercase tracking-widest transition-colors shadow-lg shadow-indigo-500/20 active:scale-95 flex justify-center items-center gap-2"
-                                >
-                                    <CloudUpload className="w-4 h-4" />
-                                    Confirmar Sincronização
-                                </button>
-                                <button
-                                    onClick={() => setShowSyncConfirm(false)}
-                                    className="w-full h-12 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl font-black text-xs uppercase tracking-widest transition-colors active:scale-95"
-                                >
-                                    Cancelar
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-
-            <AnimatePresence>
-                {showSyncSuccess && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md">
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.8 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.8 }}
-                            className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-[2.5rem] shadow-2xl p-8 flex flex-col items-center justify-center relative overflow-hidden"
-                        >
-                            {/* Colorful background glow */}
-                            <div className="absolute inset-0 opacity-20 dark:opacity-10 pointer-events-none">
-                                <motion.div
-                                    animate={{ rotate: 360 }}
-                                    transition={{ duration: 10, repeat: Infinity, ease: "linear" }}
-                                    className="absolute -top-1/2 -left-1/2 w-[200%] h-[200%] bg-[conic-gradient(from_0deg,#4285F4,#34A853,#FBBC05,#EA4335,#4285F4)] blur-3xl"
-                                />
-                            </div>
-
-                            <motion.div
-                                initial={{ y: 20 }}
-                                animate={{ y: 0 }}
-                                className="relative w-48 h-48 mb-2 flex items-center justify-center drop-shadow-2xl"
-                            >
-                                <Lottie animationData={cloudSyncAnimation} loop={false} />
-                            </motion.div>
-
-                            <motion.h2
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 1.7 }}
-                                className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-2 relative z-10"
-                            >
-                                Sincronizado!
-                            </motion.h2>
-                            <motion.p
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 1.8 }}
-                                className="text-center text-slate-500 dark:text-slate-400 text-sm font-medium relative z-10"
-                            >
-                                Os dados já estão na nuvem e visíveis.
-                            </motion.p>
-                        </motion.div>
+                <Sheet title={editingCode === 'new' ? 'Adicionar roda' : 'Editar roda'} className="mk-tall" onClose={() => setEditingCode(null)}>
+                    <div className="mk-who">
+                        <Thumb descricao={draft.descricao} codigo={draft.codigo} />
+                        <div><b>{draft.descricao || 'Roda nova'}</b><span className="mk-cod">{draft.codigo}</span></div>
+                        <button type="button" className="mk-ic" onClick={() => openPhotoSelection(draft)}><Camera size={20} />Foto</button>
                     </div>
-                )}
-            </AnimatePresence>
+                    <Campo nome="Código" value={draft.codigo} disabled={editingCode !== 'new'} onChange={codigo => setDraft(c => ({ ...c, codigo }))} />
+                    <Campo nome="Descrição" value={draft.descricao} onChange={descricao => setDraft(c => ({ ...c, descricao }))} />
+                    <div className={editingCode === 'new' ? '' : 'mk-par'}>
+                        <Campo nome="Custo (R$)" type="number" min="0" step="0.01" inputMode="decimal" value={draft.custo || ''} onChange={v => setDraft(c => ({ ...c, custo: parseNumber(v) }))} />
+                        {editingCode !== 'new' && <Campo nome="Posição na tabela" type="number" inputMode="numeric" min={1} max={rows.length} value={posicao} onChange={setPosicao} />}
+                    </div>
+                    <h3>Fica na tabela</h3>
+                    <Abas nome="Fica na tabela" value={draft.fixa === false ? 'semana' : 'sempre'} onChange={v => setDraft(c => ({ ...c, fixa: v === 'sempre' }))} itens={[{ id: 'semana', nome: 'Só esta semana' }, { id: 'sempre', nome: 'Sempre' }]} />
+                    <p className="mk-hint">{draft.fixa === false ? 'Sai da tabela quando a semana for zerada.' : 'Continua na tabela até você apagar.'}</p>
+                    {editingCode !== 'new' && globalTags.length > 0 && <>
+                        <h3>Etiquetas</h3>
+                        <Marcas nome="Etiquetas" itens={[...new Set([...globalTags, ...(itemTags[editingCode] || [])])].map(tag => ({ id: tag, nome: tag, on: (itemTags[editingCode] || []).includes(tag) }))} onToggle={tag => void trocarEtiqueta(editingCode, tag)} />
+                    </>}
+                    {(sketches[draft.codigo] || audios[draft.codigo]) && editingCode !== 'new' && (
+                        <div className="mk-two" style={{ marginTop: 12 }}>
+                            {sketches[draft.codigo] && <button type="button" className="mk-line" onClick={() => verBilhete(draft)}><StickyNote size={19} />Ver bilhete</button>}
+                            {audios[draft.codigo] && <button type="button" className="mk-line" onClick={() => ouvirAudio(draft)}><Volume2 size={19} />Ouvir áudio</button>}
+                        </div>
+                    )}
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className="mk-line" onClick={() => setEditingCode(null)}>Cancelar</button>
+                        <button type="button" className="mk-go" onClick={saveDraft}><Check size={20} />Salvar roda</button>
+                    </div>
+                </Sheet>
+            )}
 
-            <SketchModal
-                isOpen={sketchModalOpen}
-                onClose={() => {
-                    setSketchModalOpen(false);
-                    setActiveSketchItem(null);
-                }}
-                codigo={activeSketchItem?.codigo || ''}
-                title={activeSketchItem?.title || ''}
-                initialDataUrl={activeSketchItem ? sketches[activeSketchItem.codigo] : undefined}
-                readOnly={true}
-            />
+            {photoTarget && (
+                <WheelPhotosModal target={photoTarget} items={rows} onClose={() => setPhotoTarget(null)}
+                    onSaved={() => { setRows(current => [...current]); setDraft(current => ({ ...current })); }} />
+            )}
+            <SketchModal isOpen={sketchModalOpen} onClose={() => { setSketchModalOpen(false); setActiveSketchItem(null); }} title={activeSketchItem?.title || ''} initialData={activeSketchItem ? sketches[activeSketchItem.codigo] : null} readOnly />
+            <AudioPlayerModal isOpen={audioPlayerOpen} onClose={() => { setAudioPlayerOpen(false); setActiveAudioItem(null); }} title={activeAudioItem?.title || ''} audioUrl={activeAudioItem ? audios[activeAudioItem.codigo] : null} readOnly />
+            <ConfirmDialog config={confirmar} onClose={() => setConfirmar(null)} />
+        </TelaAdmin>
+    );
+};
 
-            <AudioPlayerModal
-                isOpen={audioPlayerOpen}
-                onClose={() => {
-                    setAudioPlayerOpen(false);
-                    setActiveAudioItem(null);
-                }}
-                codigo={activeAudioItem?.codigo || ''}
-                title={activeAudioItem?.title || ''}
-                audioUrl={activeAudioItem ? audios[activeAudioItem.codigo] : ''}
-                readOnly={true}
-            />
+type Custo = { codigo: string; custo: number; desc: string };
+const LISTA_CUSTOS = 40;
+const ListaCustos: React.FC<{ itens: Custo[]; onSalvar: (codigo: string, valor: string) => void; onApagar: (codigo: string) => void }> = ({ itens, onSalvar, onApagar }) => {
+    const [limite, setLimite] = useState(LISTA_CUSTOS);
+    const texto = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (!itens.length) return <Vazio icon={SearchX} titulo="Nenhum custo encontrado" />;
+    return (
+        <>
+            <ul className="mk-li">
+                {itens.slice(0, limite).map(({ codigo, custo, desc }) => (
+                    <li key={codigo} className="mk-custo">
+                        <Thumb descricao={desc} codigo={codigo} />
+                        <div className="mk-rd"><b>{desc || 'Fora da tabela'}</b><span className="mk-cod">{codigo}</span></div>
+                        <label className="mk-in"><input key={custo} aria-label={`Custo de ${codigo}`} inputMode="decimal" defaultValue={texto(custo)} onFocus={e => e.target.select()}
+                            onBlur={e => { if (e.target.value !== texto(custo)) onSalvar(codigo, e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
+                        <button type="button" className="mk-more" aria-label={`Apagar o custo de ${codigo}`} onClick={() => onApagar(codigo)}><Trash2 size={20} /></button>
+                    </li>
+                ))}
+            </ul>
+            {itens.length > limite && <button type="button" className="mk-line mk-mais" onClick={() => setLimite(l => l + LISTA_CUSTOS)}>Mostrar mais ({itens.length - limite})</button>}
         </>
     );
 };

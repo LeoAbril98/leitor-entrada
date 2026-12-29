@@ -235,3 +235,91 @@ button.mk-carga { cursor: pointer; }
   .mk-ops { grid-template-columns: repeat(5, 1fr); }
   .mk-esp { flex-wrap: wrap; margin: 0 0 10px; padding: 4px; }
 }
+
+/* Cargas */
+.mk-sobe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.mk-sobe button { height: 118px; min-width: 0; border-radius: 22px; padding: 12px; border: 1px solid #ff5a5f66; display: flex; flex-direction: column; align-items: flex-start; position: relative; }
+.mk-sobe .mk-flag { width: 30px; height: 21px; }
+.mk-sobe b { margin-top: auto; font-size: 15px; font-weight: 700; line-height: 1.1; }
+.mk-sobe small { font-size: 13px; color: #ffe3e3; }
+.mk-sobe svg:last-child { position: absolute; right: 12px; top: 12px; }
+.mk-cgs { list-style: none; display: grid; gap: 10px; }
+.mk-cgs .mk-rowhd { gap: 10px; padding: 2px 2px 6px; }
+.mk-cgs .mk-rowhd b { font-size: 17px; font-weight: 700; }
+.mk-cgs .mk-rowhd .mk-more { margin: 0; }
+.mk-cgs p { font-size: 14.5px; color: var(--k2); }
+.mk-cgs .mk-pc > p { margin: 0 2px; }
+.mk-cgs .mk-pc > p.mk-cer { margin: 0 2px 9px; color: var(--k); }
+.mk-cgs p strong { color: var(--k); }
+.mk-cgs em { font-style: normal; font-weight: 700; font-size: 14.5px; white-space: nowrap; }
+.mk-sheet .mk-cgs { margin-bottom: 12px; }
+.mk-bandeira { height: 44px; border-radius: 13px; background: var(--sk); display: flex; align-items: center; gap: 4px; padding: 0 8px; flex: none; }
+.mk-bandeira .mk-flag { width: 26px; height: 18px; }
+.mk-ac { display: grid; grid-template-columns: 1.2fr 1fr 46px 46px; gap: 7px; margin-top: 10px; }
+.mk-ac button { height: 46px; min-width: 0; border-radius: 14px; background: var(--sk); display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.mk .mk-ac .mk-sel { background: var(--sel); }
+.mk-det summary { min-height: 44px; margin-top: 8px; border-radius: 13px; background: var(--sk); display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; font-size: 15px; cursor: pointer; list-style: none; }
+.mk-det summary::-webkit-details-marker { display: none; }
+.mk-det[open] summary svg { transform: rotate(180deg); }
+.mk-det ul { list-style: none; }
+.mk-det li { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--ln); }
+.mk-det li:last-child { border: 0; padding-bottom: 0; }
+.mk-somar { display: grid; grid-template-columns: 1fr 54px; gap: 8px; align-items: end; }
+.mk-somar > .mk-ic { height: 54px; margin-bottom: 12px; }
+.mk-sheet .mk-imp > li { padding: 10px 0; }
+.mk-imp .mk-more { margin: 0 -8px 0 -6px; }
+.mk-qtd { font-size: 24px; font-weight: 800; }
+.mk-pickrow .mk-tag { flex: none; }
+@media (max-width: 374px) { .mk-ac { gap: 5px; } .mk-ac button { font-size: 14px; gap: 5px; } .mk-cgs em { font-size: 13.5px; } }
+@media (min-width: 1024px) {
+  .mk-sobe button { height: 104px; }
+  .mk-main > .mk-cgs { grid-template-columns: 1fr 1fr; }
+  .mk-sheet.mk-largo { max-width: 760px; }
+}
+
+/* Pendências da Administração */
+.mk-tr3 { grid-template-columns: 1fr 1fr; }
+.mk-tr3 > div { min-height: 92px; }
+.mk-tr3 strong { font-size: 40px; }
+.mk-tr3 > div:nth-child(3) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; min-height: 58px; }
+.mk-tr3 > div:nth-child(3) strong { font-size: 30px; }
+.mk-fb { margin-bottom: 10px; padding: 8px 12px; }
+.mk-fb > div { display: grid; grid-template-columns: 86px 1fr 1fr 1fr; align-items: center; gap: 8px; text-align: center; padding: 4px 0; }
+.mk-fb > div:first-child { padding: 0; }
+.mk-fb small { color: var(--k2); font-size: 13.5px; }
+.mk-fb strong { font-size: 18px; }
+.mk-us { display: grid; grid-template-columns: 78px 1fr 1fr; gap: 8px; align-items: center; text-align: center; margin: 12px 0; }
+.mk-us > small { color: var(--k2); font-weight: 600; }
+.mk-us > button, .mk-us > label { height: 52px; margin: 0; border-radius: 14px; border: 2px solid #777a83; display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 700; font-size: 15.5px; min-width: 0; overflow: hidden; }
+.mk-us > .mk-ok2 { border-color: transparent; background: var(--sk); }
+.mk-us .mk-ok2 small { display: block; font-size: 12.5px; font-weight: 500; color: var(--k2); text-decoration: underline; }
+.mk-ac5 { grid-template-columns: 46px 46px auto 1fr 46px; }
+.mk-ac5 button:nth-child(3) { gap: 1px; padding: 0 9px; min-width: 56px; }
+.mk-ac button:disabled { opacity: .4; }
+.mk-mx > strong.mk-sel { background: var(--sel); color: var(--selk); }
+.mk-mx4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mk-pd { display: grid; place-items: center; min-height: 34px; border-radius: 10px; background: var(--sel); color: var(--selk); }
+.mk-marks .mk-sem { background: transparent; color: var(--k); border: 1px solid var(--bd); }
+.mk-tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; text-align: center; }
+.mk-tri > div { border-radius: 16px; background: var(--sk); padding: 9px 6px; }
+.mk-tri strong { display: block; font-size: 24px; font-weight: 800; line-height: 1.1; }
+.mk-tri small { font-size: 13px; line-height: 1.2; display: block; }
+.mk-tri .mk-amb { background: #ffb224; color: #241600; }
+.mk-fab4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mk-fab4 button { display: grid; grid-template-columns: 1fr auto; height: 62px; border-radius: 16px; padding: 9px 14px; text-align: left; font-size: 16px; align-items: center; }
+.mk-fab4 small { grid-row: 2; font-size: 13.5px; font-weight: 500; }
+.mk-fab4 svg { grid-row: 1 / 3; grid-column: 2; }
+.mk-de { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; }
+.mk-de .mk-cod { overflow-wrap: anywhere; }
+.mk-pf { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.mk-pf .mk-f { padding: 5px 9px; }
+.mk-sheet .mk-li > .mk-custo { padding: 10px 0; }
+.mk-custo .mk-in { width: 92px; flex: none; height: 46px; padding: 0 9px; margin: 0; }
+.mk-custo .mk-in input { font-weight: 800; text-align: right; }
+.mk-custo .mk-more { margin: 0 -8px 0 -6px; }
+.mk-who > .mk-ic { flex: none; width: auto; padding: 0 14px; }
+@media (min-width: 1024px) {
+  .mk-tr3 { grid-template-columns: 1.1fr 1fr 1fr; }
+  .mk-tr3 > div:nth-child(3) { grid-column: auto; display: block; }
+  .mk-tr3 > div:nth-child(3) strong { font-size: 40px; }
+}

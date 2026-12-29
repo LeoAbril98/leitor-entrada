@@ -7,7 +7,7 @@ import { matchesStockQuery, parseStockQuery, StockKind, StockWheel } from '../ut
 import { WheelPhoto, wheelsFromSnapshot } from './StockModule';
 import { cn } from '../utils';
 import { ShellMode } from './ui/AppShell';
-import { Abas, BotaoTopo, Busca, Filtros, Interruptor, Topo, Vazio } from './ui/campos';
+import { Abas, Busca, Filtros, Interruptor, Topo, Vazio } from './ui/campos';
 import { Carregando, EntrarEquipe, TelaAdmin } from './ui/EntrarEquipe';
 
 const PAGE = 60;

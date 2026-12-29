@@ -538,7 +538,7 @@
   .mk-tot { bottom: 0; margin: 0 -28px -40px; padding: 5px 28px 8px; background: var(--bg); }
   .mk-pg { justify-content: flex-end; margin: 0; }
 }
-@media (min-width: 1080px) {
+@media (min-width: 1024px) {
   .mk-bar { display: flex; align-items: center; gap: 10px; height: 88px; }
   .mk-bar .mk-top { flex: 1; min-width: 0; margin: 0; padding: 22px 0 14px; }
   .mk-bar .mk-ff { margin: 8px 0 0; padding: 0; grid-template-columns: minmax(150px, 250px) auto auto; }
@@ -562,8 +562,13 @@
   .mk-pt-r { display: flex; align-items: center; gap: 11px; }
   .mk-pt-r .mk-marks { margin: 5px 0 0; }
 }
-@media (min-width: 1080px) and (max-width: 1240px) {
-  .mk-pt .mk-th, .mk-bar .mk-ic span { display: none; }
+@media (min-width: 1024px) and (max-width: 1499px) {
+  .mk-bar .mk-ic span { display: none; }
+  .mk-pt .mk-th { width: 46px; height: 46px; border-radius: 12px; }
+  .mk-pt .mk-rd > b { font-size: 14.5px; }
+  .mk-pt .mk-pt-r { gap: 9px; }
+  .mk-pt td:first-child { padding-left: 9px; }
+  .mk-pt .mk-more { width: 40px; }
   .mk-pt thead tr:nth-child(2) th { width: 41px; font-size: 13px; }
   .mk-pt thead tr:nth-child(2) th:nth-child(3n) { width: 62px; }
   .mk-pt thead tr:first-child th[colspan] { width: 144px; }
@@ -584,4 +589,30 @@
   .mk-qty strong { font-size: 44px; }
   .mk-kp { gap: 6px; margin-bottom: 8px; }
   .mk-who, .mk-fq { margin-bottom: 8px; }
+}
+
+/* iPad e janela estreita: sem o menu ao lado, a tela inteira fica para as rodas. A seta volta ao Início */
+@media (min-width: 1024px) and (any-pointer: coarse), (min-width: 1024px) and (max-width: 1279px) {
+  .mk-shell { display: block; }
+  .mk-side, .mk-dh { display: none; }
+  .mk-main { max-width: none; padding: 0 20px 32px; }
+  .mk-top, .mk-bar { margin-left: -20px; margin-right: -20px; padding-left: 14px; padding-right: 20px; }
+  .mk-top .mk-back, .mk-top .mk-back.mk-keep { display: grid; margin-left: 0; }
+  .mk-tot { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
+  .mk-hh { display: flex; }
+  .mk-nav-home { display: grid; }
+  .mk-shell-home .mk-main { padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1080px) and (any-pointer: coarse) {
+  .mk-pt .mk-rd > b { font-size: 15.5px; }
+}
+@media (min-width: 1300px) and (any-pointer: coarse) {
+  .mk-pt .mk-th { width: 54px; height: 54px; }
+  .mk-pt .mk-rd > b { font-size: 17px; }
+  .mk-pt td { font-size: 19px; }
+  .mk-pt thead tr:nth-child(2) th { width: 58px; font-size: 14px; }
+  .mk-pt thead tr:nth-child(2) th:nth-child(3n) { width: 82px; }
+  .mk-pt thead tr:first-child th[colspan] { width: 198px; }
+  .mk-pt tfoot td { font-size: 16px; letter-spacing: 0; }
+  .mk-pt .mk-pb { font-size: 18px; }
 }

@@ -165,7 +165,7 @@ export const AppShell: React.FC<{
 
     return (
         <div className="mk print:hidden">
-            <div className="mk-shell">
+            <div className={cn('mk-shell', active === 'menu' && 'mk-shell-home')}>
                 <aside className="mk-side" aria-label="Menu">
                     <BrandLogo height={50} />
                     {MENU.map(([mode, nome, Icon]) => (
@@ -179,7 +179,7 @@ export const AppShell: React.FC<{
                 </aside>
                 <main className="mk-main">{children}</main>
             </div>
-            {nav ?? <nav className="mk-nav" aria-label="Atalhos">
+            {nav ?? <nav className={cn('mk-nav', active === 'menu' && 'mk-nav-home')} aria-label="Atalhos">
                 <button type="button" className={cn(active === 'menu' && 'on')} aria-current={active === 'menu' ? 'page' : undefined} onClick={() => go('menu')}><Home size={23} />Início</button>
                 <button type="button" onClick={() => setJanela('ajustes')}><Settings size={23} />Ajustes</button>
                 <button type="button" onClick={() => setJanela('perfil')}><User size={23} />Perfil</button>

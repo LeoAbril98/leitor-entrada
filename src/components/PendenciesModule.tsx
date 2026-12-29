@@ -59,7 +59,7 @@ interface PendenciesModuleProps {
     isAdmin?: boolean;
 }
 
-const TABELA = '(min-width: 1080px)';
+const TABELA = '(min-width: 1024px)';
 /** Tabela no computador e no tablet deitado; cartões no resto */
 const useTabela = () => {
     const [on, setOn] = useState(() => window.matchMedia(TABELA).matches);

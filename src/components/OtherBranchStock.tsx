@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { FlagCM } from './FlagCM';
+import { FlagSC } from './StateFlags';
 
 type BranchStock = { origem: string; quantidade: number | null; unavailable: boolean };
 
@@ -29,25 +31,24 @@ export const OtherBranchStock: React.FC<{ codigo: string }> = ({ codigo }) => {
     }, [open, codigo, attempt]);
 
     return (
-        <details className="group mt-3 border-t border-zinc-200 dark:border-zinc-700 pt-2"
-            onToggle={event => setOpen(event.currentTarget.open)}>
-            <summary className="flex items-center gap-1.5 list-none cursor-pointer text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-mkr-600 [&::-webkit-details-marker]:hidden">
-                <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0 transition-transform group-open:rotate-180" />
-                <span>Estoque em outras filiais</span>
-            </summary>
-            {open && <div className="mt-2 text-xs" aria-label="Estoque em outras filiais" aria-live="polite">
+        <details className="mk-of" onToggle={event => setOpen(event.currentTarget.open)}>
+            <summary><span>Ver outras filiais</span><FlagSC className="mk-flag" /><FlagCM className="mk-flag" /><ChevronDown size={20} aria-hidden="true" /></summary>
+            {open && <div aria-label="Estoque em outras filiais" aria-live="polite">
                 {stocks ? <>
-                    <dl className="space-y-2">
-                        {stocks.map(stock => <div key={stock.origem} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                            <dt className="text-zinc-500 dark:text-zinc-400">{stock.origem === 'SC' ? 'SC' : 'Campinas'}</dt>
-                            <dd className="font-semibold text-zinc-700 dark:text-zinc-200">{stock.unavailable ? 'Indisponível' : stock.quantidade === null ? 'Sem registro' : `${stock.quantidade.toLocaleString('pt-BR')} un`}</dd>
-                        </div>)}
+                    <dl>
+                        {stocks.map(stock => {
+                            const semNumero = stock.unavailable || stock.quantidade === null;
+                            return <div key={stock.origem}>
+                                {stock.origem === 'SC' ? <FlagSC className="mk-flag" /> : <FlagCM className="mk-flag" />}
+                                <dt>{stock.origem === 'SC' ? 'Santa Catarina' : 'Campinas'}</dt>
+                                <dd className={semNumero ? 'mk-soft' : stock.quantidade === 0 ? 'mk-warn' : undefined}>{stock.unavailable ? 'Sem resposta' : stock.quantidade === null ? 'Sem registro' : stock.quantidade.toLocaleString('pt-BR')}</dd>
+                            </div>;
+                        })}
                     </dl>
-                    {stocks.some(stock => stock.unavailable) && <button type="button" onClick={() => setAttempt(value => value + 1)}
-                        className="flex items-center gap-1 mt-3 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200" title="Consultar estoques novamente">
-                        <RefreshCw aria-hidden="true" className="w-3 h-3" />Tentar novamente
+                    {stocks.some(stock => stock.unavailable) && <button type="button" className="mk-line" onClick={() => setAttempt(value => value + 1)}>
+                        <RefreshCw size={18} aria-hidden="true" />Tentar de novo
                     </button>}
-                </> : <p role="status" className="text-zinc-500">Consultando estoques...</p>}
+                </> : <p role="status">Consultando</p>}
             </div>}
         </details>
     );

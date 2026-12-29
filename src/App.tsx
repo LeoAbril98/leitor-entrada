@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HomeMenu } from './components/HomeMenu';
+import type { ShellMode } from './components/ui/AppShell';
 import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
 
 // Módulos carregados sob demanda: só baixa o código da tela que for aberta.
@@ -202,13 +203,14 @@ export default function App() {
   };
 
   const backToMenu = () => goBack('menu');
+  const openFromMenu = (m: ShellMode) => (m === 'menu' ? backToMenu() : navigate(m));
 
   const renderScreen = () => {
     switch (mode) {
       case 'menu':
         return <HomeMenu onSelectMode={(m) => navigate(m)} />;
       case 'locator':
-        return <LocatorModule onBackToMenu={backToMenu} />;
+        return <LocatorModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'pendencies':
         return <PendenciesModule onBackToMenu={backToMenu} />;
       case 'sc-load-order':
@@ -256,7 +258,7 @@ export default function App() {
       case 'admin-romaneio':
         return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} />;
       case 'romaneio':
-        return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} onNavigate={(m) => (m === 'menu' ? backToMenu() : navigate(m))} />;
+        return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} onNavigate={openFromMenu} />;
       case 'stock':
         return <StockModule onBackToMenu={backToMenu} standalone={isStockOnly()} />;
       case 'labels':
@@ -284,7 +286,7 @@ export default function App() {
         );
       case 'counting':
       default:
-        return <CountingModule onBackToMenu={backToMenu} />;
+        return <CountingModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
     }
   };
 

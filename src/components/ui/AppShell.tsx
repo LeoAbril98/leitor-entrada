@@ -139,9 +139,15 @@ const AjustesSheet: React.FC<{
 
 /** Moldura das telas novas: menu ao lado no computador, barra embaixo no celular, Ajustes e Perfil */
 export const AppShell: React.FC<{
-    active: ShellMode; onNavigate: (mode: ShellMode) => void; onRulesChange?: () => void; children: React.ReactNode;
-}> = ({ active, onNavigate, onRulesChange, children }) => {
+    active: ShellMode; onNavigate: (mode: ShellMode) => void; onRulesChange?: () => void;
+    /** Barra de baixo própria da tela (celular) */
+    nav?: React.ReactNode;
+    /** Avisa quando Ajustes ou Perfil abre, para a tela parar de capturar o leitor */
+    onOverlay?: (aberta: boolean) => void;
+    children: React.ReactNode;
+}> = ({ active, onNavigate, onRulesChange, nav, onOverlay, children }) => {
     const [janela, setJanela] = useState<Janela>(null);
+    useEffect(() => { onOverlay?.(janela !== null); }, [janela, onOverlay]);
     const [dark, setDark] = useState(() => {
         const saved = localStorage.getItem('theme');
         return saved ? saved === 'dark' : document.documentElement.classList.contains('dark');
@@ -173,11 +179,11 @@ export const AppShell: React.FC<{
                 </aside>
                 <main className="mk-main">{children}</main>
             </div>
-            <nav className="mk-nav" aria-label="Atalhos">
+            {nav ?? <nav className="mk-nav" aria-label="Atalhos">
                 <button type="button" className={cn(active === 'menu' && 'on')} aria-current={active === 'menu' ? 'page' : undefined} onClick={() => go('menu')}><Home size={23} />Início</button>
                 <button type="button" onClick={() => setJanela('ajustes')}><Settings size={23} />Ajustes</button>
                 <button type="button" onClick={() => setJanela('perfil')}><User size={23} />Perfil</button>
-            </nav>
+            </nav>}
             {janela === 'ajustes' && <AjustesSheet dark={dark} setDark={setDark} onClose={() => setJanela(null)} onAdmin={() => go('admin-login')} onRulesChange={onRulesChange} />}
             {janela === 'perfil' && <PerfilSheet onClose={() => setJanela(null)} onAdmin={() => go('admin-login')} />}
         </div>

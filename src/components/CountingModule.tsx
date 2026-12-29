@@ -2,9 +2,8 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { captureElementPng } from '../utils/captureImage';
-import { Toaster, toast } from 'react-hot-toast';
-import { Barcode, ArrowLeftRight, Trash2, Undo2 } from 'lucide-react';
-import { cn } from '../utils';
+import { toast } from 'react-hot-toast';
+import { ArrowLeftRight, Download, Home, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { downloadExportFile } from '../utils/downloadExportFile';
 
 import { getInventory, saveCloudReading, getCloudReadings, clearCloudReadings, adjustCloudReading, USE_LOCAL_DB, getCountingCodeLinks, getCachedCountingCodeLinks, saveCountingCodeLink, CountingCodeLinks } from '../lib/supabase';
@@ -35,8 +34,7 @@ import { Origin, Reading, GroupedReading, StockItem } from '../types';
 import { originPersonLabel } from '../constants';
 
 import { SetupView } from './SetupView';
-import { Header } from './Header';
-import { ScannerInput } from './ScannerInput';
+import { Header, nomeOrigem } from './Header';
 import { ResultsList } from './ResultsList';
 import { ExportTable } from './ExportTable';
 import { ExportCards, EXPORT_CARDS_WIDTH, sortForWhatsapp } from './ExportCards';
@@ -44,9 +42,10 @@ import { getExportImageStyle, ExportImageStyle } from '../utils/exportImageStyle
 import { ExportModal, ExportStatus, ExportFile } from './ExportModal';
 import { ManualAddModal } from './ManualAddModal';
 import { CameraScannerModal } from './CameraScannerModal';
-import { CountingBottomNav } from './CountingBottomNav';
+import { AppShell, ShellMode } from './ui/AppShell';
+import { Avisos, ScanField, ScanNav } from './ui/parts';
 
-export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) => {
+export const CountingModule = ({ onBackToMenu, onNavigate }: { onBackToMenu: () => void; onNavigate: (mode: ShellMode) => void }) => {
   const [view, setView] = useState<'setup' | 'counting'>('setup');
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [client, setClient] = useState(''); // Estado para Devolução
@@ -74,6 +73,11 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const [resumePrompt, setResumePrompt] = useState<ResumePrompt | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogConfig | null>(null);
   const [quantityEdit, setQuantityEdit] = useState<QuantityEditTarget | null>(null);
+  // Ajustes, Perfil ou opções de uma roda abertos: o leitor e o foco esperam
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [opcoesAbertas, setOpcoesAbertas] = useState(false);
+  // Recalcula as caixas quando a regra muda em Ajustes
+  const [boxRulesVersion, setBoxRulesVersion] = useState(0);
   const [imageStyle, setImageStyle] = useState<ExportImageStyle>(() => getExportImageStyle());
 
   // Export Modal State
@@ -81,6 +85,8 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   const [exportStatus, setExportStatus] = useState<ExportStatus>('idle');
   const [isSyncing, setIsSyncing] = useState(false);
   const [generatedFiles, setGeneratedFiles] = useState<{ files: ExportFile[]; fileName: string }>({ files: [], fileName: '' });
+
+  const janelaAberta = menuAberto || opcoesAbertas || isManualAddOpen || isExportModalOpen || isCameraOpen || !!quantityEdit || !!confirmDialog || !!resumePrompt || !!linkingCode;
 
   const inputRef = useRef<HTMLInputElement>(null);
   // No celular/iPad o campo não fica focado sozinho (evita a barra ˄ ˅ do iOS com leitor USB);
@@ -174,7 +180,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
   // Auto-focus input field (apenas quando no topo para não pular a rolagem)
   useEffect(() => {
-    if (!isTouch && view === 'counting' && !isManualAddOpen && !isExportModalOpen && !isCameraOpen && !quantityEdit && !confirmDialog) {
+    if (!isTouch && view === 'counting' && !janelaAberta) {
       const focusInput = () => {
         if (window.scrollY > 120) return;
         if (
@@ -189,7 +195,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       const interval = setInterval(focusInput, 1000);
       return () => clearInterval(interval);
     }
-  }, [isTouch, view, isManualAddOpen, isExportModalOpen, isCameraOpen, quantityEdit, confirmDialog]);
+  }, [isTouch, view, janelaAberta]);
 
   const handleStartCounting = async () => {
     if (!origin) {
@@ -319,7 +325,7 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
   };
 
   useHardwareScanner({
-    enabled: isTouch && view === 'counting' && !isManualAddOpen && !isExportModalOpen && !isCameraOpen && !resumePrompt && !confirmDialog && !quantityEdit,
+    enabled: isTouch && view === 'counting' && !janelaAberta,
     value: inputValue,
     onChange: setInputValue,
     onScan: (code) => handleAddReading(undefined, code),
@@ -392,14 +398,12 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     setConfirmDialog({
       title: 'Apagar toda a contagem?',
       message: <>Os <b>{readings.length} bipes</b> serão apagados, inclusive os de outros aparelhos hoje.</>,
-      icon: <Trash2 className="w-7 h-7" />,
-      tone: 'red',
       actions: [
         { label: 'Não, manter', variant: 'primary', onClick: () => {} },
         {
           label: 'Sim, apagar tudo',
           variant: 'danger',
-          icon: <Trash2 className="w-4 h-4" />,
+          icon: <Trash2 size={20} />,
           onClick: () => {
             backupCount(origin, client, readings);
             setReadings([]);
@@ -420,8 +424,8 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
     // Aviso com "Desfazer" por alguns segundos
     toast((t) => (
-      <div className="flex items-center gap-3">
-        <span className="text-sm font-semibold">{qty} leitura{qty > 1 ? 's' : ''} removida{qty > 1 ? 's' : ''}</span>
+      <div>
+        <span>{qty} leitura{qty > 1 ? 's' : ''} removida{qty > 1 ? 's' : ''}</span>
         <button
           onClick={() => {
             toast.dismiss(t.id);
@@ -429,7 +433,6 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
             adjustCloudReading(codigo, qty, qty);
             toast.success('Item restaurado', { duration: 1500 });
           }}
-          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-black uppercase tracking-wide active:scale-95"
         >
           Desfazer
         </button>
@@ -446,11 +449,9 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     setConfirmDialog({
       title: 'Remover este item?',
       message: <>Todas as <b>{qty} leitura{qty > 1 ? 's' : ''}</b> de <b>{desc || codigo}</b> serão removidas.</>,
-      icon: <Trash2 className="w-7 h-7" />,
-      tone: 'red',
       actions: [
         { label: 'Não, manter', variant: 'primary', onClick: () => {} },
-        { label: 'Sim, remover', variant: 'danger', icon: <Trash2 className="w-4 h-4" />, onClick: () => doRemoveReadingGroup(codigo) },
+        { label: 'Sim, remover', variant: 'danger', icon: <Trash2 size={20} />, onClick: () => doRemoveReadingGroup(codigo) },
       ],
     });
   };
@@ -733,12 +734,11 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     }
     setConfirmDialog({
       title: 'Voltar?',
-      message: <>Esta contagem tem <b>{readings.length} bipes</b> em <b>{origin}</b>{client ? ` · ${client}` : ''}.</>,
-      icon: <Undo2 className="w-7 h-7" />,
+      message: <>Esta contagem tem <b>{readings.length} bipes</b> de <b>{nomeOrigem(origin)}</b>{client ? `, ${client}` : ''}.</>,
       actions: [
         { label: 'Não, continuar bipando', variant: 'primary', onClick: () => {} },
-        { label: 'Trocar tipo de entrada', variant: 'secondary', icon: <ArrowLeftRight className="w-4 h-4" />, onClick: changeOrigin },
-        { label: 'Sim, começar nova contagem', variant: 'danger', icon: <Trash2 className="w-4 h-4" />, onClick: startNewCounting },
+        { label: 'Trocar tipo de entrada', variant: 'secondary', icon: <ArrowLeftRight size={20} />, onClick: changeOrigin },
+        { label: 'Sim, começar nova contagem', variant: 'danger', icon: <Trash2 size={20} />, onClick: startNewCounting },
       ],
     });
   };
@@ -802,7 +802,6 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
     return result;
   }, [allGroupedData, imageStyle]);
 
-  const lastReading = readings[0]?.codigo || '---';
   const totalUnique = Object.keys(readings.reduce((acc, r) => ({ ...acc, [r.codigo]: true }), {})).length;
 
   // Lógica de cálculo de Volumes (Caixas)
@@ -811,7 +810,8 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
       // Regra de caixa dupla configurável em Ajustes (padrão: aros 13, 14 e 15x6)
       return acc + boxCount(`${item.descricao} ${item.codigo}`, item.quantidade);
     }, 0);
-  }, [allGroupedData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allGroupedData, boxRulesVersion]);
 
   const resumeModal = (
     <CountingResumeModal prompt={resumePrompt} onContinue={handleResumeContinue} onRenew={handleResumeRenew} />
@@ -819,36 +819,40 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
 
   if (view === 'setup') {
     return (
-      <>
-      <SetupView
-        origin={origin}
-        setOrigin={setOrigin}
-        client={client}
-        setClient={setClient}
-        onStartCounting={handleStartCounting}
-        defaultStockCount={defaultStock.length}
-        onBackToMenu={onBackToMenu}
-        keptReadingsCount={readings.length}
-      />
-      <Toaster position="top-center" />
-      {resumeModal}
-      </>
+      <AppShell active="counting" onNavigate={onNavigate}>
+        <SetupView
+          origin={origin}
+          setOrigin={setOrigin}
+          client={client}
+          setClient={setClient}
+          onStartCounting={handleStartCounting}
+          defaultStockCount={defaultStock.length}
+          onBackToMenu={onBackToMenu}
+          keptReadingsCount={readings.length}
+        />
+        <Avisos />
+        {resumeModal}
+      </AppShell>
     );
   }
 
+  const nav = (
+    <ScanNav onCamera={() => setIsCameraOpen(true)} itens={[
+      { nome: 'Início', icon: Home, onClick: onBackToMenu },
+      { nome: 'Buscar', icon: Search, onClick: () => setIsManualAddOpen(true) },
+      { nome: 'Desfazer', icon: RotateCcw, onClick: undoLastReading, disabled: readings.length === 0 },
+      { nome: 'Exportar', icon: Download, onClick: handleExportClick, disabled: readings.length === 0, badge: readings.length },
+    ]} />
+  );
+
   return (
-    <div className={cn(
-      "min-h-screen transition-colors pb-28 sm:pb-32 md:pb-20",
-      scanError ? "bg-red-500/20 dark:bg-red-900/40" : "bg-slate-50 dark:bg-slate-950"
-    )}>
-      {scanError && (
-        <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
-      )}
-      <Toaster position="top-center" />
+    <>
+    <AppShell active="counting" onNavigate={onNavigate} nav={nav} onOverlay={setMenuAberto} onRulesChange={() => setBoxRulesVersion(v => v + 1)}>
+      {scanError && <div className="mk-flash" />}
+      <Avisos />
       {resumeModal}
       <ConfirmDialog config={confirmDialog} onClose={() => setConfirmDialog(null)} />
 
-      {/* Header Stats */}
       <Header
         origin={origin}
         client={client}
@@ -856,85 +860,94 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
         onUndo={undoLastReading}
         onClear={clearAllReadings}
         onExport={handleExportClick}
-        onBackToMenu={onBackToMenu}
+        onSearch={() => setIsManualAddOpen(true)}
+        onCamera={() => setIsCameraOpen(true)}
         onSync={!USE_LOCAL_DB ? () => handleSyncFromCloud() : undefined}
         isSyncing={isSyncing}
         readingsCount={readings.length}
-        uniqueCount={totalUnique}
-        totalVolumes={totalVolumes}
-        lastReading={lastReading}
       />
 
-      <main className="max-w-5xl mx-auto px-4 mt-3 sm:mt-6">
-        <section className="mb-3 sm:mb-6 flex gap-3">
-          <div className="flex-1">
-            <ScannerInput
-              ref={inputRef}
-              value={inputValue}
-              onChange={setInputValue}
-              onSubmit={handleAddReading}
-              placeholder={isTouch ? 'Bipe com o leitor ou toque para digitar' : undefined}
-            />
+      <div className="mk-split">
+        <div>
+          <div className="mk-mt">
+            <div><b>{readings.length}</b>{readings.length === 1 ? 'bipe' : 'bipes'}</div>
+            <div><b>{totalUnique}</b>{totalUnique === 1 ? 'modelo' : 'modelos'}</div>
+            <div><b>{totalVolumes}</b>{totalVolumes === 1 ? 'caixa' : 'caixas'}</div>
           </div>
-          {/* Botão de busca manual visível em telas sm/desktop; no mobile fica na Bottom Nav */}
-          <button
-            onClick={() => setIsManualAddOpen(true)}
-            className="hidden sm:flex h-16 px-6 bg-slate-100 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-2xl font-bold items-center justify-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0"
-            title="Adicionar item manualmente"
-          >
-            <span>Busca Manual</span>
-          </button>
-        </section>
-
-        {readings.length > 0 && (
-          <LastReadingCard
-            reading={readings[0]}
-            item={currentStock.find(item => item.codigo === readings[0].codigo)}
-            count={readings.filter(r => r.codigo === readings[0].codigo).length}
+          <ScanField ref={inputRef} value={inputValue} onChange={setInputValue} onSubmit={handleAddReading} />
+          {readings.length > 0 && (
+            <LastReadingCard
+              reading={readings[0]}
+              item={currentStock.find(item => item.codigo === readings[0].codigo)}
+              count={readings.filter(r => r.codigo === readings[0].codigo).length}
+              onLinkCode={setLinkingCode}
+            />
+          )}
+        </div>
+        <div>
+          <ResultsList
+            groupedData={groupedData}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+            onRemoveGroup={removeReadingGroup}
+            onEditQuantity={handleEditQuantity}
+            onLinkCode={setLinkingCode}
+            empty={readings.length === 0}
+            onOverlay={setOpcoesAbertas}
           />
-        )}
-
-        <ResultsList
-          groupedData={groupedData}
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-          onRemoveGroup={removeReadingGroup}
-          onEditQuantity={handleEditQuantity}
-          onLinkCode={setLinkingCode}
-        />
-
-        <QuantityEditModal
-          target={quantityEdit}
-          onClose={() => setQuantityEdit(null)}
-          onSave={(codigo, qty) => {
-            const before = readings.filter(r => r.codigo === codigo).length;
-            handleEditQuantity(codigo, qty, false);
-            if (qty > 0 && qty !== before) toast.success(`Quantidade atualizada para ${qty}`);
-          }}
-        />
-      </main>
-
-      {/* BARRA DE NAVEGAÇÃO INFERIOR MOBILE */}
-      <div className="md:hidden">
-        <CountingBottomNav
-          onGoHome={onBackToMenu}
-          onOpenSearch={() => setIsManualAddOpen(true)}
-          onOpenScanner={() => setIsCameraOpen(true)}
-          onUndo={undoLastReading}
-          onExport={handleExportClick}
-          readingsCount={readings.length}
-          canUndo={readings.length > 0}
-          isSearchOpen={isManualAddOpen}
-        />
+        </div>
       </div>
 
-      {/* Modal da Câmera para Escaneamento Mobile */}
-      <CameraScannerModal
-        isOpen={isCameraOpen}
-        onClose={() => setIsCameraOpen(false)}
-        onScan={handleCameraScan}
+      <QuantityEditModal
+        target={quantityEdit}
+        onClose={() => setQuantityEdit(null)}
+        onSave={(codigo, qty) => {
+          const before = readings.filter(r => r.codigo === codigo).length;
+          handleEditQuantity(codigo, qty, false);
+          if (qty > 0 && qty !== before) toast.success(`Quantidade atualizada para ${qty}`);
+        }}
       />
 
+      <CameraScannerModal isOpen={isCameraOpen} onClose={() => setIsCameraOpen(false)} onScan={handleCameraScan} />
+
+      {/* Manual Add Modal */}
+      <ManualAddModal
+        isOpen={isManualAddOpen}
+        onClose={() => setIsManualAddOpen(false)}
+        stock={currentStock}
+        onAdd={handleManualAdd}
+      />
+
+      {/* Vincular código não cadastrado a uma roda do estoque */}
+      <ManualAddModal
+        isOpen={!!linkingCode}
+        onClose={() => setLinkingCode(null)}
+        stock={currentStock}
+        mode="search"
+        title={`Qual roda é ${linkingCode ?? ''}?`}
+        subtitle="Escolha a roda do estoque; nas próximas vezes esse código já conta como ela"
+        onAdd={(codigo) => { if (linkingCode) void linkCode(linkingCode, codigo); }}
+      />
+
+      {/* Modal de Exportação */}
+      <ExportModal
+        isOpen={isExportModalOpen}
+        status={exportStatus}
+        onClose={() => setIsExportModalOpen(false)}
+        onShareImage={handleShareImage}
+        onShareCsv={handleShareCsv}
+        files={generatedFiles.files}
+        hasFiles={generatedFiles.files.length > 0}
+        resumo={[
+          ['Origem', <>{nomeOrigem(origin)}{client ? `, ${client}` : ''}</>],
+          ['Rodas', readings.length],
+          ['Modelos', totalUnique],
+          ['Caixas', totalVolumes],
+        ]}
+      />
+    </AppShell>
+
+      {/* Imagens enviadas no WhatsApp: ficam fora da moldura para o visual novo não mudar o que sai nelas */}
       <div className="fixed top-0 left-[-9999px] z-[-10]">
         {chunks.map((chunk, i) => imageStyle === 'nova' ? (
           <ExportCards
@@ -966,36 +979,6 @@ export const CountingModule = ({ onBackToMenu }: { onBackToMenu: () => void }) =
           />
         ))}
       </div>
-
-      {/* Manual Add Modal */}
-      <ManualAddModal
-        isOpen={isManualAddOpen}
-        onClose={() => setIsManualAddOpen(false)}
-        stock={currentStock}
-        onAdd={handleManualAdd}
-      />
-
-      {/* Vincular código não cadastrado a uma roda do estoque */}
-      <ManualAddModal
-        isOpen={!!linkingCode}
-        onClose={() => setLinkingCode(null)}
-        stock={currentStock}
-        mode="search"
-        title={`Qual roda é ${linkingCode ?? ''}?`}
-        subtitle="Escolha a roda do estoque; nas próximas vezes esse código já conta como ela"
-        onAdd={(codigo) => { if (linkingCode) void linkCode(linkingCode, codigo); }}
-      />
-
-      {/* Modal de Exportação */}
-      <ExportModal
-        isOpen={isExportModalOpen}
-        status={exportStatus}
-        onClose={() => setIsExportModalOpen(false)}
-        onShareImage={handleShareImage}
-        onShareCsv={handleShareCsv}
-        files={generatedFiles.files}
-        hasFiles={generatedFiles.files.length > 0}
-      />
-    </div>
+    </>
   );
 }

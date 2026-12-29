@@ -1,75 +1,36 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { MapPin, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, MapPin } from 'lucide-react';
 import { Reading, StockItem } from '../types';
-import { cn } from '../utils';
-import { getWheelPhotoUrl } from '../utils/photoUtils';
+import { Stripes, Thumb } from './ui/parts';
 
 interface LastReadingCardProps {
   reading: Reading;
   item?: StockItem;
   /** Quantas vezes esse código já foi bipado nesta contagem. */
   count: number;
+  onLinkCode: (codigo: string) => void;
 }
 
 // Destaque do último item bipado: foto e descrição grandes para conferir de longe.
-export function LastReadingCard({ reading, item, count }: LastReadingCardProps) {
-  const found = !!item;
-
+export function LastReadingCard({ reading, item, count, onLinkCode }: LastReadingCardProps) {
+  if (!item) return (
+    <div className="mk-alert" role="status">
+      <AlertTriangle size={28} />
+      <div><b>Código não encontrado</b><small>{reading.codigo}{count > 1 ? `, ${count} vezes` : ''}</small></div>
+      <button type="button" onClick={() => onLinkCode(reading.codigo)}>Vincular</button>
+    </div>
+  );
   return (
-    <motion.div
-      key={reading.id}
-      initial={{ scale: 0.97, opacity: 0.6 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ duration: 0.18, ease: 'easeOut' }}
-      className={cn(
-        'mb-3 sm:mb-5 flex items-center gap-3 sm:gap-4 p-3 sm:p-4 short:p-2.5 rounded-[22px] border-2 shadow-sm',
-        found
-          ? 'bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-900/60'
-          : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-900/60'
-      )}
-    >
-      <div className={cn(
-        'w-16 h-16 sm:w-20 sm:h-20 short:w-14 short:h-14 shrink-0 rounded-2xl overflow-hidden flex items-center justify-center',
-        found ? 'bg-slate-100 dark:bg-slate-800' : 'bg-rose-100 dark:bg-rose-900/40'
-      )}>
-        {found ? (
-          <img
-            src={getWheelPhotoUrl(item.descricao, item.codigo)}
-            alt=""
-            className="w-full h-full object-cover"
-            onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }}
-          />
-        ) : (
-          <AlertTriangle className="w-8 h-8 text-rose-500" />
-        )}
+    <div key={reading.id} className="mk-last mk-red" role="status">
+      <Stripes />
+      <Thumb descricao={item.descricao} codigo={item.codigo} />
+      <div>
+        <small>Último lido</small>
+        <h2>{item.descricao}</h2>
+        <span className="mk-cod">{item.codigo}</span>
+        {item.local && <p><MapPin size={18} />{item.local}</p>}
       </div>
-
-      <div className="min-w-0 flex-1">
-        <p className={cn(
-          'text-[10px] font-black uppercase tracking-widest',
-          found ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-        )}>
-          {found ? 'Último lido' : 'Último lido · não encontrado no estoque'}
-        </p>
-        <p className="font-black text-slate-900 dark:text-white text-base sm:text-xl short:text-base leading-tight line-clamp-2">
-          {found ? item.descricao : reading.codigo}
-        </p>
-        <div className="flex items-center gap-2 mt-0.5 text-[11px] sm:text-xs font-bold text-slate-400">
-          {found && <span className="font-mono">#{item.codigo}</span>}
-          {found && item.local && (
-            <span className="inline-flex items-center gap-0.5 text-indigo-500">
-              <MapPin className="w-3 h-3" />
-              {item.local}
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="shrink-0 text-center pl-1">
-        <span className="block text-[10px] font-black text-slate-400 uppercase">Total</span>
-        <span className="block text-3xl sm:text-4xl short:text-3xl font-black text-slate-900 dark:text-white leading-none">{count}</span>
-      </div>
-    </motion.div>
+      <div className="mk-n"><strong>{count}</strong><small>desta roda</small></div>
+    </div>
   );
 }

@@ -21,6 +21,7 @@ const AdminRomaneioPanel = lazy(() => import('./components/AdminRomaneioPanel').
 const AdminSpecsPanel = lazy(() => import('./components/AdminSpecsPanel').then(m => ({ default: m.AdminSpecsPanel })));
 const AdminPriceTablePanel = lazy(() => import('./components/AdminPriceTablePanel').then(m => ({ default: m.AdminPriceTablePanel })));
 const AdminPricesPanel = lazy(() => import('./components/AdminPricesPanel').then(m => ({ default: m.AdminPricesPanel })));
+const StockInterno = lazy(() => import('./components/StockView').then(m => ({ default: m.StockInterno })));
 const StockModule = lazy(() => import('./components/StockModule').then(m => ({ default: m.StockModule })));
 const LabelsModule = lazy(() => import('./components/LabelsModule').then(m => ({ default: m.LabelsModule })));
 
@@ -260,7 +261,9 @@ export default function App() {
       case 'romaneio':
         return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} onNavigate={openFromMenu} />;
       case 'stock':
-        return <StockModule onBackToMenu={backToMenu} standalone={isStockOnly()} />;
+        return isStockOnly()
+          ? <StockModule onBackToMenu={backToMenu} standalone />
+          : <StockInterno onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'labels':
         return <LabelsModule onBackToMenu={backToMenu} />;
       case 'admin-management':

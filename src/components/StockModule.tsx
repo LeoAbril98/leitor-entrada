@@ -16,6 +16,7 @@ import { CarSheet } from './CarSheet';
 import { clientLink, ProfileSheet, SalesMode, ThemeMode } from './StockProfile';
 import { downloadReportCsv } from '../utils/stockCsv';
 import toast, { Toaster } from 'react-hot-toast';
+import type { StockVisual } from './StockView';
 
 // Última lista do estoque guardada no aparelho, para abrir na hora nas próximas vezes.
 const STOCK_CACHE_KEY = '@MK_STOCK_CACHE_v1';
@@ -73,18 +74,18 @@ function photoOf(w: StockWheel): ReturnType<typeof getWheelPhotoDetails> & { bor
 }
 
 const PAGE = 40;
-const MAX_SHARE = 10;
+export const MAX_SHARE = 10;
 
-const STATES: { id: StockState; label: string; Flag: React.FC<{ className?: string }> }[] = [
+export const STATES: { id: StockState; label: string; Flag: React.FC<{ className?: string }> }[] = [
     { id: 'PR', label: 'PR', Flag: FlagPR },
     { id: 'SC', label: 'SC', Flag: FlagSC },
     { id: 'SP', label: 'SP', Flag: FlagSP },
 ];
 
-const fmt = (n: number) => n.toLocaleString('pt-BR');
+export const fmt = (n: number) => n.toLocaleString('pt-BR');
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const toggle = (list: string[], value: string) =>
+export const toggle = (list: string[], value: string) =>
     list.includes(value) ? list.filter(v => v !== value) : [...list, value];
 
 // Fica com os chips mais usados primeiro, mas aro em ordem numérica.
@@ -95,9 +96,10 @@ const countBy = (wheels: StockWheel[], pick: (w: StockWheel) => string[]) => {
 };
 
 // client: versão para clientes (sem preços, sem quantidades e sem a aba Preços)
-interface Props { onBackToMenu: () => void; standalone?: boolean; client?: boolean }
+// Visual: só o app interno passa (StockView). Os sites de fora usam o desenho deste arquivo e nem baixam o outro
+interface Props { onBackToMenu: () => void; standalone?: boolean; client?: boolean; Visual?: StockVisual }
 
-export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false, client = false }) => {
+export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false, client = false, Visual }) => {
     const [rows, setRows] = useState<StockSnapshotRow[] | null>(null);
     // Login da equipe: libera os preços. Modo visita esconde os preços mesmo logado.
     const session = useSession();
@@ -503,6 +505,156 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     }, [results.length, limit]);
 
     const visible = results.slice(0, limit);
+
+    const ajustes = (
+            <ProfileSheet
+                open={profileOpen}
+                onClose={() => setProfileOpen(false)}
+                client={client}
+                theme={theme}
+                onTheme={setTheme}
+                session={session}
+                mode={mode}
+                onMode={setMode}
+                // Com preços sempre (também no modo visita, que esconde os preços da tela)
+                onDownloadCsv={rows ? () => downloadReportCsv(wheelsFromSnapshot(rows, priceData?.manual ?? {}, priceData?.pdf ?? {})) : undefined}
+                canPricePdf={showPrices}
+                onDownloadPdf={rows ? async (what: 'roda' | 'pneu', withPrices: boolean) => {
+                    // Na aba do mesmo tipo vale a lista da tela (busca e filtros); na outra aba vai o estoque todo desse tipo
+                    const list = kind === what ? results : (wheels || []).filter(w => w.kind === what && !hiddenFromStock(w));
+                    // Rodas: já vêm só as do catálogo do sistema (zeradas inclusive), como no relatório do sistema
+                    const items = list.filter(w => w.kind === what);
+                    if (!items.length) {
+                        toast.error(what === 'roda' ? 'Nenhuma roda na lista para o PDF.' : 'Nenhum pneu na lista para o PDF.');
+                        return;
+                    }
+                    setProfileOpen(false);
+                    const id = toast.loading('Gerando o PDF…');
+                    try {
+                        const pdf = await import('../utils/stockPdf');
+                        if (what === 'pneu' && !items.some(pdf.isReportTire)) {
+                            toast.error('Nenhum pneu Nankang, Linglong, Roadcruza ou Durable na lista.', { id });
+                            return;
+                        }
+                        const opts = {
+                            prices: withPrices && showPrices,
+                            onProgress: (d: number, t: number) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
+                        };
+                        if (what === 'roda') await pdf.downloadStockPdf(items, opts);
+                        else await pdf.downloadTirePdf(items, opts);
+                        toast.success('PDF baixado', { id });
+                    } catch (err) {
+                        console.error(err);
+                        toast.error('Não deu para gerar o PDF.', { id });
+                    }
+                } : undefined}
+            />
+    );
+
+    // Uma parte dela vira a imagem mandada ao cliente: é igual no app e nos sites
+    const fotoAmpliada = (
+            <AnimatePresence>
+                {zoom && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setZoom(null)}
+                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center px-3 py-[max(env(safe-area-inset-top),0.75rem)] sm:p-6 overflow-y-auto overscroll-contain"
+                    >
+                        <motion.div
+                            initial={{ scale: 0.92 }}
+                            animate={{ scale: 1 }}
+                            exit={{ scale: 0.92 }}
+                            className="w-full max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] px-4 pt-4 sm:px-5 sm:pt-5 shadow-2xl"
+                            onClick={e => e.stopPropagation()}
+                        >
+                            {/* O que vai na imagem do "Card completo" */}
+                            <div ref={zoomCardRef}>
+                                {/* Foto: setas ou arrastar para o lado; altura acompanha a tela */}
+                                <div className="relative"
+                                    onTouchStart={e => { zoomTouchX.current = e.touches[0].clientX; }}
+                                    onTouchEnd={e => {
+                                        const x0 = zoomTouchX.current; zoomTouchX.current = null;
+                                        if (x0 == null || zoomGallery.length < 2) return;
+                                        const dx = e.changedTouches[0].clientX - x0;
+                                        if (Math.abs(dx) > 40) stepZoom(dx < 0 ? 1 : -1);
+                                    }}>
+                                    {zoomExtra ? (
+                                        <div className={cn("w-full h-[clamp(170px,30svh,340px)] rounded-2xl border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white")}>
+                                            {isVideoUrl(zoomExtra.url) ? (
+                                                <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
+                                            ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
+                                        </div>
+                                    ) : (
+                                        <WheelPhoto wheel={zoom} className="w-full h-[clamp(170px,30svh,340px)]" />
+                                    )}
+                                    {zoomGallery.length > 1 && (
+                                        <>
+                                            <button data-share-hide aria-label="Foto anterior" onClick={() => stepZoom(-1)}
+                                                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-700 shadow flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-90 transition-transform">
+                                                <ChevronLeft className="w-5 h-5" />
+                                            </button>
+                                            <button data-share-hide aria-label="Próxima foto" onClick={() => stepZoom(1)}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-700 shadow flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-90 transition-transform">
+                                                <ChevronRight className="w-5 h-5" />
+                                            </button>
+                                            {/* Tela baixa: bolinhas no lugar das miniaturas */}
+                                            <div data-share-hide className="absolute bottom-2.5 inset-x-0 flex justify-center pointer-events-none [@media(min-height:780px)]:hidden">
+                                                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900/70 shadow-md">
+                                                    {zoomGallery.map((g, i) => <span key={g.tipo} className={cn('h-2 rounded-full transition-all', zoomIdx === i ? 'w-5 bg-white' : 'w-2 bg-white/45')} />)}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                                {zoomGallery.length > 1 && (
+                                    <div data-share-hide className="mt-2.5 hidden [@media(min-height:780px)]:flex gap-2 overflow-x-auto pb-0.5">
+                                        {zoomGallery.map((g, i) => (
+                                            <button key={g.tipo} onClick={() => setZoomIdx(i)} title={g.label} aria-label={g.label} className="shrink-0">
+                                                <div className={cn('w-12 h-12 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
+                                                    {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : isVideoUrl(g.url) ? (
+                                                        <span className="relative block w-full h-full bg-black">
+                                                            <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                                                            <span className="absolute inset-0 flex items-center justify-center"><span className="w-6 h-6 rounded-full bg-black/60 flex items-center justify-center"><Play className="w-3 h-3 text-white fill-white" /></span></span>
+                                                        </span>
+                                                    ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <p className="mt-3 text-[14px] font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
+                                <p data-share-hide className="text-xs font-mono text-zinc-400 mt-1">{zoom.codigo}</p>
+                                <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
+                                <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
+                            </div>
+                            {/* Botões sempre à mão no rodapé */}
+                            <div className="sticky bottom-0 -mx-4 px-4 pb-4 sm:-mx-5 sm:px-5 sm:pb-5 rounded-b-[28px] bg-white dark:bg-zinc-900">
+                                <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+    );
+
+    if (Visual) return (
+        <Visual
+            {...{
+                wheels, visible, results, error, updatedAt, hasMore: limit < results.length, sentinel, retry: () => setAttempt(a => a + 1),
+                kind, switchKind, view, openView, prices, showPrices, hideQty, noun, priceTable: priceData?.table ?? null, deferredQuery,
+                query, setQuery, hasFilters, clearAll, peek, setPeek: setPeekBoth,
+                aroChips, activeAros, onAro, furaChips, activeFuras, onFura, state, setState,
+                filtersOpen, setFiltersOpen, panelCount, clearPanel, lineOptions, lines, setLines, acabOptions, acabs, setAcabs,
+                etOptions, ets, setEts, situacao, setSituacao, emLinha: byEt.length - flCount, foraDeLinha: flCount, onlyStock, setOnlyStock,
+                picked, showAll, showTop, setZoom, openAjustes: () => setProfileOpen(true), theme, setTheme,
+                selecting, setSelecting, exitSelecting, selected, selectedPhotos, preparing, toggleSelect, sendLink, sendSelected,
+                selectedWheels: selected.map(c => byCode.get(c)).filter((w): w is StockWheel => !!w), semFoto: (c: string) => files.current.get(c) === null,
+                ajustes, fotoAmpliada,
+            }}
+        />
+    );
 
     return (
         <div className="min-h-screen bg-[#F2F2F3] dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 transition-colors pb-10">
@@ -967,134 +1119,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 )}
             </AnimatePresence>
 
-            <ProfileSheet
-                open={profileOpen}
-                onClose={() => setProfileOpen(false)}
-                client={client}
-                theme={theme}
-                onTheme={setTheme}
-                session={session}
-                mode={mode}
-                onMode={setMode}
-                // Com preços sempre (também no modo visita, que esconde os preços da tela)
-                onDownloadCsv={rows ? () => downloadReportCsv(wheelsFromSnapshot(rows, priceData?.manual ?? {}, priceData?.pdf ?? {})) : undefined}
-                canPricePdf={showPrices}
-                onDownloadPdf={rows ? async (what: 'roda' | 'pneu', withPrices: boolean) => {
-                    // Na aba do mesmo tipo vale a lista da tela (busca e filtros); na outra aba vai o estoque todo desse tipo
-                    const list = kind === what ? results : (wheels || []).filter(w => w.kind === what && !hiddenFromStock(w));
-                    // Rodas: já vêm só as do catálogo do sistema (zeradas inclusive), como no relatório do sistema
-                    const items = list.filter(w => w.kind === what);
-                    if (!items.length) {
-                        toast.error(what === 'roda' ? 'Nenhuma roda na lista para o PDF.' : 'Nenhum pneu na lista para o PDF.');
-                        return;
-                    }
-                    setProfileOpen(false);
-                    const id = toast.loading('Gerando o PDF…');
-                    try {
-                        const pdf = await import('../utils/stockPdf');
-                        if (what === 'pneu' && !items.some(pdf.isReportTire)) {
-                            toast.error('Nenhum pneu Nankang, Linglong, Roadcruza ou Durable na lista.', { id });
-                            return;
-                        }
-                        const opts = {
-                            prices: withPrices && showPrices,
-                            onProgress: (d: number, t: number) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
-                        };
-                        if (what === 'roda') await pdf.downloadStockPdf(items, opts);
-                        else await pdf.downloadTirePdf(items, opts);
-                        toast.success('PDF baixado', { id });
-                    } catch (err) {
-                        console.error(err);
-                        toast.error('Não deu para gerar o PDF.', { id });
-                    }
-                } : undefined}
-            />
+            {ajustes}
 
-            {/* FOTO AMPLIADA */}
-            <AnimatePresence>
-                {zoom && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => setZoom(null)}
-                        className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center px-3 py-[max(env(safe-area-inset-top),0.75rem)] sm:p-6 overflow-y-auto overscroll-contain"
-                    >
-                        <motion.div
-                            initial={{ scale: 0.92 }}
-                            animate={{ scale: 1 }}
-                            exit={{ scale: 0.92 }}
-                            className="w-full max-w-md my-auto bg-white dark:bg-zinc-900 rounded-[28px] px-4 pt-4 sm:px-5 sm:pt-5 shadow-2xl"
-                            onClick={e => e.stopPropagation()}
-                        >
-                            {/* O que vai na imagem do "Card completo" */}
-                            <div ref={zoomCardRef}>
-                                {/* Foto: setas ou arrastar para o lado; altura acompanha a tela */}
-                                <div className="relative"
-                                    onTouchStart={e => { zoomTouchX.current = e.touches[0].clientX; }}
-                                    onTouchEnd={e => {
-                                        const x0 = zoomTouchX.current; zoomTouchX.current = null;
-                                        if (x0 == null || zoomGallery.length < 2) return;
-                                        const dx = e.changedTouches[0].clientX - x0;
-                                        if (Math.abs(dx) > 40) stepZoom(dx < 0 ? 1 : -1);
-                                    }}>
-                                    {zoomExtra ? (
-                                        <div className={cn("w-full h-[clamp(170px,30svh,340px)] rounded-2xl border-2 border-zinc-300 dark:border-zinc-600 overflow-hidden flex items-center justify-center", isVideoUrl(zoomExtra.url) ? "bg-black" : "bg-white")}>
-                                            {isVideoUrl(zoomExtra.url) ? (
-                                                <video key={zoomExtra.url} src={zoomExtra.url} controls autoPlay playsInline className="w-full h-full object-contain" />
-                                            ) : <img src={zoomExtra.url} alt={`${zoom.descricao} · ${zoomExtra.label}`} draggable className="w-full h-full object-contain" />}
-                                        </div>
-                                    ) : (
-                                        <WheelPhoto wheel={zoom} className="w-full h-[clamp(170px,30svh,340px)]" />
-                                    )}
-                                    {zoomGallery.length > 1 && (
-                                        <>
-                                            <button data-share-hide aria-label="Foto anterior" onClick={() => stepZoom(-1)}
-                                                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-700 shadow flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-90 transition-transform">
-                                                <ChevronLeft className="w-5 h-5" />
-                                            </button>
-                                            <button data-share-hide aria-label="Próxima foto" onClick={() => stepZoom(1)}
-                                                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-700 shadow flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-90 transition-transform">
-                                                <ChevronRight className="w-5 h-5" />
-                                            </button>
-                                            {/* Tela baixa: bolinhas no lugar das miniaturas */}
-                                            <div data-share-hide className="absolute bottom-2.5 inset-x-0 flex justify-center pointer-events-none [@media(min-height:780px)]:hidden">
-                                                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900/70 shadow-md">
-                                                    {zoomGallery.map((g, i) => <span key={g.tipo} className={cn('h-2 rounded-full transition-all', zoomIdx === i ? 'w-5 bg-white' : 'w-2 bg-white/45')} />)}
-                                                </div>
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-                                {zoomGallery.length > 1 && (
-                                    <div data-share-hide className="mt-2.5 hidden [@media(min-height:780px)]:flex gap-2 overflow-x-auto pb-0.5">
-                                        {zoomGallery.map((g, i) => (
-                                            <button key={g.tipo} onClick={() => setZoomIdx(i)} title={g.label} aria-label={g.label} className="shrink-0">
-                                                <div className={cn('w-12 h-12 rounded-xl overflow-hidden bg-white border-2 transition-colors', zoomIdx === i ? 'border-mkr-500' : 'border-zinc-200 dark:border-zinc-700')}>
-                                                    {i === 0 ? <WheelPhoto wheel={zoom} className="w-full h-full !border-0 !shadow-none !rounded-none" /> : isVideoUrl(g.url) ? (
-                                                        <span className="relative block w-full h-full bg-black">
-                                                            <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
-                                                            <span className="absolute inset-0 flex items-center justify-center"><span className="w-6 h-6 rounded-full bg-black/60 flex items-center justify-center"><Play className="w-3 h-3 text-white fill-white" /></span></span>
-                                                        </span>
-                                                    ) : <img src={g.url} alt={g.label} loading="lazy" className="w-full h-full object-contain" />}
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                                <p className="mt-3 text-[14px] font-bold text-zinc-800 dark:text-zinc-100 leading-snug">{zoom.descricao}</p>
-                                <p data-share-hide className="text-xs font-mono text-zinc-400 mt-1">{zoom.codigo}</p>
-                                <SpecPanel key={zoom.codigo} wheel={zoom} spec={findSpec(specs, zoom)} rings={rings} canEdit={false} onSaved={loadSpecs} />
-                                <TirePanel wheel={zoom} spec={findTireSpec(tireSpecs, zoom)} />
-                            </div>
-                            {/* Botões sempre à mão no rodapé */}
-                            <div className="sticky bottom-0 -mx-4 px-4 pb-4 sm:-mx-5 sm:px-5 sm:pb-5 rounded-b-[28px] bg-white dark:bg-zinc-900">
-                                <ZoomShare key={zoom.codigo} wheel={zoom} photoUrl={zoomExtra?.url} gallery={zoomGallery} onShowMain={() => setZoomIdx(0)} cardRef={zoomCardRef} onClose={() => setZoom(null)} />
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {fotoAmpliada}
         </div>
     );
 };
@@ -1104,7 +1131,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
  * Sem esse menu (computador), copia a imagem para colar na conversa.
  */
 
-const wheelLine = (w: StockWheel) => w.kind === 'pneu'
+export const wheelLine = (w: StockWheel) => w.kind === 'pneu'
     ? `PNEU ${w.medida} ${w.acabamento}`.trim()
     : [modelName(w.model), w.medida || `${w.aro}"`, w.furacao, w.et && `ET${w.et}`, w.acabamento].filter(Boolean).join(' ');
 
@@ -1291,7 +1318,7 @@ const ZoomShare: React.FC<{
 };
 
 /** Computador (mouse): copiar é melhor que a janela de compartilhar do sistema */
-const isDesktop = () => !window.matchMedia?.('(pointer: coarse)').matches;
+export const isDesktop = () => !window.matchMedia?.('(pointer: coarse)').matches;
 
 /** Copia a imagem para colar na conversa (Ctrl+V); se o navegador não deixar, baixa o arquivo */
 async function copyImage(file: File) {
@@ -1409,7 +1436,7 @@ const Count: React.FC<{ n: number; active: boolean }> = ({ n, active }) => (
 /** Acabamento para o filtro: a sigla do código (BD, BDS, HG…); sem sigla, o texto sem o "F.L" */
 const acabKey = (w: StockWheel) => w.acabSigla || w.acabamento.replace(/\s*F\.?L\.?\*?$/i, '').trim();
 /** Nome por extenso da sigla, para a dica do filtro */
-const acabName = (key: string) => FINISH_NAMES[key] && FINISH_NAMES[key] !== key ? FINISH_NAMES[key] : '';
+export const acabName = (key: string) => FINISH_NAMES[key] && FINISH_NAMES[key] !== key ? FINISH_NAMES[key] : '';
 
 const ActiveTag: React.FC<{ onRemove: () => void; children: React.ReactNode }> = ({ onRemove, children }) => (
     <button
@@ -1445,7 +1472,7 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; mono?: boolean; tit
 );
 
 /** No card: avisa que a roda tem mais fotos (etiqueta, real, caixa...) para ver na foto ampliada */
-const MorePhotosBadge: React.FC<{ codigo: string }> = ({ codigo }) => {
+export const MorePhotosBadge: React.FC<{ codigo: string }> = ({ codigo }) => {
     useSyncExternalStore(subscribePhotos, getPhotoVersion);
     const extras = getExtraPhotosOf(codigo);
     const n = extras.length;

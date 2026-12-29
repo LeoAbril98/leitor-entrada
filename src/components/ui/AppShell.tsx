@@ -144,18 +144,24 @@ export const AppShell: React.FC<{
     nav?: React.ReactNode;
     /** Avisa quando Ajustes ou Perfil abre, para a tela parar de capturar o leitor */
     onOverlay?: (aberta: boolean) => void;
+    /** Botão principal ao lado de Início, Ajustes e Perfil (celular) */
+    acao?: React.ReactNode;
+    /** Tela que já cuida do claro/escuro (Estoque tem o automático) */
+    tema?: { dark: boolean; setDark: (v: boolean) => void };
     children: React.ReactNode;
-}> = ({ active, onNavigate, onRulesChange, nav, onOverlay, children }) => {
+}> = ({ active, onNavigate, onRulesChange, nav, onOverlay, acao, tema, children }) => {
     const [janela, setJanela] = useState<Janela>(null);
     useEffect(() => { onOverlay?.(janela !== null); }, [janela, onOverlay]);
     const [dark, setDark] = useState(() => {
         const saved = localStorage.getItem('theme');
         return saved ? saved === 'dark' : document.documentElement.classList.contains('dark');
     });
+    const temTema = !!tema;
     useEffect(() => {
+        if (temTema) return;
         document.documentElement.classList.toggle('dark', dark);
         localStorage.setItem('theme', dark ? 'dark' : 'light');
-    }, [dark]);
+    }, [dark, temTema]);
 
     const go = (mode: ShellMode) => {
         setJanela(null);
@@ -179,12 +185,13 @@ export const AppShell: React.FC<{
                 </aside>
                 <main className="mk-main">{children}</main>
             </div>
-            {nav ?? <nav className={cn('mk-nav', active === 'menu' && 'mk-nav-home')} aria-label="Atalhos">
+            {nav ?? <nav className={cn('mk-nav', active === 'menu' && 'mk-nav-home', acao && 'mk-nav-acao')} aria-label="Atalhos">
                 <button type="button" className={cn(active === 'menu' && 'on')} aria-current={active === 'menu' ? 'page' : undefined} onClick={() => go('menu')}><Home size={23} />Início</button>
                 <button type="button" onClick={() => setJanela('ajustes')}><Settings size={23} />Ajustes</button>
                 <button type="button" onClick={() => setJanela('perfil')}><User size={23} />Perfil</button>
+                {acao}
             </nav>}
-            {janela === 'ajustes' && <AjustesSheet dark={dark} setDark={setDark} onClose={() => setJanela(null)} onAdmin={() => go('admin-login')} onRulesChange={onRulesChange} />}
+            {janela === 'ajustes' && <AjustesSheet dark={tema ? tema.dark : dark} setDark={tema ? tema.setDark : setDark} onClose={() => setJanela(null)} onAdmin={() => go('admin-login')} onRulesChange={onRulesChange} />}
             {janela === 'perfil' && <PerfilSheet onClose={() => setJanela(null)} onAdmin={() => go('admin-login')} />}
         </div>
     );

@@ -44,6 +44,7 @@ import {
 import { getAllSketches, getAllAudioKeys, getAudio, deleteSketch, deleteAudio } from '../lib/sketchStore';
 import { StockItem } from '../types';
 import { cn } from '../utils';
+import { confirmHold } from './HoldConfirm';
 
 interface AdminManagementPanelProps {
     onBack: () => void;
@@ -335,9 +336,11 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
     };
 
     const handleClearWeek = async () => {
-        const confirmMsg = "ATENÇÃO: Isso irá ARQUIVAR todos os pedidos atuais, incluindo Etiquetas, Rascunhos e Áudios, e zerar a tabela para uma nova semana. Deseja continuar?";
-        
-        if (window.confirm(confirmMsg)) {
+        if (await confirmHold({
+            title: 'Zerar a semana?',
+            message: <>Os pedidos atuais, com etiquetas, rascunhos e áudios, vão para o <b>histórico</b> e a tabela é zerada para a nova semana.</>,
+            action: 'Segure para zerar',
+        })) {
             const loadingToast = toast.loading("Preparando snapshot completo...");
             try {
                 // 1. Coletar Etiquetas

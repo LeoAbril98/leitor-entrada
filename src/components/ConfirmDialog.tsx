@@ -1,12 +1,16 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../utils';
+import { HoldButton } from './HoldButton';
 
 export type ConfirmAction = {
   label: string;
   onClick: () => void;
   variant?: 'primary' | 'danger' | 'secondary';
   icon?: React.ReactNode;
+  /** Só executa se segurar o botão */
+  hold?: boolean;
+  autoFocus?: boolean;
 };
 
 export type ConfirmDialogConfig = {
@@ -20,6 +24,7 @@ export type ConfirmDialogConfig = {
 interface ConfirmDialogProps {
   config: ConfirmDialogConfig | null;
   onClose: () => void;
+  className?: string;
 }
 
 const TONES = {
@@ -35,7 +40,7 @@ const VARIANTS = {
 };
 
 // Popup no visual do app, para substituir o confirm() do navegador.
-export function ConfirmDialog({ config, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({ config, onClose, className }: ConfirmDialogProps) {
   return (
     <AnimatePresence>
       {config && (
@@ -44,7 +49,7 @@ export function ConfirmDialog({ config, onClose }: ConfirmDialogProps) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
+          className={cn('fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm', className)}
         >
           <motion.div
             initial={{ y: 30, opacity: 0, scale: 0.97 }}
@@ -52,6 +57,9 @@ export function ConfirmDialog({ config, onClose }: ConfirmDialogProps) {
             exit={{ y: 30, opacity: 0 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={config.title}
             className="w-full max-w-md bg-white dark:bg-slate-900 rounded-[28px] p-6 border border-slate-100 dark:border-slate-800 shadow-2xl"
             style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
           >
@@ -71,9 +79,15 @@ export function ConfirmDialog({ config, onClose }: ConfirmDialogProps) {
             </div>
 
             <div className="mt-6 space-y-2.5">
-              {config.actions.map((action) => (
+              {config.actions.map((action) => action.hold ? (
+                <HoldButton key={action.label} onConfirm={() => { action.onClick(); onClose(); }}>
+                  {action.icon}
+                  {action.label}
+                </HoldButton>
+              ) : (
                 <button
                   key={action.label}
+                  autoFocus={action.autoFocus}
                   onClick={() => {
                     onClose();
                     action.onClick();

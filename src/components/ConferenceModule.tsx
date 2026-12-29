@@ -61,6 +61,7 @@ import {
 } from '../lib/supabase';
 import { StockItem } from '../types';
 import { cn } from '../utils';
+import { confirmHold } from './HoldConfirm';
 
 interface ConferenceModuleProps {
     onBackToMenu: () => void;
@@ -984,7 +985,11 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     };
 
     const handleClearAllMappings = async () => {
-        if (!window.confirm('Tem certeza que deseja APAGAR TODOS os vínculos salvos no Supabase?')) return;
+        if (!await confirmHold({
+            title: 'Apagar todos os vínculos?',
+            message: <>Os <b>{Object.keys(codeMappings).length} vínculos</b> de códigos das cargas serão apagados para todos os aparelhos. Não dá para desfazer.</>,
+            action: 'Segure para apagar',
+        })) return;
         setCodeMappings({});
         localStorage.removeItem('@MK_WHEEL_CODE_MAPPINGS');
         await clearAllCloudCargaCodeMappings();
@@ -1010,15 +1015,25 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     // -------------------------------------------------------------
     // OPERAÇÕES DE ZERAR E ADICIONAR NOVA CARGA
     // -------------------------------------------------------------
-    const handleZerarBipagensCarga = () => {
-        if (window.confirm('Deseja zerar todas as bipagens já lidas desta carga?')) {
+    const handleZerarBipagensCarga = async () => {
+        const lidas = cargaItems.reduce((n, i) => n + i.qtdConferida, 0);
+        if (await confirmHold({
+            title: 'Zerar a bipagem?',
+            message: <>As <b>{lidas} peças já conferidas</b> desta carga voltam para zero. A lista da carga continua. Não dá para desfazer.</>,
+            action: 'Segure para zerar',
+            icon: <RotateCcw className="w-7 h-7" />,
+        })) {
             setCargaItems(prev => prev.map(i => ({ ...i, qtdConferida: 0 })));
             toast.success('Contagem bipada zerada!');
         }
     };
 
-    const handleNovaCargaLimparTudo = () => {
-        if (window.confirm('Deseja APAGAR a lista atual e iniciar uma NOVA Carga CM?')) {
+    const handleNovaCargaLimparTudo = async () => {
+        if (await confirmHold({
+            title: 'Apagar a carga atual?',
+            message: <>A lista com <b>{cargaItems.length} itens</b> e tudo o que já foi conferido nela serão apagados para começar uma nova Carga CM. Não dá para desfazer.</>,
+            action: 'Segure para apagar',
+        })) {
             setCargaItems([]);
             setCargaDocName('Nova Carga CM');
             localStorage.removeItem('@MK_CARGA_CM_ITEMS_LIST');
@@ -2653,8 +2668,13 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
 
                     <div className="flex items-center gap-2">
                         <button
-                            onClick={() => {
-                                if (window.confirm('Zerar conferência de estoque?')) {
+                            onClick={async () => {
+                                if (await confirmHold({
+                                    title: 'Zerar a conferência?',
+                                    message: <>As contagens de <b>{Object.keys(scannedMap).length} códigos</b> serão apagadas. Não dá para desfazer.</>,
+                                    action: 'Segure para zerar',
+                                    icon: <RotateCcw className="w-7 h-7" />,
+                                })) {
                                     setScannedMap({});
                                     localStorage.removeItem('@MK_CONFERENCE_READINGS');
                                     toast.success('Conferência zerada');

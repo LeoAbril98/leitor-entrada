@@ -27,6 +27,7 @@ import {
 import { StockItem } from '../types';
 import { PendencyQuantityModal } from './PendencyQuantityModal';
 import { cn } from '../utils';
+import { HoldButton } from './HoldButton';
 import photoMap from '../data/photoMap.json';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
@@ -1986,13 +1987,9 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
                                 </p>
 
                                 <div className="mt-8 space-y-3">
-                                    <button
-                                        onClick={executeClearWeek}
-                                        disabled={isClearingWeek}
-                                        className="w-full h-12 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-black text-xs uppercase tracking-widest shadow-lg shadow-rose-600/20 transition-all active:scale-[0.98]"
-                                    >
-                                        {isClearingWeek ? 'Zerando semana...' : 'Zerar semana'}
-                                    </button>
+                                    <HoldButton onConfirm={executeClearWeek} disabled={isClearingWeek}>
+                                        {isClearingWeek ? 'Zerando semana...' : 'Segure para zerar'}
+                                    </HoldButton>
                                     <button
                                         onClick={() => setIsClearWeekModalOpen(false)}
                                         disabled={isClearingWeek}

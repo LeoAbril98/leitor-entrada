@@ -39,6 +39,8 @@ export default defineConfig(({mode}) => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
+          // Fonte e foto do Início abrem sem internet (só no app interno)
+          globPatterns: ['**/*.{js,css,html}', ...(stockSite || catalogSite ? [] : ['assets/*.{woff2,webp}'])],
         },
         manifest: {
           name: stockSite || catalogSite ? siteName : 'Leitor Contagem',

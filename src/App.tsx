@@ -256,7 +256,7 @@ export default function App() {
       case 'admin-romaneio':
         return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} />;
       case 'romaneio':
-        return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} />;
+        return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} onNavigate={(m) => (m === 'menu' ? backToMenu() : navigate(m))} />;
       case 'stock':
         return <StockModule onBackToMenu={backToMenu} standalone={isStockOnly()} />;
       case 'labels':

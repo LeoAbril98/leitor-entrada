@@ -309,6 +309,22 @@ export function hasManualLinkCheck(itemDesc: string, codeMappings: Record<string
     return Object.keys(codeMappings).some(k => normalizeWheelText(k) === norm);
 }
 
+/** Roda que a pessoa escolheu em "Vincular" para este texto ou código */
+export function rodaVinculada(texto: string, stock: StockItem[], codeMappings: Record<string, string> = {}): StockItem | null {
+    const norm = texto ? normalizeWheelText(texto) : '';
+    if (!norm) return null;
+    for (const [chave, codigo] of Object.entries(codeMappings)) {
+        if (normalizeWheelText(chave) !== norm) continue;
+        const roda = stock.find(s => s.codigo && s.codigo.toUpperCase().trim() === codigo.toUpperCase().trim());
+        if (roda) return roda;
+    }
+    return null;
+}
+
+/** Roda do estoque de uma linha da carga: o vínculo feito pela pessoa vale antes da busca automática */
+export const rodaDaLinha = (item: { descricao: string; codigo: string }, stock: StockItem[], codeMappings: Record<string, string>) =>
+    rodaVinculada(item.descricao, stock, codeMappings) || findStockMatchForItem(item.descricao, item.codigo, stock, codeMappings);
+
 export function findStockMatchForItem(
     itemDesc: string,
     itemCode: string,
@@ -879,14 +895,17 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     };
 
     const addCargaCount = (code: string, qty: number = 1) => {
-        const stockMatch = findStockMatchForItem(code, code, stock, codeMappings) || 
+        const stockMatch = rodaVinculada(code, stock, codeMappings) ||
+                           findStockMatchForItem(code, code, stock, codeMappings) ||
                            stock.find(s => isWheelMatch(code, s.descricao, s.codigo, codeMappings));
         const codeToMatch = stockMatch ? stockMatch.descricao : code;
+        // O texto da linha pode não parecer com a roda: se ela foi vinculada, vale o vínculo
+        const ehDaLinha = (item: CargaItem) => isWheelMatch(codeToMatch, item.descricao, item.codigo, codeMappings)
+            || (!!stockMatch && rodaVinculada(item.descricao, stock, codeMappings)?.codigo === stockMatch.codigo);
 
         // 1ª Passada: Buscar item que ainda não atingiu a quantidade esperada
         const matchingIndex = cargaItems.findIndex(item => {
-            const isMatch = isWheelMatch(codeToMatch, item.descricao, item.codigo, codeMappings);
-            return isMatch && item.qtdConferida < item.qtdEsperada;
+            return ehDaLinha(item) && item.qtdConferida < item.qtdEsperada;
         });
 
         if (matchingIndex !== -1) {
@@ -898,7 +917,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         } else {
             // 2ª Passada: Se já atingiu a cota de todos os clientes com essa roda/acabamento
             const fallbackIndex = cargaItems.findIndex(item => {
-                return isWheelMatch(codeToMatch, item.descricao, item.codigo, codeMappings);
+                return ehDaLinha(item);
             });
 
             if (fallbackIndex !== -1) {
@@ -1466,7 +1485,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         setBuscaAberta(false);
         window.scrollTo({ top: 0 });
     };
-    const casar = (item: CargaItem) => findStockMatchForItem(item.descricao, item.codigo, stock, codeMappings);
+    const casar = (item: CargaItem) => rodaDaLinha(item, stock, codeMappings);
     const vincular = (item: CargaItem, busca: string) => { setLinkingTargetItem(item); setStockSearchTerm(busca); setIsLinkModalOpen(true); };
     const vincularLido = (code: string) => vincular({
         id: `err_link_${Date.now()}`, codigo: code, descricao: code, cliente: 'Leitura Incorreta', qtdEsperada: 1, qtdConferida: 0, destino: 'CURITIBA P CM',
@@ -1631,7 +1650,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         <>
             <div className="mk-errh"><h2>Bipes com erro</h2><button type="button" onClick={handleClearAllUnmatchedScans}>Limpar todos</button></div>
             <ul className="mk-li mk-cnt">{unmatchedScans.map(err => {
-                const roda = findStockMatchForItem(err.code, err.code, stock, codeMappings);
+                const roda = rodaDaLinha({ descricao: err.code, codigo: err.code }, stock, codeMappings);
                 return (
                     <li key={err.id}>
                         {roda ? <Foto item={roda} /> : <span className="mk-th mk-noimg"><CircleHelp size={28} /></span>}

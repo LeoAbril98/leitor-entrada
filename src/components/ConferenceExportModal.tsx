@@ -4,7 +4,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-hot-toast';
-import { CargaItem, UnmatchedScan, findStockMatchForItem } from './ConferenceModule';
+import { CargaItem, UnmatchedScan, rodaDaLinha } from './ConferenceModule';
 import { StockItem } from '../types';
 import { Sheet } from './ui/parts';
 
@@ -399,7 +399,7 @@ export const ConferenceExportModal: React.FC<ConferenceExportModalProps> = ({
         try {
             setIsGenerating(true);
             const worksheetData = cargaItems.map((item, idx) => {
-                const stockMatch = findStockMatchForItem(item.descricao, item.codigo, stock, codeMappings);
+                const stockMatch = rodaDaLinha(item, stock, codeMappings);
                 let statusStr = 'PENDENTE';
                 if (item.qtdConferida === item.qtdEsperada && item.qtdEsperada > 0) statusStr = 'OK';
                 else if (item.qtdConferida > item.qtdEsperada) statusStr = `EXCEDENTE (+${item.qtdConferida - item.qtdEsperada})`;

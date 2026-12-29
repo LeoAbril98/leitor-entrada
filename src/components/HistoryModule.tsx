@@ -397,7 +397,8 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ onBack }) => {
                 <SketchModal
                     isOpen={sketchModalOpen}
                     onClose={() => setSketchModalOpen(false)}
-                    item={activeSketchItem}
+                    initialData={activeSketchItem?.data ?? null}
+                    title={activeSketchItem?.title || ''}
                     onSave={() => {}} // Não salva no histórico
                     readOnly={true}
                 />
@@ -405,7 +406,8 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ onBack }) => {
                 <AudioPlayerModal
                     isOpen={audioPlayerOpen}
                     onClose={() => setAudioPlayerOpen(false)}
-                    item={activeAudioItem}
+                    audioUrl={activeAudioItem?.data ?? null}
+                    title={activeAudioItem?.title || ''}
                     readOnly={true}
                 />
             </div>

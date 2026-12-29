@@ -212,7 +212,7 @@ export default function App() {
       case 'locator':
         return <LocatorModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'pendencies':
-        return <PendenciesModule onBackToMenu={backToMenu} />;
+        return <PendenciesModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'sc-load-order':
       case 'cm-load-order':
         return <SCLoadOrderModule origem={mode === 'cm-load-order' ? 'CM' : 'SC'} onBack={() => goBack('romaneio')} />;
@@ -274,7 +274,7 @@ export default function App() {
       case 'admin-history':
         return <HistoryModule onBack={() => goBack(adminHistoryBackMode)} />;
       case 'admin-panel':
-        return <PendenciesModule onBackToMenu={() => goBack('admin-management')} isAdmin={true} />;
+        return <PendenciesModule onBackToMenu={() => goBack('admin-management')} onNavigate={openFromMenu} isAdmin={true} />;
       case 'admin-settings':
         return <AdminSettingsPanel onBack={() => goBack('admin-dashboard')} />;
       case 'admin-complete':

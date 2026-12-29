@@ -1,7 +1,10 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Eraser, Save, RotateCcw, Trash2 } from 'lucide-react';
+import { Eraser, Save, Trash2 } from 'lucide-react';
 import { cn } from '../utils';
+import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
+import { Sheet } from './ui/parts';
+
+const CANETAS = [['#ef4444', 'Vermelha'], ['#1e293b', 'Preta'], ['#2563eb', 'Azul']];
 
 interface SketchModalProps {
     isOpen: boolean;
@@ -17,7 +20,8 @@ export const SketchModal: React.FC<SketchModalProps> = ({ isOpen, onClose, onSav
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [isDrawing, setIsDrawing] = useState(false);
     const [color, setColor] = useState('#1e293b'); // Slate 800 (Preto suave)
-    const [lineWidth, setLineWidth] = useState(3);
+    const lineWidth = 3;
+    const [confirmar, setConfirmar] = useState<ConfirmDialogConfig | null>(null);
 
     // Configurações do Canvas
     useEffect(() => {
@@ -73,8 +77,9 @@ export const SketchModal: React.FC<SketchModalProps> = ({ isOpen, onClose, onSav
             clientY = e.clientY;
         }
 
-        const x = clientX - rect.left;
-        const y = clientY - rect.top;
+        // Em tela estreita o papel encolhe: sem isto o traço sai longe do dedo
+        const x = (clientX - rect.left) * (canvas.width / rect.width);
+        const y = (clientY - rect.top) * (canvas.height / rect.height);
 
         ctx.strokeStyle = color;
         ctx.lineWidth = lineWidth;
@@ -100,113 +105,50 @@ export const SketchModal: React.FC<SketchModalProps> = ({ isOpen, onClose, onSav
         }
     };
 
+    if (!isOpen) return null;
     return (
-        <AnimatePresence>
-            {isOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={onClose}
-                        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+        <>
+            <Sheet title="Rascunho" onClose={confirmar ? undefined : onClose}>
+                <p className="mk-hint">{title}</p>
+                <div className="mk-paper">
+                    <canvas
+                        ref={canvasRef}
+                        width={350}
+                        height={350}
+                        onMouseDown={startDrawing}
+                        onMouseMove={draw}
+                        onMouseUp={stopDrawing}
+                        onMouseLeave={stopDrawing}
+                        onTouchStart={startDrawing}
+                        onTouchMove={draw}
+                        onTouchEnd={stopDrawing}
                     />
-
-                    <motion.div
-                        initial={{ scale: 0.9, opacity: 0, y: 20 }}
-                        animate={{ scale: 1, opacity: 1, y: 0 }}
-                        exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                        className="relative w-full max-w-md bg-amber-50 rounded-2xl shadow-2xl overflow-hidden border-2 border-amber-200"
-                        onClick={e => e.stopPropagation()}
-                    >
-                        {/* Header Post-it Style */}
-                        <div className="bg-amber-100/50 px-4 py-3 border-b border-amber-200 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <RotateCcw className="w-4 h-4 text-amber-600" />
-                                <span className="text-sm font-black text-amber-900 uppercase tracking-tight">Rabiscar: {title}</span>
-                            </div>
-                            <button onClick={onClose} className="p-1 hover:bg-amber-200 rounded-full transition-colors text-amber-700">
-                                <X className="w-5 h-5" />
-                            </button>
+                </div>
+                {!readOnly && (
+                    <>
+                        <div className="mk-pens">
+                            {CANETAS.map(([cor, nome]) => (
+                                <button key={cor} type="button" className={cn(color === cor && 'on')} aria-pressed={color === cor} aria-label={`Caneta ${nome.toLowerCase()}`} onClick={() => setColor(cor)}><i style={{ background: cor }} /></button>
+                            ))}
+                            <button type="button" className="mk-line" onClick={clearCanvas}><Eraser size={20} />Limpar</button>
                         </div>
-
-                        {/* Infinite Canvas Area */}
-                        <div className="p-4 flex flex-col items-center gap-4">
-                            <div className="relative bg-white rounded-lg shadow-inner border border-amber-200 cursor-crosshair overflow-hidden">
-                                <canvas
-                                    ref={canvasRef}
-                                    width={350}
-                                    height={350}
-                                    onMouseDown={startDrawing}
-                                    onMouseMove={draw}
-                                    onMouseUp={stopDrawing}
-                                    onMouseLeave={stopDrawing}
-                                    onTouchStart={startDrawing}
-                                    onTouchMove={draw}
-                                    onTouchEnd={stopDrawing}
-                                    className="max-w-full h-auto touch-none"
-                                />
-                                {/* Grid Marks like Paper */}
-                                <div className="absolute inset-0 pointer-events-none opacity-[0.03] bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:20px_20px]" />
-                            </div>
-
-                            {/* Toolbar */}
-                            {!readOnly && (
-                                <div className="w-full flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            onClick={() => setColor('#ef4444')} // Vermelho caneta
-                                            className={cn("w-8 h-8 rounded-full border-2 transition-all", color === '#ef4444' ? "border-amber-600 scale-110 shadow-md" : "border-transparent bg-red-500")}
-                                        />
-                                        <button
-                                            onClick={() => setColor('#1e293b')} // Preto/Slate caneta
-                                            className={cn("w-8 h-8 rounded-full border-2 transition-all", color === '#1e293b' ? "border-amber-600 scale-110 shadow-md" : "border-transparent bg-slate-800")}
-                                        />
-                                        <button
-                                            onClick={() => setColor('#2563eb')} // Azul bic
-                                            className={cn("w-8 h-8 rounded-full border-2 transition-all", color === '#2563eb' ? "border-amber-600 scale-110 shadow-md" : "border-transparent bg-blue-600")}
-                                        />
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                        {initialData && onDelete && (
-                                            <button
-                                                onClick={() => {
-                                                    if (window.confirm("Deseja apagar este Post-it permanentemente?")) {
-                                                        onDelete();
-                                                        onClose();
-                                                    }
-                                                }}
-                                                className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
-                                                title="Excluir Post-it"
-                                            >
-                                                <Trash2 className="w-5 h-5" />
-                                            </button>
-                                        )}
-                                        <button
-                                            onClick={clearCanvas}
-                                            className="flex items-center gap-1 px-3 py-2 bg-white text-slate-600 border border-slate-200 rounded-xl hover:bg-red-50 hover:text-red-600 transition-all font-bold text-xs"
-                                        >
-                                            <Eraser className="w-4 h-4" /> LIMPAR
-                                        </button>
-                                        {onSave && (
-                                            <button
-                                                onClick={handleSave}
-                                                className="flex items-center gap-1 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all font-black text-xs shadow-lg shadow-emerald-200"
-                                            >
-                                                <Save className="w-4 h-4" /> SALVAR
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
+                        <div className="mk-stack">
+                            {onSave && <button type="button" className="mk-go" onClick={handleSave}><Save size={21} />Salvar rascunho</button>}
+                            {initialData && onDelete && (
+                                <button type="button" className="mk-line mk-del" onClick={() => setConfirmar({
+                                    title: 'Apagar este rascunho?',
+                                    message: 'Ele sai deste aparelho e da nuvem. Não dá para desfazer.',
+                                    actions: [
+                                        { label: 'Apagar rascunho', variant: 'danger', icon: <Trash2 size={20} />, onClick: () => { onDelete(); onClose(); } },
+                                        { label: 'Voltar', variant: 'secondary', onClick: () => {} },
+                                    ],
+                                })}><Trash2 size={20} />Apagar rascunho</button>
                             )}
                         </div>
-
-                        {/* Footer styling */}
-                        <div className="h-2 bg-amber-100/30" />
-                    </motion.div>
-                </div>
-            )}
-        </AnimatePresence>
+                    </>
+                )}
+            </Sheet>
+            <ConfirmDialog config={confirmar} onClose={() => setConfirmar(null)} />
+        </>
     );
 };

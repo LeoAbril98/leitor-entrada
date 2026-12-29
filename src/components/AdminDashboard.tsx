@@ -1,241 +1,296 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { LayoutGrid, LogOut, Settings2, Clock, CheckCircle2, Truck, FileSpreadsheet, Plus, CircleDollarSign, Disc3, Table2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    ChevronRight, CircleDollarSign, Clock, Disc3, LayoutGrid, LogOut, RefreshCw, Settings2, Table2, TriangleAlert, Truck,
+    type LucideIcon,
+} from 'lucide-react';
+import {
+    getLoads, getPendencySummary, getRecentOrders, getStockSummary,
+    type LoadSummary, type PendencySummary, type RecentOrder, type StockSummary,
+} from '../lib/adminSummary';
+import { FlagPR, FlagSC, FlagSP } from './StateFlags';
+import { cn } from '../utils';
+
+type AdminModule = 'pendencies' | 'complete' | 'settings' | 'romaneio' | 'prices' | 'specs' | 'price-table';
 
 interface AdminDashboardProps {
-    onSelectModule: (module: 'pendencies' | 'complete' | 'settings' | 'romaneio' | 'prices' | 'specs' | 'price-table') => void;
+    onSelectModule: (module: AdminModule) => void;
     onLogout: () => void;
 }
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onSelectModule, onLogout }) => {
-    return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-4 md:p-8">
-            <div className="max-w-6xl mx-auto">
-                {/* Header */}
-                <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
-                    <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                            <Settings2 className="w-8 h-8 text-white" />
-                        </div>
-                        <div>
-                            <h1 className="text-3xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                Painel Administrativo
-                            </h1>
-                            <p className="text-slate-500 dark:text-slate-400 font-medium tracking-tight">
-                                Bem-vindo, Administrador! Gerencie os processos e cargas da expedição.
-                            </p>
-                        </div>
-                    </div>
+const MODULES: { id: AdminModule; title: string; text: string; icon: LucideIcon }[] = [
+    { id: 'romaneio', title: 'Romaneios de carga', text: 'Importar Excel e criar as conferências', icon: Truck },
+    { id: 'complete', title: 'Pendência completo', text: 'Saldos das fábricas, vínculos e pedidos', icon: LayoutGrid },
+    { id: 'prices', title: 'Preços', text: 'Preço das rodas e pneus do Estoque', icon: CircleDollarSign },
+    { id: 'price-table', title: 'Tabela de preços', text: 'Linhas, valores e reajuste da aba Preços', icon: Table2 },
+    { id: 'specs', title: 'Fichas técnicas', text: 'Cubo, anel, carga e assentamento', icon: Disc3 },
+    { id: 'settings', title: 'Configurações', text: 'Fotos, etiquetas e mídias do catálogo', icon: Settings2 },
+];
 
-                    <button 
-                        onClick={onLogout}
-                        className="flex items-center gap-2 px-6 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-slate-600 dark:text-slate-300 font-bold hover:text-red-500 hover:border-red-200 transition-all shadow-sm active:scale-95 self-start md:self-center"
-                    >
-                        <LogOut className="w-4 h-4" />
-                        Sair do Painel
-                    </button>
+const FLAGS = { PR: FlagPR, SC: FlagSC, SP: FlagSP };
+const BRANCH_NAMES = { PR: 'Paraná', SC: 'Santa Catarina', SP: 'São Paulo' };
+const DAY = 24 * 60 * 60 * 1000;
+const EMPTY_PREVIEW = 6, EMPTY_STEP = 30;
+
+const num = (n: number) => n.toLocaleString('pt-BR');
+const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
+const shortDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+/** undefined = carregando, null = falhou */
+type Loadable<T> = T | null | undefined;
+
+const Card = ({ title, aside, className, children }: { title: string; aside?: React.ReactNode; className?: string; children: React.ReactNode }) => (
+    <section className={cn('min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900', className)}>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{title}</h2>
+            {aside && <div className="text-xs text-slate-500 dark:text-slate-400">{aside}</div>}
+        </div>
+        {children}
+    </section>
+);
+
+const Skeleton = ({ rows = 3 }: { rows?: number }) => (
+    <div className="space-y-3" role="status" aria-label="Carregando">
+        {Array.from({ length: rows }, (_, i) => <div key={i} className="shimmer h-10 rounded-lg" />)}
+    </div>
+);
+
+const Failed = () => (
+    <p className="flex items-center gap-2 py-3 text-sm text-slate-600 dark:text-slate-300">
+        <TriangleAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" /> Não foi possível carregar. Toque em Atualizar.
+    </p>
+);
+
+function Stat({ label, value, note }: { label: string; value: Loadable<number>; note?: string }) {
+    return (
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-sm text-slate-600 dark:text-slate-300">{label}</p>
+            {value === undefined
+                ? <div className="shimmer mt-2 h-8 w-24 rounded-md" />
+                : <p className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl dark:text-white">{value === null ? '—' : num(value)}</p>}
+            <p className="mt-1 min-h-4 text-xs text-slate-500 dark:text-slate-400">{value === null ? 'Indisponível agora' : note}</p>
+        </div>
+    );
+}
+
+/** Barra de comparação: uma cor só, valor sempre escrito ao lado. */
+const Bar = ({ value, max }: { value: number; max: number }) => (
+    <div className="h-2.5 overflow-hidden rounded-r bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+        <div className="h-full rounded-r bg-mkr-600 transition-[width] duration-500 motion-reduce:transition-none dark:bg-mkr-500"
+            style={{ width: `${max > 0 ? value / max * 100 : 0}%`, minWidth: value > 0 ? 3 : 0 }} />
+    </div>
+);
+
+const LinkButton = ({ onClick, children }: { onClick: () => void; children: React.ReactNode }) => (
+    <button onClick={onClick} className="-my-2 inline-flex items-center gap-0.5 py-2 text-sm font-semibold text-mkr-700 hover:underline dark:text-mkr-300">
+        {children}<ChevronRight className="h-4 w-4" />
+    </button>
+);
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onSelectModule, onLogout }) => {
+    const [stock, setStock] = useState<Loadable<StockSummary>>();
+    const [pend, setPend] = useState<Loadable<PendencySummary>>();
+    const [orders, setOrders] = useState<Loadable<RecentOrder[]>>();
+    const [loads, setLoads] = useState<Loadable<LoadSummary[]>>();
+    const [busy, setBusy] = useState(false);
+    const [emptyLimit, setEmptyLimit] = useState(EMPTY_PREVIEW);
+    const alive = useRef(true);
+
+    const refresh = useCallback(async () => {
+        setBusy(true);
+        // Cada bloco aparece assim que chega; se um falhar, os outros continuam
+        const run = <T,>(load: Promise<T>, set: (value: T | null) => void) => load
+            .then(value => { if (alive.current) set(value); })
+            .catch(error => { console.warn('Painel admin:', error); if (alive.current) set(null); });
+        await Promise.all([
+            run(getStockSummary(), setStock), run(getPendencySummary(), setPend),
+            run(getRecentOrders(), setOrders), run(getLoads(), setLoads),
+        ]);
+        if (alive.current) setBusy(false);
+    }, []);
+    useEffect(() => {
+        alive.current = true;
+        void refresh();
+        return () => { alive.current = false; };
+    }, [refresh]);
+
+    // Zeradas em linha, as com mais peças em pendência primeiro
+    const empty = useMemo(() => {
+        if (!stock) return [];
+        return stock.zeradas.filter(w => !w.foraDeLinha)
+            .map(w => ({ ...w, pend: pend?.byCode.get(w.codigo) || 0 }))
+            .sort((a, b) => b.pend - a.pend || a.descricao.localeCompare(b.descricao, 'pt-BR', { numeric: true }));
+    }, [stock, pend]);
+    const emptyPending = empty.filter(w => w.pend > 0).length;
+    const discontinued = stock ? stock.zeradas.length - empty.length : 0;
+
+    // Sem uma das filiais não dá para afirmar que a roda está zerada
+    const stockTotal = stock && (stock.complete ? stock.branches.reduce((n, b) => n + b.rodas, 0) : null);
+    const emptyTotal = stock && (stock.complete ? empty.length : null);
+    const openLoads = loads && loads.filter(l => !l.concluido);
+    const maxStock = Math.max(0, ...(stock?.branches || []).map(b => b.rodas));
+    const maxPend = Math.max(0, ...(pend?.byFactory || []).map(f => f.pecas));
+
+    return (
+        <div className="min-h-screen bg-slate-50 p-4 pb-12 md:p-8 dark:bg-slate-950">
+            <div className="mx-auto max-w-6xl">
+                <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-bold text-slate-900 md:text-3xl dark:text-white">Painel administrativo</h1>
+                    <div className="flex gap-2">
+                        <button onClick={() => void refresh()} disabled={busy}
+                            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                            <RefreshCw className={cn('h-4 w-4', busy && 'animate-spin')} /> Atualizar
+                        </button>
+                        <button onClick={onLogout}
+                            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                            <LogOut className="h-4 w-4" /> Sair
+                        </button>
+                    </div>
                 </header>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-                    {/* Option 1: Romaneio de Carga (NOVO) */}
-                    <motion.button
-                        whileHover={{ y: -6 }}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        onClick={() => onSelectModule('romaneio')}
-                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-rose-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
-                    >
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/5 blur-[50px] -mr-16 -mt-16" />
-                        
-                        <div>
-                            <div className="w-16 h-16 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                <Truck className="w-8 h-8" />
-                            </div>
-
-                            <div>
-                                <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">
-                                    Romaneios de Carga
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
-                                    Adicione arquivos Excel (.xlsx) para extrair códigos e quantidades, criando as tabelas de conferência que aparecem na Home.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 text-xs font-black uppercase tracking-wider">
-                                <FileSpreadsheet className="w-3.5 h-3.5" /> Importar Excel
-                            </div>
-                            <div className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
-                            <div className="text-slate-400 text-xs font-bold">
-                                Home Integrada
-                            </div>
-                        </div>
-                    </motion.button>
-
-                    {/* Option 2: Pendência Completo (Módulo Principal) */}
-                    <motion.button
-                        whileHover={{ y: -6 }}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.05 }}
-                        onClick={() => onSelectModule('complete')}
-                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-indigo-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
-                    >
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 blur-[50px] -mr-16 -mt-16" />
-                        
-                        <div>
-                            <div className="w-16 h-16 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                <LayoutGrid className="w-8 h-8" />
-                            </div>
-
-                            <div>
-                                <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                                    Pendência Completo
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
-                                    Console consolidado para gerenciar saldos das 4 fábricas, relatórios, vínculos de códigos e ordens de produção.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs font-black uppercase tracking-wider">
-                                <CheckCircle2 className="w-3.5 h-3.5" /> Ativo
-                            </div>
-                            <div className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
-                            <div className="flex items-center gap-1 text-slate-400 text-xs font-bold">
-                                <Clock className="w-3.5 h-3.5" /> Principal
-                            </div>
-                        </div>
-                    </motion.button>
-
-                    {/* Option 3: Configurações */}
-                    <motion.button
-                        whileHover={{ y: -6 }}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 }}
-                        onClick={() => onSelectModule('settings')}
-                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-indigo-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
-                    >
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 blur-[50px] -mr-16 -mt-16" />
-                        
-                        <div>
-                            <div className="w-16 h-16 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                <Settings2 className="w-8 h-8" />
-                            </div>
-
-                            <div>
-                                <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                                    Configurações
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
-                                    Ajuste de fotos do modelo/acabamento, cadastro de etiquetas (tags) globais e mídias do catálogo.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 text-xs font-black uppercase tracking-wider">
-                                Acessar Módulo
-                            </div>
-                        </div>
-                    </motion.button>
-
-                    {/* Option 4: Preços do Estoque */}
-                    <motion.button
-                        whileHover={{ y: -6 }}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.15 }}
-                        onClick={() => onSelectModule('prices')}
-                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-emerald-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
-                    >
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 blur-[50px] -mr-16 -mt-16" />
-                        <div>
-                            <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                <CircleDollarSign className="w-8 h-8" />
-                            </div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                                Preços
-                            </h2>
-                            <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
-                                Colocar ou corrigir o preço das rodas e pneus que aparecem no Estoque.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs font-black uppercase tracking-wider">
-                                Acessar Módulo
-                            </div>
-                        </div>
-                    </motion.button>
-                    {/* Option 5: Fichas técnicas das rodas */}
-                    <motion.button
-                        whileHover={{ y: -6 }}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.2 }}
-                        onClick={() => onSelectModule('specs')}
-                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-orange-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
-                    >
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-orange-500/5 blur-[50px] -mr-16 -mt-16" />
-                        <div>
-                            <div className="w-16 h-16 bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                <Disc3 className="w-8 h-8" />
-                            </div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
-                                Fichas técnicas
-                            </h2>
-                            <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
-                                Cubo, anel, carga e assentamento das rodas. Mostra o que ainda falta preencher.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-1.5 text-orange-600 dark:text-orange-400 text-xs font-black uppercase tracking-wider">
-                                Acessar Módulo
-                            </div>
-                        </div>
-                    </motion.button>
-                    {/* Option 6: Tabela da aba Preços */}
-                    <motion.button
-                        whileHover={{ y: -6 }}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.25 }}
-                        onClick={() => onSelectModule('price-table')}
-                        className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.2rem] p-7 md:p-8 text-left transition-all hover:border-teal-500 shadow-xl shadow-slate-200/50 dark:shadow-none overflow-hidden h-full flex flex-col justify-between"
-                    >
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-teal-500/5 blur-[50px] -mr-16 -mt-16" />
-                        <div>
-                            <div className="w-16 h-16 bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-3xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                <Table2 className="w-8 h-8" />
-                            </div>
-                            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 mb-3 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
-                                Tabela de preços
-                            </h2>
-                            <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
-                                A tabela da aba Preços: título do mês, linhas e valores. Reajuste em todos de uma vez.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-3 py-3 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-1.5 text-teal-600 dark:text-teal-400 text-xs font-black uppercase tracking-wider">
-                                Acessar Módulo
-                            </div>
-                        </div>
-                    </motion.button>
+                <div className="mb-4 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+                    <Stat label="Rodas livres" value={stockTotal} note={stock ? `em ${num(stock.modelos)} códigos do catálogo` : undefined} />
+                    <Stat label="Rodas zeradas" value={emptyTotal} note={discontinued ? `+ ${num(discontinued)} fora de linha` : 'nas três filiais'} />
+                    <Stat label="Peças em pendência" value={pend && pend.total} note={pend ? `em ${plural(pend.itens, 'código', 'códigos')}` : undefined} />
+                    <Stat label="Romaneios em aberto" value={openLoads && openLoads.length}
+                        note={openLoads ? `${num(openLoads.reduce((n, l) => n + Math.max(0, l.pecas - l.conferido), 0))} peças a conferir` : undefined} />
                 </div>
 
-                {/* Footer Decorativo */}
-                <footer className="mt-16 pt-8 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center text-slate-400">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
-                        <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
-                        Sistema Ativo - v2.0
-                    </div>
-                    <div className="text-[10px] font-black uppercase tracking-widest">
-                        MKR Rodas - Expedição 2026
-                    </div>
-                </footer>
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <Card title="Estoque por filial" aside="Rodas livres, sem as reservadas">
+                        {stock === undefined ? <Skeleton /> : stock === null ? <Failed /> : (
+                            <ul className="space-y-5">
+                                {stock.branches.map(b => {
+                                    const Flag = FLAGS[b.uf];
+                                    const old = !!b.updatedAt && Date.now() - Date.parse(b.updatedAt) > DAY;
+                                    return (
+                                        <li key={b.uf}>
+                                            <div className="mb-1.5 flex items-center gap-2 text-sm">
+                                                <Flag />
+                                                <span className="font-semibold text-slate-800 dark:text-slate-100">{BRANCH_NAMES[b.uf]}</span>
+                                                <span className="ml-auto font-bold tabular-nums text-slate-900 dark:text-white">{b.updatedAt ? num(b.rodas) : 'Indisponível'}</span>
+                                            </div>
+                                            {b.updatedAt && <>
+                                                <Bar value={b.rodas} max={maxStock} />
+                                                <div className="mt-1.5 flex flex-wrap justify-between gap-x-4 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                                    <span>{num(b.reservadas)} reservadas, {num(b.defeito)} com defeito, {plural(b.pneus, 'pneu', 'pneus')}</span>
+                                                    <span className={cn('inline-flex items-center gap-1', old && 'font-semibold text-amber-700 dark:text-amber-400')}>
+                                                        {old ? <TriangleAlert className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                                                        {shortDate(b.updatedAt)}{old && ', mais de 24h'}
+                                                    </span>
+                                                </div>
+                                            </>}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </Card>
+
+                    <Card title="Pendência por fábrica" aside={pend?.updatedAt ? `Planilha de ${shortDate(pend.updatedAt)}` : undefined}>
+                        {pend === undefined ? <Skeleton rows={4} /> : pend === null ? <Failed /> : <>
+                            <ul className="space-y-4">
+                                {pend.byFactory.map(f => (
+                                    <li key={f.key}>
+                                        <div className="mb-1.5 flex justify-between text-sm">
+                                            <span className="font-semibold text-slate-800 dark:text-slate-100">{f.key}</span>
+                                            <span className="font-bold tabular-nums text-slate-900 dark:text-white">{num(f.pecas)}</span>
+                                        </div>
+                                        <Bar value={f.pecas} max={maxPend} />
+                                    </li>
+                                ))}
+                            </ul>
+                            <div className="mt-5"><LinkButton onClick={() => onSelectModule('complete')}>Abrir pendência completo</LinkButton></div>
+                        </>}
+                    </Card>
+
+                    <Card title="Zeradas para repor" className="lg:col-span-2"
+                        aside={stock?.complete && pend ? `${num(emptyPending)} de ${num(empty.length)} têm pendência` : undefined}>
+                        {stock === undefined || pend === undefined ? <Skeleton rows={6} /> : !stock?.complete ? <Failed /> : !empty.length
+                            ? <p className="py-3 text-sm text-slate-600 dark:text-slate-300">Nenhuma roda em linha está zerada.</p> : <>
+                                <table className="w-full table-fixed text-left text-sm">
+                                    <thead className="text-xs text-slate-500 dark:text-slate-400">
+                                        <tr className="border-b border-slate-200 dark:border-slate-700">
+                                            <th className="pb-2 font-medium">Roda</th>
+                                            <th className="hidden w-52 pb-2 font-medium sm:table-cell">Código</th>
+                                            <th className="w-24 pb-2 text-right font-medium">Pendência</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {empty.slice(0, emptyLimit).map(w => (
+                                            <tr key={w.codigo} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
+                                                <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">
+                                                    <span className="break-words">{w.descricao}</span>
+                                                    <span className="block font-mono text-xs font-normal text-slate-500 sm:hidden dark:text-slate-400">{w.codigo}</span>
+                                                </td>
+                                                <td className="hidden py-2.5 font-mono text-xs text-slate-600 sm:table-cell dark:text-slate-300">{w.codigo}</td>
+                                                <td className="py-2.5 text-right font-bold tabular-nums text-slate-900 dark:text-white">{!pend ? '—' : num(w.pend)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {empty.length > emptyLimit && (
+                                    <button onClick={() => setEmptyLimit(n => n + EMPTY_STEP)}
+                                        className="mt-3 h-11 w-full rounded-xl bg-slate-100 text-sm font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                                        Mostrar mais ({num(empty.length - emptyLimit)} restantes)
+                                    </button>
+                                )}
+                            </>}
+                    </Card>
+
+                    <Card title="Últimos pedidos de rodas">
+                        {orders === undefined ? <Skeleton /> : orders === null ? <Failed /> : !orders.length
+                            ? <p className="py-3 text-sm text-slate-600 dark:text-slate-300">Nenhum pedido enviado ainda.</p> : (
+                                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                                    {orders.map(o => (
+                                        <li key={o.id} className="flex items-center justify-between gap-3 py-2.5 text-sm first:pt-0">
+                                            <div className="min-w-0">
+                                                <p className="truncate font-semibold text-slate-800 dark:text-slate-100">Pedido {o.origem}, {o.carga}</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400">{shortDate(o.data)}</p>
+                                            </div>
+                                            <div className="shrink-0 text-right">
+                                                <p className="font-bold tabular-nums text-slate-900 dark:text-white">{plural(o.pecas, 'peça', 'peças')}</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400">{plural(o.modelos, 'código', 'códigos')}</p>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                    </Card>
+
+                    <Card title="Romaneios em aberto">
+                        {openLoads === undefined ? <Skeleton /> : openLoads === null ? <Failed /> : <>
+                            {!openLoads.length && <p className="py-3 text-sm text-slate-600 dark:text-slate-300">Tudo conferido.</p>}
+                            <ul className="space-y-4">
+                                {openLoads.slice(0, 5).map(l => (
+                                    <li key={l.id}>
+                                        <div className="mb-1.5 flex justify-between gap-3 text-sm">
+                                            <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{l.numero}</span>
+                                            <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{num(l.conferido)} de {num(l.pecas)} peças</span>
+                                        </div>
+                                        <Bar value={l.percent} max={100} />
+                                        <p className="mt-1.5 truncate text-xs text-slate-500 dark:text-slate-400">{l.titulo}</p>
+                                    </li>
+                                ))}
+                            </ul>
+                            <div className="mt-5"><LinkButton onClick={() => onSelectModule('romaneio')}>Abrir romaneios</LinkButton></div>
+                        </>}
+                    </Card>
+                </div>
+
+                <h2 className="mb-3 mt-8 text-base font-bold text-slate-900 dark:text-slate-100">Áreas do painel</h2>
+                <nav aria-label="Áreas do painel" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {MODULES.map(({ id, title, text, icon: Icon }) => (
+                        <button key={id} onClick={() => onSelectModule(id)}
+                            className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-mkr-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-mkr-500">
+                            <Icon className="h-6 w-6 shrink-0 text-mkr-600 dark:text-mkr-400" />
+                            <span className="min-w-0 flex-1">
+                                <span className="block font-semibold text-slate-900 dark:text-slate-100">{title}</span>
+                                <span className="block text-xs text-slate-500 dark:text-slate-400">{text}</span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                        </button>
+                    ))}
+                </nav>
             </div>
         </div>
     );

@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Share2, Download, FileSpreadsheet, X, CheckCircle2, AlertTriangle, FileText, Loader2, User } from 'lucide-react';
+import { Share2, Download, FileSpreadsheet, Loader2, User } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-hot-toast';
 import { CargaItem, UnmatchedScan, findStockMatchForItem } from './ConferenceModule';
 import { StockItem } from '../types';
+import { Sheet } from './ui/parts';
 
 interface ConferenceExportModalProps {
     isOpen: boolean;
@@ -335,7 +335,6 @@ export const ConferenceExportModal: React.FC<ConferenceExportModalProps> = ({
 
     const totalDoc = cargaItems.reduce((acc, item) => acc + item.qtdEsperada, 0);
     const totalConferidos = cargaItems.reduce((acc, item) => acc + item.qtdConferida, 0);
-    const okCount = cargaItems.filter(item => item.qtdConferida === item.qtdEsperada && item.qtdEsperada > 0).length;
     const divergentesCount = cargaItems.filter(item => item.qtdConferida !== item.qtdEsperada).length;
     const isFullyOk = divergentesCount === 0 && totalConferidos >= totalDoc && totalDoc > 0;
 
@@ -370,10 +369,7 @@ export const ConferenceExportModal: React.FC<ConferenceExportModalProps> = ({
                 a.download = pdfFileName;
                 a.click();
                 URL.revokeObjectURL(url);
-                toast('Compartilhamento direto indisponível neste navegador. O PDF foi baixado automaticamente.', {
-                    icon: '📥',
-                    duration: 4000
-                });
+                toast('Compartilhamento direto indisponível neste navegador. O PDF foi baixado automaticamente.', { duration: 4000 });
             }
         } catch (error: any) {
             if (error?.name !== 'AbortError') {
@@ -448,137 +444,24 @@ export const ConferenceExportModal: React.FC<ConferenceExportModalProps> = ({
     };
 
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    onClick={onClose}
-                    className="absolute inset-0 bg-slate-950/60 backdrop-blur-md transition-opacity"
-                />
-
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.95, y: 15 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: 15 }}
-                    className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden relative z-10"
-                >
-                    {/* Header */}
-                    <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-indigo-600/30 border border-indigo-400/30 flex items-center justify-center text-indigo-400">
-                                <FileText className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <h3 className="text-base font-bold text-white">Exportar Relatório CM</h3>
-                                <p className="text-xs text-slate-400 truncate max-w-[220px]">{cargaDocName}</p>
-                            </div>
-                        </div>
-                        <button
-                            onClick={onClose}
-                            className="p-2 text-slate-400 hover:text-white rounded-full hover:bg-slate-800 transition-colors"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
-                    </div>
-
-                    {/* Resumo da Carga & Campo do Conferente */}
-                    <div className="p-6 space-y-4">
-                        {/* Campo Nome do Conferente */}
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                                <User className="w-4 h-4 text-indigo-500" />
-                                Quem realizou a conferência?
-                            </label>
-                            <input
-                                type="text"
-                                value={conferenteName}
-                                onChange={(e) => {
-                                    setConferenteName(e.target.value);
-                                    localStorage.setItem('@MK_LAST_CONFERENTE', e.target.value);
-                                }}
-                                placeholder="Digite seu nome (Ex: João Silva)..."
-                                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all placeholder-slate-400"
-                            />
-                        </div>
-
-                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                            <div>
-                                <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Status da Carga</span>
-                                <div className="flex items-center gap-2 mt-1">
-                                    {isFullyOk ? (
-                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs rounded-full">
-                                            <CheckCircle2 className="w-4 h-4" /> 100% OK
-                                        </span>
-                                    ) : (
-                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-extrabold text-xs rounded-full">
-                                            <AlertTriangle className="w-4 h-4" /> Com Divergências
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="text-right">
-                                <span className="text-xs text-slate-400 dark:text-slate-500 font-medium block">Total Lido</span>
-                                <span className="text-lg font-black text-slate-900 dark:text-white">
-                                    {totalConferidos} <span className="text-xs font-normal text-slate-400">/ {totalDoc} rodas</span>
-                                </span>
-                            </div>
-                        </div>
-
-                        {/* Botões de Ação */}
-                        <div className="space-y-3">
-                            {/* Compartilhar PDF */}
-                            <button
-                                onClick={handleSharePDF}
-                                disabled={isGenerating}
-                                className="w-full h-14 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-2xl font-bold flex items-center justify-center gap-3 shadow-lg shadow-indigo-600/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
-                            >
-                                {isGenerating ? (
-                                    <Loader2 className="w-5 h-5 animate-spin" />
-                                ) : (
-                                    <>
-                                        <Share2 className="w-5 h-5 text-indigo-200" />
-                                        <div className="text-left leading-tight">
-                                            <div className="text-sm font-bold">Compartilhar PDF</div>
-                                            <div className="text-[11px] text-indigo-200 font-normal">Enviar via WhatsApp / Aplicativos</div>
-                                        </div>
-                                    </>
-                                )}
-                            </button>
-
-                            {/* Baixar PDF */}
-                            <button
-                                onClick={handleDownloadPDF}
-                                disabled={isGenerating}
-                                className="w-full h-14 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-2xl font-bold flex items-center justify-center gap-3 shadow-md transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
-                            >
-                                {isGenerating ? (
-                                    <Loader2 className="w-5 h-5 animate-spin" />
-                                ) : (
-                                    <>
-                                        <Download className="w-5 h-5 text-emerald-400" />
-                                        <div className="text-left leading-tight">
-                                            <div className="text-sm font-bold">Baixar PDF</div>
-                                            <div className="text-[11px] text-slate-400 font-normal">Salvar relatório em alta definição</div>
-                                        </div>
-                                    </>
-                                )}
-                            </button>
-
-                            {/* Baixar Excel */}
-                            <button
-                                onClick={handleDownloadExcel}
-                                disabled={isGenerating}
-                                className="w-full h-12 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl font-bold flex items-center justify-center gap-2.5 transition-all disabled:opacity-50"
-                            >
-                                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                                <span className="text-xs font-bold">Baixar Planilha Excel (.xlsx)</span>
-                            </button>
-                        </div>
-                    </div>
-                </motion.div>
+        <Sheet title="Exportar conferência" onClose={onClose}>
+            <p className="mk-hint">{cargaDocName}</p>
+            <label className="mk-field">
+                <span>Quem conferiu?</span>
+                <span className="mk-in"><User size={21} />
+                    <input type="text" value={conferenteName} placeholder="Digite seu nome" autoComplete="off"
+                        onChange={e => { setConferenteName(e.target.value); localStorage.setItem('@MK_LAST_CONFERENTE', e.target.value); }} /></span>
+            </label>
+            <div className="mk-dl">
+                <div>Rodas bipadas<b>{totalConferidos} de {totalDoc}</b></div>
+                <div>Situação<b>{isFullyOk ? 'Tudo certo' : 'Com diferenças'}</b></div>
             </div>
-        </AnimatePresence>
+            <button type="button" className="mk-go" style={{ marginBottom: 8 }} onClick={handleSharePDF} disabled={isGenerating}>
+                {isGenerating ? <Loader2 size={21} className="mk-spin" /> : <Share2 size={21} />}Enviar PDF</button>
+            <div className="mk-two" style={{ marginBottom: 0 }}>
+                <button type="button" className="mk-line" onClick={handleDownloadPDF} disabled={isGenerating}><Download size={19} />Baixar PDF</button>
+                <button type="button" className="mk-line" onClick={handleDownloadExcel} disabled={isGenerating}><FileSpreadsheet size={19} />Excel</button>
+            </div>
+        </Sheet>
     );
 };

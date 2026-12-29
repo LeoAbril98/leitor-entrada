@@ -1,51 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Toaster, toast } from 'react-hot-toast';
-import { 
-    ArrowLeft, 
-    ClipboardCheck, 
-    Truck, 
-    Boxes, 
-    Search, 
-    RefreshCcw, 
-    Camera, 
-    Barcode, 
-    CheckCircle2, 
-    AlertTriangle, 
-    AlertOctagon,
-    FileSpreadsheet, 
-    Upload, 
-    Plus, 
-    Minus, 
-    Trash2, 
-    Hash, 
-    Check, 
-    RotateCcw, 
-    ChevronRight,
-    FileText,
-    Copy,
-    Sparkles,
-    UserCheck,
-    X,
-    FileCode,
-    PlusCircle,
-    FilePlus,
-    Link as LinkIcon,
-    Unlink,
-    History,
-    BookmarkCheck,
-    ListCheck,
-    Edit3,
-    ArrowRight,
-    Settings,
-    Cloud,
-    Database,
-    Share2
+import { toast } from 'react-hot-toast';
+import {
+    AlertTriangle, ArrowLeft, Barcode, Boxes, Camera, Check, CheckCircle2, ChevronRight, CircleHelp, CloudUpload, FileText, Home, ImageOff,
+    Link as LinkIcon, Loader2, LucideIcon, MapPin, Minus, MoreVertical, Pencil, Plus, PlusCircle, RotateCcw, Search, SearchX, Share2, Trash2, Truck, Unlink, Upload, User, X
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import * as XLSX from 'xlsx';
 import { ConferenceExportModal, createConferencePDFDoc } from './ConferenceExportModal';
 
-import { ScannerInput } from './ScannerInput';
 import { ManualAddModal } from './ManualAddModal';
 import { CameraScannerModal } from './CameraScannerModal';
 import { 
@@ -61,12 +22,17 @@ import {
 } from '../lib/supabase';
 import { StockItem } from '../types';
 import { cn } from '../utils';
+import { isTouchDevice, useHardwareScanner } from '../hooks/useHardwareScanner';
+import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
+import { AppShell, ShellMode } from './ui/AppShell';
+import { Avisos, QtyStepper, ScanField, ScanNav, Sheet, Stripes, Thumb, useTabela } from './ui/parts';
 
 interface ConferenceModuleProps {
     onBackToMenu: () => void;
+    onNavigate: (mode: ShellMode) => void;
 }
 
-type SubMode = 'menu' | 'carga-cm' | 'estoque';
+type SubMode = 'carga-cm' | 'estoque';
 type FilterStatus = 'todos' | 'ok' | 'divergentes' | 'pendentes' | 'erros';
 
 export interface UnmatchedScan {
@@ -608,8 +574,49 @@ export function generateConferencePDF(
     }
 }
 
-export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu }) => {
-    const [subMode, setSubMode] = useState<SubMode>('menu');
+const PAGINA = 60;
+/** O motivo guardado sai no PDF como sempre; na tela vai em palavras curtas */
+const motivo = (m: string) => m.startsWith('Cota da Carga Excedida') ? 'Passou da quantidade da lista'
+    : m.startsWith('Roda não consta') ? 'Não está na lista da carga'
+        : m.startsWith('Item não cadastrado') ? 'Não está no cadastro' : m;
+const num = (n: number) => n.toLocaleString('pt-BR');
+
+/** Certa, faltam 5, sobra 1 ou sem bipar */
+const Situacao: React.FC<{ bipado: number; certo: number }> = ({ bipado, certo }) => (
+    bipado === 0 ? <span>Sem bipar</span>
+        : bipado === certo ? <span className="mk-cer"><Check size={17} strokeWidth={3} />Certa</span>
+            : bipado > certo ? <span className="mk-warn"><AlertTriangle size={16} />Sobra {num(bipado - certo)}</span>
+                : <span className="mk-warn"><AlertTriangle size={16} />{certo - bipado === 1 ? 'Falta' : 'Faltam'} {num(certo - bipado)}</span>
+);
+
+const Passos: React.FC<{ valor: number; nome: string; onMuda: (delta: number) => void; onAbrir?: () => void }> = ({ valor, nome, onMuda, onAbrir }) => (
+    <div className="mk-stp">
+        <button type="button" onClick={() => onMuda(-1)} disabled={valor === 0} aria-label={`Tirar uma de ${nome}`}><Minus size={20} /></button>
+        {onAbrir
+            ? <button type="button" onClick={onAbrir} aria-label={`${valor} bipadas, mudar`}>{valor}</button>
+            : <strong>{valor}</strong>}
+        <button type="button" onClick={() => onMuda(1)} aria-label={`Somar uma em ${nome}`}><Plus size={20} /></button>
+    </div>
+);
+
+const Foto: React.FC<{ item?: StockItem | null }> = ({ item }) => (
+    item ? <Thumb descricao={item.descricao} codigo={item.codigo} /> : <span className="mk-th mk-noimg"><ImageOff size={24} /></span>
+);
+
+export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu, onNavigate }) => {
+    const [subMode, setSubMode] = useState<SubMode>('carga-cm');
+    // Última roda bipada, em destaque no topo. Na carga guarda a linha da lista; "fora" é o que não bateu com nada
+    const [ultima, setUltima] = useState<{ modo: SubMode; id: string; fora?: boolean } | null>(null);
+    const [confirmar, setConfirmar] = useState<ConfirmDialogConfig | null>(null);
+    const [maisAberto, setMaisAberto] = useState(false);
+    const [menuAberto, setMenuAberto] = useState(false);
+    const [itemAberto, setItemAberto] = useState<string | null>(null);
+    const [buscaAberta, setBuscaAberta] = useState(false);
+    const [baixando, setBaixando] = useState(true);
+    const [limite, setLimite] = useState(PAGINA);
+    const fimDaLista = useRef<HTMLDivElement>(null);
+    const tabela = useTabela();
+    const [isTouch] = useState(isTouchDevice);
 
     // -------------------------------------------------------------
     // ESTADO DE ESTOQUE SUPABASE & HISTÓRICO DE VÍNCULOS
@@ -660,8 +667,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         setIsExportModalOpen(true);
     };
 
-    // Navegação interna da Carga CM: 'conferencia' vs 'mappings' (Configurações e Histórico de Vínculos)
-    const [cargaTab, setCargaTab] = useState<'conferencia' | 'mappings'>('conferencia');
+    const [vinculosAbertos, setVinculosAbertos] = useState(false);
     const [mappingSearchTerm, setMappingSearchTerm] = useState('');
     const [isCloudSyncing, setIsCloudSyncing] = useState(false);
 
@@ -767,6 +773,8 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
                 }
             } catch (err) {
                 console.error('Erro ao buscar estoque', err);
+            } finally {
+                setBaixando(false);
             }
         };
         fetchStock();
@@ -818,9 +826,15 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         localStorage.setItem('@MK_CARGA_CM_DOCNAME', cargaDocName);
     }, [cargaItems, cargaDocName]);
 
+    const janelaAberta = menuAberto || maisAberto || vinculosAbertos || itemAberto !== null || confirmar !== null;
+
+    // Leitor físico: vale mesmo sem o campo ativo (depois de tocar num botão ou rolar a lista)
+    const podeBipar = !janelaAberta && !isManualAddOpen && !isCameraOpen && !isImportModalOpen && !isPreviewModalOpen && !isAddLineModalOpen && !isLinkModalOpen && !isExportModalOpen;
+    useHardwareScanner({ enabled: podeBipar, value: inputValue, onChange: setInputValue, onScan: code => handleScan(undefined, code) });
+
     // Auto-foco inteligente (apenas quando no topo da página para evitar pulos de scroll)
     useEffect(() => {
-        if (subMode !== 'menu' && !isManualAddOpen && !isCameraOpen && !isImportModalOpen && !isPreviewModalOpen && !isAddLineModalOpen && !isLinkModalOpen && !isExportModalOpen) {
+        if (podeBipar && !isTouch) {
             const focusInput = () => {
                 if (window.scrollY > 120) return;
                 if (document.activeElement?.tagName !== 'INPUT' || document.activeElement === inputRef.current) {
@@ -831,14 +845,14 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
             const interval = setInterval(focusInput, 1000);
             return () => clearInterval(interval);
         }
-    }, [subMode, isManualAddOpen, isCameraOpen, isImportModalOpen, isPreviewModalOpen, isAddLineModalOpen, isLinkModalOpen, isExportModalOpen]);
+    }, [subMode, podeBipar, isTouch]);
 
     // -------------------------------------------------------------
     // LÓGICA DE ESCANEAMENTO INTELIGENTE (COM ACABAMENTOS E VÍNCULOS)
     // -------------------------------------------------------------
-    const handleScan = (e?: React.FormEvent) => {
+    const handleScan = (e?: React.FormEvent, lido?: string) => {
         e?.preventDefault();
-        const code = inputValue.trim();
+        const code = (lido ?? inputValue).trim();
         if (!code) return;
 
         if (subMode === 'estoque') {
@@ -852,6 +866,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     const addEstoqueCount = (code: string, qty: number = 1) => {
         const itemExists = stock.some(s => isWheelMatch(code, s.descricao, s.codigo, codeMappings));
         setScannedMap(prev => ({ ...prev, [code]: (prev[code] || 0) + qty }));
+        setUltima({ modo: 'estoque', id: code, fora: !itemExists });
 
         if (itemExists) {
             playSuccess();
@@ -877,8 +892,9 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         if (matchingIndex !== -1) {
             const targetItem = cargaItems[matchingIndex];
             updateCargaItemQty(targetItem.id, targetItem.qtdConferida + qty);
+            setUltima({ modo: 'carga-cm', id: targetItem.id });
             playSuccess();
-            toast.success(`Carga CM - Lido: ${targetItem.descricao} (${targetItem.cliente}) (+${qty})`, { duration: 1500 });
+            toast.success(`Lida: ${targetItem.descricao} (+${qty})`, { duration: 1500 });
         } else {
             // 2ª Passada: Se já atingiu a cota de todos os clientes com essa roda/acabamento
             const fallbackIndex = cargaItems.findIndex(item => {
@@ -888,13 +904,15 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
             if (fallbackIndex !== -1) {
                 const targetItem = cargaItems[fallbackIndex];
                 updateCargaItemQty(targetItem.id, targetItem.qtdConferida + qty);
+                setUltima({ modo: 'carga-cm', id: targetItem.id });
                 playSuccess();
                 addUnmatchedScan(code, `Cota da Carga Excedida (${targetItem.descricao})`);
-                toast(`Roda ${targetItem.descricao} excedeu a quantidade prevista! (+${qty})`, { icon: '⚠️', duration: 2000 });
+                toast(`Passou da quantidade da lista: ${targetItem.descricao} (+${qty})`, { duration: 2500 });
             } else {
+                setUltima({ modo: 'carga-cm', id: code, fora: true });
                 triggerError();
                 addUnmatchedScan(code, 'Roda não consta no manifesto da Carga CM');
-                toast.error(`Roda não consta na Carga CM: ${code}`, { duration: 2500 });
+                toast.error(`Não está na lista da carga: ${code}`, { duration: 2500 });
             }
         }
     };
@@ -958,7 +976,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         setLinkingTargetItem(null);
         setStockSearchTerm('');
 
-        toast.success(`Vínculo salvo no Supabase! "${linkingTargetItem.descricao}" associado ao código ${stockItem.codigo}`);
+        toast.success(`Vínculo salvo: ${stockItem.codigo}`);
     };
 
     const handleRemoveLink = async (item: CargaItem) => {
@@ -980,16 +998,20 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         localStorage.setItem('@MK_WHEEL_CODE_MAPPINGS', JSON.stringify(updated));
         
         await deleteCloudCargaCodeMapping(key);
-        toast.success(`Vínculo "${docText}" removido do Supabase com sucesso!`);
+        toast.success(`Vínculo removido: ${docText}`);
     };
 
     const handleClearAllMappings = async () => {
-        if (!window.confirm('Tem certeza que deseja APAGAR TODOS os vínculos salvos no Supabase?')) return;
         setCodeMappings({});
         localStorage.removeItem('@MK_WHEEL_CODE_MAPPINGS');
         await clearAllCloudCargaCodeMappings();
-        toast.success('Todos os vínculos salvos no Supabase foram limpos!');
+        toast.success('Vínculos apagados');
     };
+
+    const pedirApagarVinculos = () => setConfirmar({
+        title: 'Apagar todos os vínculos?', message: 'O app esquece todas as rodas vinculadas, em todos os aparelhos.',
+        actions: [{ label: 'Apagar todos', variant: 'danger', icon: <Trash2 size={19} />, onClick: handleClearAllMappings }, { label: 'Voltar', onClick: () => {} }],
+    });
 
     const playSuccess = () => {
         if (successSound.current) {
@@ -1011,22 +1033,35 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     // OPERAÇÕES DE ZERAR E ADICIONAR NOVA CARGA
     // -------------------------------------------------------------
     const handleZerarBipagensCarga = () => {
-        if (window.confirm('Deseja zerar todas as bipagens já lidas desta carga?')) {
-            setCargaItems(prev => prev.map(i => ({ ...i, qtdConferida: 0 })));
-            toast.success('Contagem bipada zerada!');
-        }
+        setConfirmar({
+            title: 'Zerar os bipes?', message: 'A lista da carga continua. Só o que já foi bipado volta a zero.',
+            actions: [{
+                label: 'Zerar os bipes', variant: 'danger', icon: <RotateCcw size={19} />,
+                onClick: () => {
+                    setCargaItems(prev => prev.map(i => ({ ...i, qtdConferida: 0 })));
+                    toast.success('Bipes zerados');
+                },
+            }, { label: 'Voltar', onClick: () => {} }],
+        });
     };
 
     const handleNovaCargaLimparTudo = () => {
-        if (window.confirm('Deseja APAGAR a lista atual e iniciar uma NOVA Carga CM?')) {
-            setCargaItems([]);
-            setCargaDocName('Nova Carga CM');
-            localStorage.removeItem('@MK_CARGA_CM_ITEMS_LIST');
-            localStorage.removeItem('@MK_CARGA_CM_DOCNAME');
-            clearCloudCargaItems();
-            setIsImportModalOpen(true);
-            toast.success('Carga antiga removida da nuvem e local. Importe ou cole a nova lista.');
-        }
+        setConfirmar({
+            title: 'Começar uma nova carga?', message: 'Apaga a lista de agora e o que já foi bipado, em todos os aparelhos.',
+            actions: [{
+                label: 'Apagar e começar outra', variant: 'danger', icon: <Trash2 size={19} />,
+                onClick: () => {
+                    setCargaItems([]);
+                    setUltima(null);
+                    setCargaDocName('Nova Carga CM');
+                    localStorage.removeItem('@MK_CARGA_CM_ITEMS_LIST');
+                    localStorage.removeItem('@MK_CARGA_CM_DOCNAME');
+                    clearCloudCargaItems();
+                    setIsImportModalOpen(true);
+                    toast.success('Lista apagada');
+                },
+            }, { label: 'Voltar', onClick: () => {} }],
+        });
     };
 
     const handleAddManualItemToCarga = (e: React.FormEvent) => {
@@ -1055,7 +1090,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         setNewItemDesc('');
         setNewItemCliente('');
         setNewItemQtd(1);
-        toast.success(`Roda "${newItem.descricao}" adicionada à carga e enviada ao Supabase!`);
+        toast.success(`Roda adicionada: ${newItem.descricao}`);
     };
 
     // -------------------------------------------------------------
@@ -1064,7 +1099,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     const processExtractedTextToPreview = (rawText: string, docName: string) => {
         const parsed = parseCargaText(rawText, 'CURITIBA P CM');
         if (parsed.length === 0) {
-            toast.error('Nenhum item reconhecido no documento. Verifique o arquivo/texto.');
+            toast.error('Nenhuma roda reconhecida. Veja o arquivo ou o texto.');
             return;
         }
 
@@ -1085,7 +1120,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         setPendingDocName(docName);
         setIsImportModalOpen(false);
         setIsPreviewModalOpen(true);
-        toast.success(`${parsed.length} itens extraídos! Verifique os códigos abaixo antes de gerar a carga.`);
+        toast.success(`${parsed.length} linhas lidas`);
     };
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1220,7 +1255,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
         // Salvar itens da carga no Supabase para sincronização PC -> Celular
         saveCloudCargaItems(finalCargaItems, docTitle);
 
-        toast.success(`Carga CM gerada com sucesso! ${finalCargaItems.length} itens prontos e sincronizados no Supabase.`, { duration: 3000 });
+        toast.success(`Carga pronta: ${finalCargaItems.length} linhas`);
     };
 
     // -------------------------------------------------------------
@@ -1405,1497 +1440,418 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     };
 
     // -------------------------------------------------------------
-    // SUB-MENU DE SELEÇÃO INICIAL
+    // TELA
     // -------------------------------------------------------------
-    if (subMode === 'menu') {
-        return (
-            <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors flex flex-col items-center">
-                <Toaster position="top-center" />
+    const naCarga = subMode === 'carga-cm';
+    const erros = unmatchedScans.reduce((n, e) => n + e.count, 0);
+    const vendoErros = naCarga && activeFilter === 'erros';
+    const total = naCarga ? filteredCargaList.length : filteredEstoqueList.length;
+    const temMais = !vendoErros && limite < total;
 
-                <header className="w-full max-w-5xl mx-auto px-6 py-4 flex justify-between items-center bg-transparent">
-                    <button
-                        onClick={onBackToMenu}
-                        className="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-all font-bold text-sm shadow-sm"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
-                        <span>Voltar ao Menu Principal</span>
-                    </button>
-                </header>
+    // O estoque tem mais de mil códigos: a lista cresce ao rolar
+    useEffect(() => { setLimite(PAGINA); }, [subMode, activeFilter, searchTerm]);
+    useEffect(() => {
+        const el = fimDaLista.current;
+        if (!el) return;
+        const io = new IntersectionObserver(e => { if (e[0].isIntersecting) setLimite(l => l + PAGINA); }, { rootMargin: '800px' });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [temMais, limite]);
 
-                <main className="w-full max-w-4xl mx-auto px-6 flex-1 flex flex-col items-center justify-center pb-12">
-                    <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-8">
-                        <div className="w-16 h-16 bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-500/10">
-                            <ClipboardCheck className="w-8 h-8" />
-                        </div>
-                        <h1 className="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight">
-                            Módulo de Conferência
-                        </h1>
-                        <p className="text-slate-500 dark:text-slate-400 mt-2 text-base font-medium">
-                            Selecione o tipo de conferência que deseja realizar agora
-                        </p>
-                    </motion.div>
+    const trocarModo = (modo: SubMode) => {
+        if (modo === subMode) return;
+        setSubMode(modo);
+        setActiveFilter('todos');
+        setSearchTerm('');
+        setBuscaAberta(false);
+        window.scrollTo({ top: 0 });
+    };
+    const casar = (item: CargaItem) => findStockMatchForItem(item.descricao, item.codigo, stock, codeMappings);
+    const vincular = (item: CargaItem, busca: string) => { setLinkingTargetItem(item); setStockSearchTerm(busca); setIsLinkModalOpen(true); };
+    const vincularLido = (code: string) => vincular({
+        id: `err_link_${Date.now()}`, codigo: code, descricao: code, cliente: 'Leitura Incorreta', qtdEsperada: 1, qtdConferida: 0, destino: 'CURITIBA P CM',
+    }, code);
+    const enviarNuvem = async () => {
+        const aviso = toast.loading('Enviando a lista');
+        const ok = await saveCloudCargaItems(cargaItems, cargaDocName);
+        if (ok) toast.success('Lista enviada para os outros aparelhos', { id: aviso });
+        else toast.error('Não deu para enviar. Veja a internet e tente de novo.', { id: aviso });
+    };
+    const zerarEstoque = () => setConfirmar({
+        title: 'Zerar a conferência do estoque?', message: 'Apaga tudo o que já foi bipado aqui. O estoque do sistema não muda.',
+        actions: [{
+            label: 'Zerar', variant: 'danger', icon: <RotateCcw size={19} />,
+            onClick: () => {
+                setScannedMap({});
+                setUltima(null);
+                localStorage.removeItem('@MK_CONFERENCE_READINGS');
+                toast.success('Conferência zerada');
+            },
+        }, { label: 'Voltar', onClick: () => {} }],
+    });
+    const limparCodigo = (codigo: string) => setScannedMap(prev => { const n = { ...prev }; delete n[codigo]; return n; });
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-3xl">
-                        {/* OPÇÃO 1: CARGA DE CM */}
-                        <motion.button
-                            initial={{ opacity: 0, x: -20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: 0.1 }}
-                            onClick={() => setSubMode('carga-cm')}
-                            className="group bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 hover:border-blue-600 dark:hover:border-blue-500 hover:shadow-2xl hover:shadow-blue-500/10 transition-all text-left flex flex-col justify-between active:scale-[0.98] relative overflow-hidden"
-                        >
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 dark:bg-blue-900/20 rounded-bl-full -z-0 transition-transform group-hover:scale-110" />
+    const estoqueVazio = Object.keys(scannedMap).length === 0;
+    const nav = (
+        <ScanNav onCamera={() => setIsCameraOpen(true)} itens={[
+            { nome: 'Início', icon: Home, onClick: onBackToMenu },
+            { nome: 'Buscar', icon: Search, onClick: () => setIsManualAddOpen(true) },
+            naCarga ? { nome: 'Importar', icon: Upload, onClick: () => setIsImportModalOpen(true) } : { nome: 'Zerar', icon: RotateCcw, onClick: zerarEstoque, disabled: estoqueVazio },
+            { nome: 'Exportar', icon: Share2, onClick: naCarga ? handleExportClick : handleExportEstoqueExcel, disabled: naCarga && cargaItems.length === 0 },
+        ]} />
+    );
+    const topo = (nome: string, Icon: LucideIcon, onClick: () => void, disabled = false) => (
+        <button type="button" className="mk-ic mk-desk" onClick={onClick} disabled={disabled} aria-label={nome}><Icon size={21} /><span>{nome}</span></button>
+    );
 
-                            <div className="relative z-10">
-                                <div className="w-14 h-14 bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                    <Truck className="w-7 h-7" />
-                                </div>
+    const filtros: [FilterStatus, string, number][] = naCarga
+        ? [['todos', 'Todas', cargaItems.length], ['ok', 'Certas', cargaStats.okCount], ['divergentes', 'Diferentes', cargaStats.divergentesCount], ['pendentes', 'Sem bipar', cargaStats.pendentesCount], ['erros', 'Com erro', erros]]
+        : [['todos', 'Todas', estoqueList.length], ['ok', 'Certas', estoqueStats.okCount], ['divergentes', 'Diferentes', estoqueStats.divergentesCount], ['pendentes', 'Sem bipar', estoqueStats.pendentesCount]];
+    const feito = naCarga ? cargaStats.totalConferidos : estoqueStats.totalConferidos;
+    const meta = naCarga ? cargaStats.totalDoc : estoqueStats.totalItems;
 
-                                <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-extrabold text-[11px] rounded-full uppercase tracking-wider mb-3 inline-block">
-                                    Opção 1
-                                </span>
-
-                                <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">
-                                    Conferência da Carga de CM
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm leading-relaxed font-medium">
-                                    Confira as rodas enviadas pela fábrica CM. Suporta a lista "Curitiba p CM" separando quantidade e cliente.
-                                </p>
-                            </div>
-
-                            <div className="mt-8 flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm group-hover:translate-x-2 transition-transform relative z-10">
-                                <span>Acessar Carga CM</span>
-                                <ChevronRight className="w-5 h-5" />
-                            </div>
-                        </motion.button>
-
-                        {/* OPÇÃO 2: ESTOQUE */}
-                        <motion.button
-                            initial={{ opacity: 0, x: 20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: 0.2 }}
-                            onClick={() => setSubMode('estoque')}
-                            className="group bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 hover:border-emerald-600 dark:hover:border-emerald-500 hover:shadow-2xl hover:shadow-emerald-500/10 transition-all text-left flex flex-col justify-between active:scale-[0.98] relative overflow-hidden"
-                        >
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 dark:bg-emerald-900/20 rounded-bl-full -z-0 transition-transform group-hover:scale-110" />
-
-                            <div className="relative z-10">
-                                <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform shadow-sm">
-                                    <Boxes className="w-7 h-7" />
-                                </div>
-
-                                <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-extrabold text-[11px] rounded-full uppercase tracking-wider mb-3 inline-block">
-                                    Opção 2
-                                </span>
-
-                                <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 mb-2">
-                                    Conferência de Estoque
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm leading-relaxed font-medium">
-                                    Bipe itens do estoque físico e compare instantaneamente com as quantidades do banco de dados (Supabase/MK).
-                                </p>
-                            </div>
-
-                            <div className="mt-8 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm group-hover:translate-x-2 transition-transform relative z-10">
-                                <span>Acessar Estoque</span>
-                                <ChevronRight className="w-5 h-5" />
-                            </div>
-                        </motion.button>
-                    </div>
-                </main>
+    const cartaoUltima = () => {
+        if (!ultima || ultima.modo !== subMode || (vendoErros && !tabela)) return null;
+        if (ultima.fora) return (
+            <div className="mk-alert mk-ult" role="status">
+                <AlertTriangle size={28} />
+                <div><b>{naCarga ? 'Não está na lista' : 'Não está no cadastro'}</b><small>{ultima.id}</small></div>
+                <button type="button" onClick={() => vincularLido(ultima.id)}>Vincular</button>
             </div>
         );
-    }
-
-    // -------------------------------------------------------------
-    // TELA OPÇÃO 1: CONFERÊNCIA DA CARGA DE CM
-    // -------------------------------------------------------------
-    if (subMode === 'carga-cm') {
+        const linha = naCarga ? cargaItems.find(i => i.id === ultima.id) : undefined;
+        const doEstoque = naCarga ? undefined : estoqueList.find(i => i.codigo === ultima.id);
+        const roda = linha ? casar(linha) : stock.find(s => s.codigo === ultima.id);
+        const nome = linha?.descricao ?? doEstoque?.descricao;
+        if (!nome) return null;
         return (
-            <div className={cn(
-                "min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors pb-24",
-                scanError && "bg-red-500/20 dark:bg-red-900/40"
-            )}>
-                {scanError && (
-                    <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
-                )}
-                <Toaster position="top-center" />
-
-                {/* Top Header */}
-                <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 shadow-sm">
-                    <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={() => setSubMode('menu')}
-                                className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-bold flex items-center gap-2 active:scale-95"
-                            >
-                                <ArrowLeft className="w-5 h-5" />
-                                <span className="hidden sm:inline">Opções</span>
-                            </button>
-                            <div>
-                                <h1 className="text-lg sm:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                    <Truck className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                                    Conferência Carga CM (Curitiba)
-                                </h1>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            {/* BOTÃO ZERAR BIPAGEM */}
-                            <button
-                                onClick={handleZerarBipagensCarga}
-                                className="px-3 py-2 bg-amber-100 dark:bg-amber-950/50 hover:bg-amber-200 text-amber-800 dark:text-amber-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors border border-amber-200 dark:border-amber-800"
-                                title="Zerar apenas a contagem lida"
-                            >
-                                <RotateCcw className="w-4 h-4 text-amber-600" />
-                                <span className="hidden sm:inline">Zerar Bipagem</span>
-                            </button>
-
-                            {/* BOTÃO NOVA CARGA / LIMPAR TUDO */}
-                            <button
-                                onClick={handleNovaCargaLimparTudo}
-                                className="px-3 py-2 bg-red-100 dark:bg-red-950/50 hover:bg-red-200 text-red-800 dark:text-red-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors border border-red-200 dark:border-red-800"
-                                title="Apagar lista e carregar nova carga"
-                            >
-                                <FilePlus className="w-4 h-4 text-red-600" />
-                                <span className="hidden sm:inline">Nova Carga</span>
-                            </button>
-
-                            {/* BOTÃO EXPORTAR */}
-                            <button
-                                onClick={handleExportClick}
-                                disabled={cargaItems.length === 0}
-                                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/20 active:scale-95 disabled:opacity-40"
-                            >
-                                <Share2 className="w-4 h-4" />
-                                <span className="hidden sm:inline">Exportar</span>
-                            </button>
-                        </div>
-                    </div>
-                </header>
-
-                <main className="max-w-6xl mx-auto px-4 mt-6">
-                    {/* SELETOR DE ABA (CONFERÊNCIA VS VÍNCULOS SALVOS SUPABASE) */}
-                    <div className="flex items-center gap-2 mb-6 border-b border-slate-200 dark:border-slate-800 pb-3">
-                        <button
-                            onClick={() => setCargaTab('conferencia')}
-                            className={cn(
-                                "px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all",
-                                cargaTab === 'conferencia'
-                                    ? "bg-blue-600 text-white shadow-lg shadow-blue-500/25"
-                                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-                            )}
-                        >
-                            <Truck className="w-4 h-4" />
-                            <span>Conferência da Carga ({cargaItems.length})</span>
-                        </button>
-
-                        <button
-                            onClick={() => setCargaTab('mappings')}
-                            className={cn(
-                                "px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all",
-                                cargaTab === 'mappings'
-                                    ? "bg-blue-600 text-white shadow-lg shadow-blue-500/25"
-                                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-                            )}
-                        >
-                            <Settings className="w-4 h-4" />
-                            <span>Configuração & Vínculos Salvos ({Object.keys(codeMappings).length})</span>
-                            <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-extrabold text-[10px] rounded-full flex items-center gap-1">
-                                <Cloud className="w-3 h-3" /> Supabase
-                            </span>
-                        </button>
-                    </div>
-
-                    {cargaTab === 'mappings' ? (
-                        /* ABA DE GERENCIAMENTO DE VÍNCULOS SALVOS NO SUPABASE */
-                        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-extrabold text-[10px] rounded-full uppercase tracking-wider flex items-center gap-1">
-                                            <Cloud className="w-3 h-3" /> Sincronizado com Supabase
-                                        </span>
-                                    </div>
-                                    <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 mt-1 flex items-center gap-2">
-                                        <Settings className="w-6 h-6 text-blue-600" />
-                                        Mapeamentos de Rodas Salvos no Sistema
-                                    </h2>
-                                    <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5">
-                                        Estes relacionamentos associam o texto lido dos manifestos Word ao código exato no banco de dados. Sincronizados em tempo real entre PC e Celular.
-                                    </p>
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={handleClearAllMappings}
-                                        disabled={Object.keys(codeMappings).length === 0}
-                                        className="px-4 py-2 bg-red-100 dark:bg-red-950/50 hover:bg-red-200 text-red-700 dark:text-red-300 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors disabled:opacity-40"
-                                    >
-                                        <Trash2 className="w-4 h-4 text-red-600" />
-                                        <span>Apagar Todos os Vínculos</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* BUSCA DE VÍNCULOS */}
-                            <div className="relative">
-                                <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-                                <input
-                                    type="text"
-                                    placeholder="Filtrar por texto do documento ou código do estoque..."
-                                    value={mappingSearchTerm}
-                                    onChange={(e) => setMappingSearchTerm(e.target.value)}
-                                    className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500"
-                                />
-                            </div>
-
-                            {/* TABELA DE VÍNCULOS */}
-                            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/50 dark:bg-slate-950/40">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 uppercase tracking-wider font-black border-b border-slate-200 dark:border-slate-800">
-                                        <tr>
-                                            <th className="p-3">Texto no Documento (Word)</th>
-                                            <th className="p-3 text-center">Associação</th>
-                                            <th className="p-3">Roda Vinculada no Estoque BD</th>
-                                            <th className="p-3 text-right">Ação</th>
-                                        </tr>
-                                    </thead>
-                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-medium">
-                                        {filteredCodeMappings.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={4} className="p-8 text-center text-slate-400 font-bold">
-                                                    {Object.keys(codeMappings).length === 0
-                                                        ? "Nenhum vínculo salvo ainda. Ao mapear uma roda na prévia de importação ou na tabela, ela aparecerá aqui automaticamente!"
-                                                        : "Nenhum vínculo encontrado para a busca atual."}
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            filteredCodeMappings.map(([docText, stockCode]) => {
-                                                const stockItem = stock.find(s => s.codigo === stockCode);
-                                                return (
-                                                    <tr key={docText} className="hover:bg-slate-100/50 dark:hover:bg-slate-800/50 transition-colors">
-                                                        <td className="p-3 font-extrabold text-slate-800 dark:text-slate-100">
-                                                            {docText}
-                                                        </td>
-                                                        <td className="p-3 text-center">
-                                                            <ArrowRight className="w-4 h-4 text-blue-500 mx-auto" />
-                                                        </td>
-                                                        <td className="p-3">
-                                                            <div className="space-y-1">
-                                                                <div className="font-extrabold text-slate-800 dark:text-slate-100 text-xs">
-                                                                    {stockItem?.descricao || 'Roda do Estoque'}
-                                                                </div>
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold rounded-lg border border-emerald-200/80 dark:border-emerald-800/80 text-[11px] font-mono">
-                                                                    <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                                                    <span>{stockCode}</span>
-                                                                </span>
-                                                            </div>
-                                                        </td>
-                                                        <td className="p-3 text-right">
-                                                            <button
-                                                                onClick={() => handleDeleteMapping(docText)}
-                                                                className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-                                                                title="Apagar este vínculo"
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    ) : (
-                        <>
-                        {/* BANNER DE DOCUMENTO / CONFIGURAÇÃO DE LISTA */}
-                        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm mb-6">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-2xl flex items-center justify-center shrink-0">
-                                    <FileText className="w-6 h-6" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-base flex items-center gap-2">
-                                        <span>Documento da Carga:</span>
-                                        <span className="text-blue-600 dark:text-blue-400 font-extrabold">{cargaDocName}</span>
-                                    </h3>
-                                    <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5">
-                                        {cargaItems.length} linhas de produtos ({cargaStats.totalDoc} rodas no total)
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={async () => {
-                                        const toastId = toast.loading('Sincronizando lista com Supabase...');
-                                        const ok = await saveCloudCargaItems(cargaItems, cargaDocName);
-                                        if (ok) {
-                                            toast.success('Lista enviada para o Supabase com sucesso!', { id: toastId });
-                                        } else {
-                                            toast.error('Falha ao enviar. Verifique a tabela carga_cm_itens no Supabase.', { id: toastId });
-                                        }
-                                    }}
-                                    className="px-3.5 py-2.5 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 font-bold rounded-2xl flex items-center gap-1.5 transition-all text-xs border border-emerald-200 dark:border-emerald-800"
-                                    title="Enviar lista atual para o banco de dados do Supabase"
-                                >
-                                    <Cloud className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                                    <span>Sincronizar Cloud</span>
-                                </button>
-
-                                <button
-                                    onClick={() => setIsAddLineModalOpen(true)}
-                                    className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-bold rounded-2xl flex items-center gap-1.5 transition-all text-xs border border-slate-200 dark:border-slate-700"
-                                >
-                                    <PlusCircle className="w-4 h-4 text-blue-600" />
-                                    <span>Adicionar Roda</span>
-                                </button>
-
-                                <button
-                                    onClick={() => setIsImportModalOpen(true)}
-                                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl flex items-center gap-1.5 transition-all shadow-md shadow-blue-600/20 active:scale-95 text-xs"
-                                >
-                                    <Upload className="w-4 h-4" />
-                                    <span>Importar / Nova Lista</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* METRICS CARDS */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Total Esperado</p>
-                            <p className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100">{cargaStats.totalDoc} <span className="text-xs text-slate-400 font-normal">rodas</span></p>
-                        </div>
-
-                        <div className="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-2xl border border-blue-100 dark:border-blue-900/50 shadow-sm">
-                            <p className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-1">Rodas Bipadas</p>
-                            <p className="text-2xl sm:text-3xl font-black text-blue-700 dark:text-blue-300">{cargaStats.totalConferidos} <span className="text-xs text-blue-400 font-normal">lidas</span></p>
-                        </div>
-
-                        <div className="bg-emerald-50 dark:bg-emerald-950/30 p-4 rounded-2xl border border-emerald-100 dark:border-emerald-900/50 shadow-sm">
-                            <p className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-1">Itens Totalmente OK</p>
-                            <p className="text-2xl sm:text-3xl font-black text-emerald-700 dark:text-emerald-300">{cargaStats.okCount} <span className="text-xs text-emerald-400 font-normal">linhas</span></p>
-                        </div>
-
-                        <div className="bg-amber-50 dark:bg-amber-950/30 p-4 rounded-2xl border border-amber-100 dark:border-amber-900/50 shadow-sm">
-                            <p className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1">Divergências</p>
-                            <p className="text-2xl sm:text-3xl font-black text-amber-700 dark:text-amber-300">{cargaStats.divergentesCount} <span className="text-xs text-amber-400 font-normal">linhas</span></p>
-                        </div>
-                    </div>
-
-                    {/* BIPAGEM */}
-                    <section className="mb-6 flex flex-col sm:flex-row gap-3">
-                        <div className="flex-1 bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800">
-                            <h2 className="text-slate-500 dark:text-slate-400 font-bold text-xs uppercase tracking-wider mb-3 flex items-center gap-2">
-                                <Barcode className="w-4 h-4 text-blue-500" /> Bipar código de barras ou modelo da roda (Ex: M30 BD, BLACK DIAMOND, SURF)
-                            </h2>
-                            <ScannerInput
-                                ref={inputRef}
-                                value={inputValue}
-                                onChange={setInputValue}
-                                onSubmit={handleScan}
-                            />
-                        </div>
-
-                        <div className="flex sm:flex-col gap-3 shrink-0">
-                            <button
-                                onClick={() => setIsCameraOpen(true)}
-                                className="flex-1 h-14 sm:w-44 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-md active:scale-95"
-                            >
-                                <Camera className="w-5 h-5" />
-                                <span>Câmera</span>
-                            </button>
-                            <button
-                                onClick={() => setIsManualAddOpen(true)}
-                                className="flex-1 h-14 sm:w-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm active:scale-95"
-                            >
-                                <Search className="w-4 h-4" />
-                                <span>Busca Manual</span>
-                            </button>
-                        </div>
-                    </section>
-
-                    {/* FILTROS E BUSCA */}
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm mb-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-                        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-                            {(['todos', 'ok', 'divergentes', 'pendentes', 'erros'] as FilterStatus[]).map((tab) => (
-                                <button
-                                    key={tab}
-                                    onClick={() => setActiveFilter(tab)}
-                                    className={cn(
-                                        "px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5",
-                                        activeFilter === tab
-                                            ? tab === 'erros'
-                                                ? "bg-red-600 text-white shadow-md shadow-red-600/20"
-                                                : "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-sm"
-                                            : tab === 'erros' && unmatchedScans.length > 0
-                                                ? "bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 animate-pulse border border-red-300"
-                                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-                                    )}
-                                >
-                                    {tab === 'erros' && <AlertOctagon className="w-3.5 h-3.5" />}
-                                    {tab === 'todos' ? `Todos (${cargaItems.length})` :
-                                     tab === 'ok' ? `OK (${cargaStats.okCount})` :
-                                     tab === 'divergentes' ? `Incompletos (${cargaStats.divergentesCount})` :
-                                     tab === 'pendentes' ? `Não Bipados (${cargaStats.pendentesCount})` :
-                                     `Bipados c/ Erro (${unmatchedScans.reduce((acc, i) => acc + i.count, 0)})`}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className="relative w-full sm:w-72">
-                            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                type="text"
-                                placeholder="Buscar roda ou cliente..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 border-none"
-                            />
-                        </div>
-                    </div>
-
-                    {/* ALERTA SE HOUVER LEITURAS COM ERRO */}
-                    {unmatchedScans.length > 0 && activeFilter !== 'erros' && (
-                        <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-bold text-red-700 dark:text-red-400 shadow-sm">
-                            <div className="flex items-center gap-2">
-                                <AlertOctagon className="w-4 h-4 text-red-600 animate-bounce shrink-0" />
-                                <span>Atenção: Existem <strong>{unmatchedScans.reduce((a, b) => a + b.count, 0)} bipagens com erro / não previstas</strong> nesta conferência!</span>
-                            </div>
-                            <button
-                                onClick={() => setActiveFilter('erros')}
-                                className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-[11px] font-extrabold transition-all shrink-0 active:scale-95"
-                            >
-                                Ver Bipagens com Erro →
-                            </button>
-                        </div>
-                    )}
-
-                    {activeFilter === 'erros' ? (
-                        /* LISTA DE BIPAGENS COM ERRO OU NÃO PREVISTAS */
-                        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-red-200 dark:border-red-900/40 shadow-sm p-5 sm:p-6">
-                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-red-100 dark:border-red-900/30">
-                                <div>
-                                    <span className="px-3 py-1 bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-extrabold text-[10px] rounded-full uppercase tracking-wider mb-2 inline-flex items-center gap-1">
-                                        <AlertOctagon className="w-3 h-3 text-red-600" /> Histórico de Erros na Leitura
-                                    </span>
-                                    <h3 className="text-lg font-black text-slate-800 dark:text-slate-100">
-                                        Rodas Bipadas Não Previstas / Com Erro
-                                    </h3>
-                                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">
-                                        Estes códigos foram lidos pelo leitor ou câmera mas não bateram com a Carga CM ou o banco de estoque.
-                                    </p>
-                                </div>
-
-                                {unmatchedScans.length > 0 && (
-                                    <button
-                                        onClick={handleClearAllUnmatchedScans}
-                                        className="px-4 py-2 bg-red-100 dark:bg-red-950/50 hover:bg-red-200 text-red-700 dark:text-red-300 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Limpar Todos os Erros</span>
-                                    </button>
-                                )}
-                            </div>
-
-                            {unmatchedScans.length === 0 ? (
-                                <div className="py-12 text-center text-slate-400 text-xs font-bold flex flex-col items-center gap-2">
-                                    <CheckCircle2 className="w-10 h-10 text-emerald-500 opacity-60" />
-                                    <span>Nenhum erro de bipagem registrado! Todas as rodas lidas são válidas.</span>
-                                </div>
-                            ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    {unmatchedScans.map((err) => (
-                                        <div
-                                            key={err.id}
-                                            className="bg-red-50/50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-2xl p-4 flex flex-col justify-between gap-3 relative"
-                                        >
-                                            <div>
-                                                <div className="flex items-center justify-between gap-2 mb-1">
-                                                    <span className="font-mono font-black text-red-700 dark:text-red-400 text-sm flex items-center gap-1.5">
-                                                        <Barcode className="w-4 h-4 text-red-500" />
-                                                        {err.code}
-                                                    </span>
-                                                    <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black">
-                                                        {err.count}x lido
-                                                    </span>
-                                                </div>
-
-                                                <p className="text-slate-700 dark:text-slate-300 text-xs font-medium mt-1">
-                                                    🔴 <strong>Motivo:</strong> {err.reason}
-                                                </p>
-                                                <span className="text-[10px] text-slate-400 font-mono mt-1 block">
-                                                    Última leitura: {err.timestamp}
-                                                </span>
-                                            </div>
-
-                                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-red-100 dark:border-red-900/30">
-                                                <button
-                                                    onClick={() => {
-                                                        setLinkingTargetItem({
-                                                            id: `err_link_${Date.now()}`,
-                                                            codigo: err.code,
-                                                            descricao: err.code,
-                                                            cliente: 'Leitura Incorreta',
-                                                            qtdEsperada: 1,
-                                                            qtdConferida: 0,
-                                                            destino: 'CURITIBA P CM'
-                                                        });
-                                                        setStockSearchTerm(err.code);
-                                                        setIsLinkModalOpen(true);
-                                                    }}
-                                                    className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold rounded-xl flex items-center gap-1 transition-all"
-                                                >
-                                                    <LinkIcon className="w-3 h-3" />
-                                                    <span>Vincular Roda do Estoque</span>
-                                                </button>
-
-                                                <button
-                                                    onClick={() => handleRemoveUnmatchedScan(err.id)}
-                                                    title="Remover leitura da lista de erros"
-                                                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition-colors"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    ) : (
-                        /* TABELA DA CARGA CM */
-                    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-400 uppercase tracking-wider font-black border-b border-slate-200 dark:border-slate-800">
-                                    <tr>
-                                        <th className="p-4">Item / Roda</th>
-                                        <th className="p-4">Cliente / Destino (Obs)</th>
-                                        <th className="p-4 text-center">Qtd Doc CM</th>
-                                        <th className="p-4 text-center">Bipado (Conferido)</th>
-                                        <th className="p-4 text-center">Status Carga</th>
-                                        <th className="p-4 text-right">Ação</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                                    {filteredCargaList.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={6} className="p-8 text-center text-slate-400 font-bold">
-                                                Nenhum item encontrado nesta visualização.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        filteredCargaList.map((item) => {
-                                            const isOk = item.qtdConferida === item.qtdEsperada && item.qtdEsperada > 0;
-                                            const isSobra = item.qtdConferida > item.qtdEsperada;
-                                            const isFalta = item.qtdConferida < item.qtdEsperada && item.qtdConferida > 0;
-
-                                            // Buscar item correspondente no estoque com checagem de ARO (20 vs 17), MODELO e ACABAMENTO
-                                            const stockMatch = findStockMatchForItem(item.descricao, item.codigo, stock, codeMappings);
-                                            
-                                            // Verificar se este item possui vínculo manual salvo no histórico
-                                            const hasManualLink = hasManualLinkCheck(item.descricao, codeMappings);
-
-                                            return (
-                                                <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-850 transition-colors">
-                                                    <td className="p-4">
-                                                        <div className="font-black text-slate-800 dark:text-slate-100 text-sm">
-                                                            {item.descricao}
-                                                        </div>
-
-                                                        {/* EXIBIÇÃO DO CÓDIGO DA RODA BD + BOTAO DE VINCULAR */}
-                                                        <div className="text-slate-400 font-mono text-[11px] flex flex-wrap items-center gap-2 mt-1">
-                                                            {stockMatch ? (
-                                                                <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 rounded-md border border-blue-200/60 dark:border-blue-800/60">
-                                                                    <Barcode className="w-3.5 h-3.5 text-blue-500" />
-                                                                    <span>Cód. BD: <strong>{stockMatch.codigo}</strong></span>
-                                                                    {hasManualLink ? (
-                                                                        <button 
-                                                                            onClick={() => handleRemoveLink(item)}
-                                                                            title="Vínculo personalizado ativo (clique para desvincular)"
-                                                                            className="ml-1 p-0.5 text-blue-600 hover:text-red-500 transition-colors"
-                                                                        >
-                                                                            <BookmarkCheck className="w-3.5 h-3.5 text-emerald-500" />
-                                                                        </button>
-                                                                    ) : (
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                setLinkingTargetItem(item);
-                                                                                setStockSearchTerm(stockMatch.codigo || item.codigo);
-                                                                                setIsLinkModalOpen(true);
-                                                                            }}
-                                                                            title="Alterar roda vinculada do banco de dados"
-                                                                            className="ml-1 text-slate-400 hover:text-blue-600 transition-colors"
-                                                                        >
-                                                                            <Edit3 className="w-3 h-3" />
-                                                                        </button>
-                                                                    )}
-                                                                </span>
-                                                            ) : (
-                                                                /* BOTÃO VINCULAR CÓDIGO SE NÃO ENCONTRAR MATCH AUTOMÁTICO */
-                                                                <button
-                                                                    onClick={() => {
-                                                                        setLinkingTargetItem(item);
-                                                                        setStockSearchTerm(item.codigo);
-                                                                        setIsLinkModalOpen(true);
-                                                                    }}
-                                                                    className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 px-2.5 py-0.5 rounded-md border border-amber-200 dark:border-amber-800 font-bold transition-all text-[10px]"
-                                                                    title="Vincular a um código do banco de dados (salva para sempre no histórico)"
-                                                                >
-                                                                    <LinkIcon className="w-3 h-3 text-amber-600" />
-                                                                    <span>+ Vincular Código de Estoque</span>
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-4">
-                                                        <span className="px-3 py-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-xl font-bold border border-blue-200/50 dark:border-blue-800/50 flex items-center gap-1.5 w-fit">
-                                                            <UserCheck className="w-3.5 h-3.5 text-blue-500" />
-                                                            {item.cliente}
-                                                        </span>
-                                                    </td>
-                                                    <td className="p-4 text-center font-black text-sm text-slate-600 dark:text-slate-400">
-                                                        {item.qtdEsperada}
-                                                    </td>
-                                                    <td className="p-4 text-center">
-                                                        <div className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    e.stopPropagation();
-                                                                    updateCargaItemQty(item.id, item.qtdConferida - 1);
-                                                                }}
-                                                                disabled={item.qtdConferida === 0}
-                                                                className="w-7 h-7 flex items-center justify-center bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg shadow-sm hover:bg-slate-200 disabled:opacity-30"
-                                                            >
-                                                                <Minus className="w-3.5 h-3.5" />
-                                                            </button>
-                                                            <span className={cn(
-                                                                "w-8 text-center font-black text-sm",
-                                                                item.qtdConferida > 0 ? "text-blue-600 dark:text-blue-400" : "text-slate-400"
-                                                            )}>
-                                                                {item.qtdConferida}
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    e.stopPropagation();
-                                                                    updateCargaItemQty(item.id, item.qtdConferida + 1);
-                                                                }}
-                                                                className="w-7 h-7 flex items-center justify-center bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg shadow-sm hover:bg-slate-200"
-                                                            >
-                                                                <Plus className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-4 text-center">
-                                                        {isOk && (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-full font-extrabold text-[11px]">
-                                                                <Check className="w-3.5 h-3.5" /> OK (Completo)
-                                                            </span>
-                                                        )}
-                                                        {isSobra && (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-full font-extrabold text-[11px]">
-                                                                <AlertTriangle className="w-3.5 h-3.5" /> +{item.qtdConferida - item.qtdEsperada} Excedente
-                                                            </span>
-                                                        )}
-                                                        {isFalta && (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800 rounded-full font-extrabold text-[11px]">
-                                                                <AlertTriangle className="w-3.5 h-3.5" /> Faltam {item.qtdEsperada - item.qtdConferida}
-                                                            </span>
-                                                        )}
-                                                        {item.qtdConferida === 0 && (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-full font-bold text-[11px]">
-                                                                Não Bipado
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td className="p-4 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.preventDefault();
-                                                                e.stopPropagation();
-                                                                deleteCargaItemRow(item.id);
-                                                            }}
-                                                            className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                                            title="Excluir linha da lista"
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    )}
-                    </>
-                    )}
-                </main>
-
-                {/* MODAL DE PRÉVIA E CONFERÊNCIA DA IMPORTAÇÃO (CONFIRMAÇÃO ANTES DE GERAR A TABELA) */}
-                <AnimatePresence>
-                    {isPreviewModalOpen && (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-md">
-                            <motion.div
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-4xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 relative flex flex-col max-h-[90vh]"
-                            >
-                                <button
-                                    onClick={() => setIsPreviewModalOpen(false)}
-                                    className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                >
-                                    <X className="w-5 h-5" />
-                                </button>
-
-                                <div className="mb-4 pr-8">
-                                    <div className="flex items-center gap-2">
-                                        <span className="px-3 py-1 bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-extrabold text-[10px] rounded-full uppercase tracking-wider">
-                                            Passo 2 de 2 • Conferência Prévia
-                                        </span>
-                                    </div>
-                                    <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 mt-1 flex items-center gap-2">
-                                        <ListCheck className="w-7 h-7 text-blue-600" />
-                                        Mapeamento dos Itens do Documento
-                                    </h2>
-                                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 font-medium">
-                                        Revise abaixo o texto lido no Word/Documento e altere a roda do sistema correspondente se necessário antes de gerar a carga.
-                                    </p>
-                                </div>
-
-                                {/* TABELA DE PRÉVIA */}
-                                <div className="overflow-y-auto flex-1 border border-slate-200 dark:border-slate-800 rounded-2xl mb-4 bg-slate-50/50 dark:bg-slate-950/40">
-                                    <table className="w-full text-left text-xs">
-                                        <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-500 uppercase tracking-wider font-black border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10">
-                                            <tr>
-                                                <th className="p-3">Texto no Documento (Word)</th>
-                                                <th className="p-3 text-center">Qtd Doc</th>
-                                                <th className="p-3">Roda no Estoque BD (Sistema)</th>
-                                                <th className="p-3 text-right">Ação</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800 font-medium">
-                                            {importPreviewItems.length === 0 ? (
-                                                <tr>
-                                                    <td colSpan={4} className="p-8 text-center text-slate-400 font-bold">
-                                                        Nenhum item na prévia. Adicione uma roda abaixo.
-                                                    </td>
-                                                </tr>
-                                            ) : (
-                                                importPreviewItems.map((item) => (
-                                                    <tr key={item.id} className="hover:bg-slate-100/50 dark:hover:bg-slate-850 transition-colors">
-                                                        <td className="p-3 max-w-[220px] sm:max-w-[280px]">
-                                                            <div className="font-bold text-slate-800 dark:text-slate-100 text-xs">
-                                                                {item.rawDesc}
-                                                            </div>
-                                                            <div className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
-                                                                Obs: {item.cliente}
-                                                            </div>
-                                                        </td>
-                                                        <td className="p-3 text-center">
-                                                            <input
-                                                                type="number"
-                                                                min={1}
-                                                                value={item.qtdEsperada}
-                                                                onChange={(e) => handleUpdatePreviewQty(item.id, parseInt(e.target.value) || 1)}
-                                                                className="w-14 text-center px-2 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-black text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500"
-                                                            />
-                                                        </td>
-                                                        <td className="p-3">
-                                                            {stockSelectorRowId === item.id ? (
-                                                                /* SELECTOR EMBUTIDO NA LINHA DA TABELA */
-                                                                <div className="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-blue-500 shadow-lg space-y-2">
-                                                                    <div className="flex items-center justify-between gap-2">
-                                                                        <span className="font-bold text-[11px] text-slate-700 dark:text-slate-200">Selecionar Roda do Banco:</span>
-                                                                        <button
-                                                                            onClick={() => setStockSelectorRowId(null)}
-                                                                            className="text-slate-400 hover:text-slate-600"
-                                                                        >
-                                                                            <X className="w-4 h-4" />
-                                                                        </button>
-                                                                    </div>
-                                                                    <input
-                                                                        type="text"
-                                                                        autoFocus
-                                                                        placeholder="Buscar por código ou descrição no BD..."
-                                                                        value={previewSearchTerm}
-                                                                        onChange={(e) => setPreviewSearchTerm(e.target.value)}
-                                                                        className="w-full px-3 py-1.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100"
-                                                                    />
-                                                                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                                                                        <button
-                                                                            onClick={() => handleSelectStockForPreviewRow(item.id, null)}
-                                                                            className="w-full text-left p-2 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold text-slate-400"
-                                                                        >
-                                                                            Sem código no BD (Manter texto original)
-                                                                        </button>
-                                                                        {filteredStockForPreview.map(st => (
-                                                                            <button
-                                                                                key={st.id || st.codigo}
-                                                                                onClick={() => handleSelectStockForPreviewRow(item.id, st)}
-                                                                                className="w-full text-left p-2 hover:bg-blue-50 dark:hover:bg-blue-950/50 font-medium text-slate-800 dark:text-slate-200 flex flex-col"
-                                                                            >
-                                                                                <span className="font-bold text-blue-600 dark:text-blue-400">{st.descricao}</span>
-                                                                                <span className="text-[10px] font-mono text-slate-400">Cód: {st.codigo}</span>
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-                                                                </div>
-                                                            ) : (
-                                                                item.selectedStock ? (
-                                                                    <div className="flex items-start justify-between gap-2">
-                                                                        <div className="space-y-1">
-                                                                            <div className="font-extrabold text-slate-800 dark:text-slate-100 text-xs leading-snug">
-                                                                                {item.selectedStock.descricao}
-                                                                            </div>
-                                                                            <div className="flex items-center gap-1.5">
-                                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold rounded-lg border border-emerald-200/80 dark:border-emerald-800/80 text-[11px] font-mono">
-                                                                                    <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                                                                    <span>{item.selectedStock.codigo}</span>
-                                                                                </span>
-                                                                            </div>
-                                                                        </div>
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                setStockSelectorRowId(item.id);
-                                                                                setPreviewSearchTerm(item.selectedStock?.codigo || '');
-                                                                            }}
-                                                                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0"
-                                                                            title="Alterar roda vinculada do banco de dados"
-                                                                        >
-                                                                            <Edit3 className="w-4 h-4" />
-                                                                        </button>
-                                                                    </div>
-                                                                ) : (
-                                                                    <button
-                                                                        onClick={() => {
-                                                                            setStockSelectorRowId(item.id);
-                                                                            setPreviewSearchTerm(extractModelCode(item.rawDesc));
-                                                                        }}
-                                                                        className="px-3 py-1 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-bold rounded-xl border border-amber-200 dark:border-amber-800 text-xs flex items-center gap-1 transition-all"
-                                                                    >
-                                                                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                                                                        <span>Selecionar Roda do Banco...</span>
-                                                                    </button>
-                                                                )
-                                                            )}
-                                                        </td>
-                                                        <td className="p-3 text-right">
-                                                            <button
-                                                                onClick={() => handleRemovePreviewRow(item.id)}
-                                                                className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                                                title="Remover linha"
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-
-                                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                                    <button
-                                        onClick={handleAddBlankPreviewRow}
-                                        className="w-full sm:w-auto px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-bold rounded-2xl text-xs flex items-center justify-center gap-1.5 transition-all"
-                                    >
-                                        <PlusCircle className="w-4 h-4 text-blue-600" />
-                                        <span>+ Adicionar Roda Manual</span>
-                                    </button>
-
-                                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                                        <button
-                                            onClick={() => setIsPreviewModalOpen(false)}
-                                            className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold rounded-2xl text-xs"
-                                        >
-                                            Cancelar
-                                        </button>
-                                        <button
-                                            onClick={handleConfirmImportPreview}
-                                            className="flex-1 sm:flex-none px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-2xl text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-95"
-                                        >
-                                            <Check className="w-4 h-4" />
-                                            <span>✓ Confirmar e Iniciar Carga</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        </div>
-                    )}
-                </AnimatePresence>
-
-                {/* MODAL PARA VINCULAR CÓDIGO AO ESTOQUE (SALVA HISTÓRICO PERMANENTE) */}
-                <AnimatePresence>
-                    {isLinkModalOpen && linkingTargetItem && (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-                            <motion.div
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 relative flex flex-col max-h-[85vh]"
-                            >
-                                <button
-                                    onClick={() => {
-                                        setIsLinkModalOpen(false);
-                                        setLinkingTargetItem(null);
-                                    }}
-                                    className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                >
-                                    <X className="w-5 h-5" />
-                                </button>
-
-                                <div className="mb-4">
-                                    <span className="px-3 py-1 bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-extrabold text-[10px] rounded-full uppercase tracking-wider mb-2 inline-block">
-                                        Histórico de Vincular Código
-                                    </span>
-                                    <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                        <LinkIcon className="w-6 h-6 text-amber-600" /> Vincular Código de Estoque
-                                    </h2>
-                                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 font-medium">
-                                        Selecione qual item do estoque corresponde a: <strong className="text-slate-800 dark:text-slate-100 font-bold">{linkingTargetItem.descricao}</strong>
-                                    </p>
-                                </div>
-
-                                {/* PESQUISA DE ESTOQUE */}
-                                <div className="relative mb-3">
-                                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                    <input
-                                        type="text"
-                                        placeholder="Buscar por nome, modelo ou código no estoque..."
-                                        value={stockSearchTerm}
-                                        onChange={(e) => setStockSearchTerm(e.target.value)}
-                                        className="w-full pl-9 pr-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 border-none"
-                                    />
-                                </div>
-
-                                {/* LISTA DE RESULTADOS DO ESTOQUE */}
-                                <div className="overflow-y-auto flex-1 divide-y divide-slate-100 dark:divide-slate-800 pr-1 my-2">
-                                    {filteredStockForLink.length === 0 ? (
-                                        <div className="py-8 text-center text-slate-400 text-xs font-bold">
-                                            Nenhum item de estoque encontrado para esta busca.
-                                        </div>
-                                    ) : (
-                                        filteredStockForLink.map((s) => (
-                                            <button
-                                                key={s.id || s.codigo}
-                                                onClick={() => handleSaveCodeLink(s)}
-                                                className="w-full p-3 text-left hover:bg-amber-50/60 dark:hover:bg-amber-950/30 rounded-2xl transition-all flex items-center justify-between group"
-                                            >
-                                                <div>
-                                                    <p className="font-bold text-slate-800 dark:text-slate-100 text-xs group-hover:text-amber-600 dark:group-hover:text-amber-400">
-                                                        {s.descricao}
-                                                    </p>
-                                                    <p className="text-[11px] font-mono text-slate-400 mt-0.5">
-                                                        Cód: <strong className="text-slate-600 dark:text-slate-300">{s.codigo}</strong> • Local: {s.local}
-                                                    </p>
-                                                </div>
-                                                <span className="px-3 py-1 bg-slate-100 dark:bg-slate-800 group-hover:bg-amber-600 text-slate-600 dark:text-slate-300 group-hover:text-white font-bold text-xs rounded-xl transition-all">
-                                                    Vincular
-                                                </span>
-                                            </button>
-                                        ))
-                                    )}
-                                </div>
-
-                                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
-                                    <p className="text-[11px] text-slate-400 font-medium flex items-center justify-center gap-1">
-                                        <History className="w-3.5 h-3.5 text-amber-500" />
-                                        Esta vinculação ficará salva para sempre. Nas próximas leituras o sistema lembrará automaticamente!
-                                    </p>
-                                </div>
-                            </motion.div>
-                        </div>
-                    )}
-                </AnimatePresence>
-
-                {/* MODAL ADICIONAR ITEM MANUAL À CARGA */}
-                <AnimatePresence>
-                    {isAddLineModalOpen && (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-                            <motion.div
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-800 relative"
-                            >
-                                <button
-                                    onClick={() => setIsAddLineModalOpen(false)}
-                                    className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                >
-                                    <X className="w-5 h-5" />
-                                </button>
-
-                                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 mb-1 flex items-center gap-2">
-                                    <PlusCircle className="w-6 h-6 text-blue-600" /> Adicionar Roda à Lista
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-xs mb-6 font-medium">
-                                    Insira manualmente uma roda esperada na Carga CM
-                                </p>
-
-                                <form onSubmit={handleAddManualItemToCarga} className="space-y-4">
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                            Roda / Descrição
-                                        </label>
-                                        <input
-                                            type="text"
-                                            required
-                                            placeholder="Ex: M30 20X8 5x112 BD"
-                                            value={newItemDesc}
-                                            onChange={(e) => setNewItemDesc(e.target.value)}
-                                            className="w-full px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                            Cliente / Observação (Ex: ULTRA REBOQUES)
-                                        </label>
-                                        <input
-                                            type="text"
-                                            placeholder="Ex: GP RODAS, ESTOQUE, RODOLFO..."
-                                            value={newItemCliente}
-                                            onChange={(e) => setNewItemCliente(e.target.value)}
-                                            className="w-full px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                            Quantidade Esperada
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min={1}
-                                            value={newItemQtd}
-                                            onChange={(e) => setNewItemQtd(parseInt(e.target.value) || 1)}
-                                            className="w-full px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
-                                        />
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-xs transition-all shadow-md shadow-blue-600/20 active:scale-95 mt-2"
-                                    >
-                                        Adicionar à Lista da Carga
-                                    </button>
-                                </form>
-                            </motion.div>
-                        </div>
-                    )}
-                </AnimatePresence>
-
-                {/* MODAL DE IMPORTAÇÃO / COLAR TEXTO DA CARGA */}
-                <AnimatePresence>
-                    {isImportModalOpen && (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-                            <motion.div
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 relative"
-                            >
-                                <button
-                                    onClick={() => setIsImportModalOpen(false)}
-                                    className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                >
-                                    <X className="w-5 h-5" />
-                                </button>
-
-                                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 mb-1 flex items-center gap-2">
-                                    <Upload className="w-6 h-6 text-blue-600" /> Nova Carga CM - Importar Lista
-                                </h2>
-                                <p className="text-slate-500 dark:text-slate-400 text-xs mb-6 font-medium">
-                                    Escolha a melhor forma para carregar a nova lista "Curitiba p CM"
-                                </p>
-
-                                <div className="space-y-6">
-                                    {/* OPÇÃO A: UPLOAD ARQUIVO */}
-                                    <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700">
-                                        <h3 className="font-bold text-slate-700 dark:text-slate-200 text-sm mb-2 flex items-center gap-2">
-                                            <FileCode className="w-4 h-4 text-blue-500" /> Enviar Arquivo (.docx, .xlsx, .csv)
-                                        </h3>
-                                        <input
-                                            type="file"
-                                            ref={fileInputRef}
-                                            onChange={handleFileUpload}
-                                            accept=".docx, .xlsx, .xls, .csv, .txt"
-                                            className="hidden"
-                                        />
-                                        <button
-                                            onClick={() => fileInputRef.current?.click()}
-                                            className="w-full py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-blue-500 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                                        >
-                                            <Upload className="w-4 h-4 text-blue-500" />
-                                            <span>Selecionar Arquivo no Computador / Celular</span>
-                                        </button>
-                                    </div>
-
-                                    {/* OPÇÃO B: COLAR TEXTO */}
-                                    <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700">
-                                        <h3 className="font-bold text-slate-700 dark:text-slate-200 text-sm mb-2 flex items-center gap-2">
-                                            <Copy className="w-4 h-4 text-indigo-500" /> Colar Texto da Lista
-                                        </h3>
-                                        <textarea
-                                            rows={4}
-                                            value={pasteText}
-                                            onChange={(e) => setPasteText(e.target.value)}
-                                            placeholder="Cole aqui o texto da lista (ex: 13 M30 20X8 5x112 BD (2 ULTRA REB...))"
-                                            className="w-full p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200 mb-3"
-                                        />
-                                        <button
-                                            onClick={handlePasteImport}
-                                            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-all shadow-sm"
-                                        >
-                                            Processar Texto Colado
-                                        </button>
-                                    </div>
-
-                                    {/* OPÇÃO C: CARREGAR AMOSTRA DE EXEMPLO */}
-                                    <div className="p-4 bg-blue-50 dark:bg-blue-950/40 rounded-2xl border border-blue-100 dark:border-blue-900/50 flex items-center justify-between">
-                                        <div>
-                                            <h4 className="font-bold text-blue-900 dark:text-blue-200 text-xs flex items-center gap-1.5">
-                                                <Sparkles className="w-4 h-4 text-blue-600" /> Lista de Exemplo "CAMINHAO DO DIA 20-08"
-                                            </h4>
-                                            <p className="text-[11px] text-blue-700 dark:text-blue-300 mt-0.5">
-                                                Carrega as 12 rodas do exemplo (M30, SURF, M37, M6, M02, R87...)
-                                            </p>
-                                        </div>
-                                        <button
-                                            onClick={handleLoadSample}
-                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-sm"
-                                        >
-                                            Carregar Exemplo
-                                        </button>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        </div>
-                    )}
-                </AnimatePresence>
-
-                <ManualAddModal
-                    isOpen={isManualAddOpen}
-                    onClose={() => setIsManualAddOpen(false)}
-                    stock={stock}
-                    onAdd={(codigo, qty) => addCargaCount(codigo, qty || 1)}
-                />
-
-                <CameraScannerModal
-                    isOpen={isCameraOpen}
-                    onClose={() => setIsCameraOpen(false)}
-                    onScan={(codigo) => addCargaCount(codigo, 1)}
-                />
-
-                {/* Modal de Exportação Profissional (PDF e Excel) */}
-                <ConferenceExportModal
-                    isOpen={isExportModalOpen}
-                    onClose={() => setIsExportModalOpen(false)}
-                    cargaDocName={cargaDocName}
-                    cargaItems={cargaItems}
-                    stock={stock}
-                    codeMappings={codeMappings}
-                    unmatchedScans={unmatchedScans}
-                />
+            <div key={`${ultima.id}-${linha?.qtdConferida ?? doEstoque?.qtdConferida}`} className="mk-last mk-red mk-ult" role="status">
+                <Stripes />
+                <Foto item={roda} />
+                <div>
+                    <small>Última bipada</small>
+                    <h2>{nome}</h2>
+                    <small>{linha ? linha.cliente : `Local ${doEstoque?.local || '---'}`}</small>
+                </div>
+                <div className="mk-n"><strong>{linha?.qtdConferida ?? doEstoque?.qtdConferida}</strong><small>de {linha?.qtdEsperada ?? doEstoque?.qtdSistema}</small></div>
             </div>
         );
-    }
+    };
 
-    // -------------------------------------------------------------
-    // TELA OPÇÃO 2: CONFERÊNCIA DE ESTOQUE
-    // -------------------------------------------------------------
-    return (
-        <div className={cn(
-            "min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors pb-24",
-            scanError && "bg-red-500/20 dark:bg-red-900/40"
-        )}>
-            {scanError && (
-                <div className="fixed inset-0 z-50 pointer-events-none border-8 border-red-500/50 animate-pulse" />
-            )}
-            <Toaster position="top-center" />
+    const botaoVincular = (item: CargaItem) => stock.length > 0 && (
+        <button type="button" className="mk-tag mk-amb" onClick={() => vincular(item, item.codigo)}><LinkIcon size={17} />Vincular à roda do estoque</button>
+    );
+    const maisDaLinha = (item: CargaItem) => (
+        <button type="button" className="mk-more" onClick={() => setItemAberto(item.id)} aria-label={`Opções de ${item.descricao}`}><MoreVertical size={21} /></button>
+    );
+    const limparLinha = (item: { codigo: string; descricao: string; qtdConferida: number }) => item.qtdConferida > 0 && (
+        <button type="button" className="mk-more" onClick={() => limparCodigo(item.codigo)} aria-label={`Limpar os bipes de ${item.descricao}`}><Trash2 size={20} /></button>
+    );
+    const semLinhas = <div className="mk-empty"><span><SearchX size={44} /></span><h2>Nenhuma roda aqui</h2><p>Mude o filtro ou a busca.</p></div>;
 
-            {/* Top Bar Header */}
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 shadow-sm">
-                <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={() => setSubMode('menu')}
-                            className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-bold flex items-center gap-2 active:scale-95"
-                        >
-                            <ArrowLeft className="w-5 h-5" />
-                            <span className="hidden sm:inline">Opções</span>
-                        </button>
+    const listaCarga = () => {
+        if (cargaItems.length === 0) return (
+            <div className="mk-empty"><span><Truck size={44} /></span><h2>Nenhuma carga</h2><p>Importe a lista da CM para começar a conferir.</p>
+                <button type="button" className="mk-go" onClick={() => setIsImportModalOpen(true)}><Upload size={21} />Importar lista</button></div>
+        );
+        if (filteredCargaList.length === 0) return semLinhas;
+        const linhas = filteredCargaList.slice(0, limite).map(item => ({ item, roda: casar(item) }));
+        if (tabela) return (
+            <table className="mk-tb mk-tbc">
+                <thead><tr><th>Roda</th><th>Cliente</th><th>Na lista</th><th>Bipado</th><th>Situação</th><th><span className="mk-sr">Opções</span></th></tr></thead>
+                <tbody>{linhas.map(({ item, roda }) => (
+                    <tr key={item.id}>
+                        <td><div><Foto item={roda} /><div className="mk-rd"><b>{item.descricao}</b>{roda ? <span className="mk-cod">{roda.codigo}</span> : botaoVincular(item)}</div></div></td>
+                        <td className="mk-word">{item.cliente}</td>
+                        <td className="mk-big">{item.qtdEsperada}</td>
+                        <td><Passos valor={item.qtdConferida} nome={item.descricao} onMuda={d => updateCargaItemQty(item.id, item.qtdConferida + d)} onAbrir={() => setItemAberto(item.id)} /></td>
+                        <td className="mk-word"><Situacao bipado={item.qtdConferida} certo={item.qtdEsperada} /></td>
+                        <td>{maisDaLinha(item)}</td>
+                    </tr>
+                ))}</tbody>
+            </table>
+        );
+        return (
+            <ul className="mk-li mk-cnt">{linhas.map(({ item, roda }) => (
+                <li key={item.id}>
+                    <Foto item={roda} />
+                    <div className="mk-rd">
+                        <div className="mk-rowhd mk-rh"><div><b>{item.descricao}</b>{roda && <span className="mk-cod">{roda.codigo}</span>}</div>{maisDaLinha(item)}</div>
+                        {!roda && botaoVincular(item)}
+                        <p><span><User size={15} />{item.cliente}</span></p>
                         <div>
-                            <h1 className="text-lg sm:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                <Boxes className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-                                Conferência de Estoque
-                            </h1>
+                            <p><strong>{item.qtdConferida} de {item.qtdEsperada}</strong><Situacao bipado={item.qtdConferida} certo={item.qtdEsperada} /></p>
+                            <Passos valor={item.qtdConferida} nome={item.descricao} onMuda={d => updateCargaItemQty(item.id, item.qtdConferida + d)} onAbrir={() => setItemAberto(item.id)} />
                         </div>
                     </div>
+                </li>
+            ))}</ul>
+        );
+    };
 
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => {
-                                if (window.confirm('Zerar conferência de estoque?')) {
-                                    setScannedMap({});
-                                    localStorage.removeItem('@MK_CONFERENCE_READINGS');
-                                    toast.success('Conferência zerada');
-                                }
-                            }}
-                            disabled={Object.keys(scannedMap).length === 0}
-                            className="p-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-colors border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                            title="Zerar Conferência"
-                        >
-                            <RotateCcw className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={handleExportEstoqueExcel}
-                            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl flex items-center gap-2 transition-all shadow-md shadow-emerald-600/20 active:scale-95"
-                        >
-                            <FileSpreadsheet className="w-4 h-4" />
-                            <span className="hidden sm:inline">Exportar Relatório</span>
-                        </button>
+    const listaEstoque = () => {
+        if (stock.length === 0 && baixando) return <div role="status" aria-label="Baixando o estoque">{[0, 1, 2, 3].map(i => <div key={i} className="mk-skel" style={{ height: 112 }} />)}</div>;
+        if (filteredEstoqueList.length === 0) return semLinhas;
+        const linhas = filteredEstoqueList.slice(0, limite);
+        if (tabela) return (
+            <table className="mk-tb mk-tbc">
+                <thead><tr><th>Roda</th><th>Local</th><th>No sistema</th><th>Bipado</th><th>Situação</th><th><span className="mk-sr">Limpar</span></th></tr></thead>
+                <tbody>{linhas.map(item => (
+                    <tr key={item.codigo}>
+                        <td><div><Thumb descricao={item.descricao} codigo={item.codigo} /><div className="mk-rd"><b>{item.descricao}</b><span className="mk-cod">{item.codigo}</span></div></div></td>
+                        <td className="mk-word">{item.local}</td>
+                        <td className="mk-big">{item.qtdSistema}</td>
+                        <td><Passos valor={item.qtdConferida} nome={item.descricao} onMuda={d => updateEstoqueQty(item.codigo, d)} /></td>
+                        <td className="mk-word"><Situacao bipado={item.qtdConferida} certo={item.qtdSistema} /></td>
+                        <td>{limparLinha(item)}</td>
+                    </tr>
+                ))}</tbody>
+            </table>
+        );
+        return (
+            <ul className="mk-li mk-cnt">{linhas.map(item => (
+                <li key={item.codigo}>
+                    <Thumb descricao={item.descricao} codigo={item.codigo} />
+                    <div className="mk-rd">
+                        <div className="mk-rowhd mk-rh"><div><b>{item.descricao}</b><span className="mk-cod">{item.codigo}</span></div>{limparLinha(item)}</div>
+                        <p><span><MapPin size={15} className="mk-pin" />{item.local}</span></p>
+                        <div>
+                            <p><strong>{item.qtdConferida} de {item.qtdSistema}</strong><Situacao bipado={item.qtdConferida} certo={item.qtdSistema} /></p>
+                            <Passos valor={item.qtdConferida} nome={item.descricao} onMuda={d => updateEstoqueQty(item.codigo, d)} />
+                        </div>
+                    </div>
+                </li>
+            ))}</ul>
+        );
+    };
+
+    const listaErros = () => unmatchedScans.length === 0 ? (
+        <div className="mk-empty"><span><CheckCircle2 size={44} /></span><h2>Nenhum bipe com erro</h2><p>Tudo o que foi bipado bateu com a lista.</p></div>
+    ) : (
+        <>
+            <div className="mk-errh"><h2>Bipes com erro</h2><button type="button" onClick={handleClearAllUnmatchedScans}>Limpar todos</button></div>
+            <ul className="mk-li mk-cnt">{unmatchedScans.map(err => {
+                const roda = findStockMatchForItem(err.code, err.code, stock, codeMappings);
+                return (
+                    <li key={err.id}>
+                        {roda ? <Foto item={roda} /> : <span className="mk-th mk-noimg"><CircleHelp size={28} /></span>}
+                        <div className="mk-rd">
+                            <div className="mk-rowhd mk-rh">
+                                <div><b>{roda?.descricao ?? 'Código desconhecido'}</b><span className="mk-cod">{err.code}</span></div>
+                                <button type="button" className="mk-more" onClick={() => handleRemoveUnmatchedScan(err.id)} aria-label={`Tirar ${err.code} da lista de erros`}><Trash2 size={20} /></button>
+                            </div>
+                            <p><span className="mk-warn"><AlertTriangle size={16} />{motivo(err.reason)}</span></p>
+                            <p><span><strong>{err.count}x</strong> lida</span><span>Última às {err.timestamp}</span></p>
+                            <button type="button" className="mk-tag" onClick={() => vincularLido(err.code)}><LinkIcon size={17} />Vincular à roda certa</button>
+                        </div>
+                    </li>
+                );
+            })}</ul>
+        </>
+    );
+
+    const aberto = itemAberto ? cargaItems.find(i => i.id === itemAberto) : undefined;
+    const semVinculo = importPreviewItems.filter(i => !i.selectedStock).length;
+    const linhaEscolhendo = stockSelectorRowId ? importPreviewItems.find(i => i.id === stockSelectorRowId) : undefined;
+    const escolherNaPrevia = (item: ImportPreviewItem) => { setStockSelectorRowId(item.id); setPreviewSearchTerm(item.selectedStock?.codigo || extractModelCode(item.rawDesc)); };
+    const opcaoMais = (Icon: LucideIcon, nome: string, dica: string, acao: () => void, cor?: boolean, disabled = false) => (
+        <li><button type="button" className={cn('mk-opt', cor && 'mk-optd')} disabled={disabled} onClick={() => { setMaisAberto(false); acao(); }}>
+            <span><Icon size={22} /></span><div><b>{nome}</b><small>{dica}</small></div>{!cor && <ChevronRight size={21} />}
+        </button></li>
+    );
+    const resultados = (itens: StockItem[], escolher: (s: StockItem) => void) => itens.length === 0
+        ? <p className="mk-hint">Nenhuma roda encontrada.</p>
+        : <ul className="mk-li">{itens.map(s => (
+            <li key={s.codigo}><button type="button" className="mk-pickrow" onClick={() => escolher(s)}>
+                <Thumb descricao={s.descricao} codigo={s.codigo} />
+                <div className="mk-rd"><b>{s.descricao}</b><span className="mk-cod">{s.codigo}</span><p><span><MapPin size={15} className="mk-pin" />{s.local}</span></p></div>
+                <ChevronRight size={21} />
+            </button></li>
+        ))}</ul>;
+    const campoBusca = (valor: string, mudar: (v: string) => void, dica: string, foco = false) => (
+        <label className="mk-in mk-filter">
+            <Search size={21} /><span className="mk-sr">{dica}</span>
+            <input type="text" value={valor} onChange={e => mudar(e.target.value)} placeholder={dica} autoComplete="off" spellCheck={false} autoFocus={foco} />
+            {valor && <button type="button" onClick={() => mudar('')} aria-label="Limpar a busca"><X size={20} /></button>}
+        </label>
+    );
+
+    return (
+        <AppShell active="conference" onNavigate={onNavigate} nav={nav} onOverlay={setMenuAberto}>
+            {scanError && <div className="mk-flash" />}
+            <Avisos />
+
+            <div className="mk-top mk-many">
+                <button type="button" className="mk-back" onClick={onBackToMenu} aria-label="Voltar ao Início"><ArrowLeft size={26} /></button>
+                <div className="mk-ttl"><h1>Conferência</h1><p>{naCarga ? cargaDocName : 'Compara o que você bipou com o sistema'}</p></div>
+                {topo('Câmera', Camera, () => setIsCameraOpen(true))}
+                {topo('Buscar', Search, () => setIsManualAddOpen(true))}
+                {naCarga ? topo('Importar lista', Upload, () => setIsImportModalOpen(true)) : topo('Zerar', RotateCcw, zerarEstoque, estoqueVazio)}
+                {topo('Exportar', Share2, naCarga ? handleExportClick : handleExportEstoqueExcel, naCarga && cargaItems.length === 0)}
+                {naCarga && <button type="button" className="mk-ic" onClick={() => setMaisAberto(true)} aria-label="Mais opções da carga"><MoreVertical size={22} /></button>}
+            </div>
+
+            <div className="mk-cab">
+                <div>
+                    <div className="mk-tabs mk-tab2" role="tablist">
+                        <button type="button" role="tab" aria-selected={naCarga} className={cn(naCarga && 'mk-sel')} onClick={() => trocarModo('carga-cm')}><Truck size={19} />Carga CM</button>
+                        <button type="button" role="tab" aria-selected={!naCarga} className={cn(!naCarga && 'mk-sel')} onClick={() => trocarModo('estoque')}><Boxes size={19} />Estoque</button>
+                    </div>
+                    <ScanField ref={inputRef} value={inputValue} onChange={setInputValue} onSubmit={handleScan} dica={naCarga ? 'Bipe ou digite código ou modelo' : undefined} />
+                    <div className="mk-prog">
+                        <p>
+                            <b>{num(feito)}</b> de {num(meta)} {naCarga ? 'rodas' : 'códigos bipados'}
+                            {!vendoErros && <button type="button" className={cn('mk-ic mk-so', buscaAberta && 'mk-sel')} aria-expanded={buscaAberta}
+                                onClick={() => { if (buscaAberta) setSearchTerm(''); setBuscaAberta(!buscaAberta); }} aria-label="Achar na lista"><Search size={20} /></button>}
+                        </p>
+                        <i><u style={{ width: `${meta ? Math.min(100, (feito / meta) * 100) : 0}%` }} /></i>
                     </div>
                 </div>
-            </header>
+                {cartaoUltima()}
+            </div>
 
-            <main className="max-w-6xl mx-auto px-4 mt-6">
-                
-                {/* Metric Summary Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Cadastrados no BD</p>
-                        <p className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100">{estoqueStats.totalItems}</p>
-                    </div>
-
-                    <div className="bg-emerald-50 dark:bg-emerald-950/30 p-4 rounded-2xl border border-emerald-100 dark:border-emerald-900/50 shadow-sm">
-                        <p className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-1">Itens Bipados</p>
-                        <p className="text-2xl sm:text-3xl font-black text-emerald-700 dark:text-emerald-300">{estoqueStats.totalConferidos}</p>
-                    </div>
-
-                    <div className="bg-indigo-50 dark:bg-indigo-950/30 p-4 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 shadow-sm">
-                        <p className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">Totalmente OK</p>
-                        <p className="text-2xl sm:text-3xl font-black text-indigo-700 dark:text-indigo-300">{estoqueStats.okCount}</p>
-                    </div>
-
-                    <div className="bg-amber-50 dark:bg-amber-950/30 p-4 rounded-2xl border border-amber-100 dark:border-amber-900/50 shadow-sm">
-                        <p className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1">Divergências</p>
-                        <p className="text-2xl sm:text-3xl font-black text-amber-700 dark:text-amber-300">{estoqueStats.divergentesCount}</p>
-                    </div>
+            <div className={cn('mk-cab2', vendoErros && 'mk-sobusca')}>
+                <div className="mk-fil" style={{ gridTemplateColumns: `repeat(${filtros.length}, minmax(0, 1fr))` }}>
+                    {filtros.map(([id, nome, n]) => (
+                        <button key={id} type="button" aria-pressed={activeFilter === id} onClick={() => setActiveFilter(id)}
+                            className={cn(activeFilter === id ? 'mk-sel' : id === 'erros' && n > 0 && 'mk-amb')}><b>{num(n)}</b><small>{nome}</small></button>
+                    ))}
                 </div>
+                {!vendoErros && (tabela || buscaAberta) && campoBusca(searchTerm, setSearchTerm, naCarga ? 'Achar roda ou cliente na lista' : 'Achar roda, código ou local', !tabela)}
+            </div>
 
-                {/* Bipagem / Entrada */}
-                <section className="mb-6 flex flex-col sm:flex-row gap-3">
-                    <div className="flex-1 bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800">
-                        <h2 className="text-slate-500 dark:text-slate-400 font-bold text-xs uppercase tracking-wider mb-3 flex items-center gap-2">
-                            <Barcode className="w-4 h-4 text-emerald-500" /> Bipar ou digitar código do estoque
-                        </h2>
-                        <ScannerInput
-                            ref={inputRef}
-                            value={inputValue}
-                            onChange={setInputValue}
-                            onSubmit={handleScan}
-                        />
+            {vendoErros ? listaErros() : naCarga ? listaCarga() : listaEstoque()}
+            {temMais && <div ref={fimDaLista} style={{ height: 40 }} />}
+
+            {maisAberto && (
+                <Sheet title="Carga CM" onClose={() => setMaisAberto(false)}>
+                    <p className="mk-hint">{cargaDocName}: {cargaItems.length} {cargaItems.length === 1 ? 'linha' : 'linhas'}, {num(cargaStats.totalDoc)} rodas</p>
+                    <ul className="mk-li">
+                        {opcaoMais(Upload, 'Importar lista', 'Word, Excel ou texto colado', () => setIsImportModalOpen(true))}
+                        {opcaoMais(PlusCircle, 'Adicionar uma roda', 'Que não veio na lista', () => setIsAddLineModalOpen(true))}
+                        {opcaoMais(LinkIcon, 'Vínculos salvos', `${Object.keys(codeMappings).length} textos que o app já conhece`, () => { setMappingSearchTerm(''); setVinculosAbertos(true); })}
+                        {opcaoMais(CloudUpload, 'Enviar para os outros aparelhos', 'Manda a lista de novo para a nuvem', enviarNuvem)}
+                    </ul>
+                    <ul className="mk-li">
+                        {opcaoMais(RotateCcw, 'Zerar os bipes', 'A lista continua', handleZerarBipagensCarga, true)}
+                        {opcaoMais(Trash2, 'Nova carga', 'Apaga esta lista e começa outra', handleNovaCargaLimparTudo, true)}
+                    </ul>
+                </Sheet>
+            )}
+
+            {aberto && (() => {
+                const roda = casar(aberto);
+                const salvo = !!roda && hasManualLinkCheck(aberto.descricao, codeMappings);
+                const falta = aberto.qtdEsperada - aberto.qtdConferida;
+                return (
+                    <Sheet title="Roda da carga" onClose={() => setItemAberto(null)}>
+                        <div className="mk-who"><Foto item={roda} /><div><b>{aberto.descricao}</b>{roda && <span className="mk-cod">{roda.codigo}</span>}</div></div>
+                        <QtyStepper value={aberto.qtdConferida} min={0} onChange={v => updateCargaItemQty(aberto.id, v)}
+                            texto={`de ${aberto.qtdEsperada} na lista${falta > 0 ? `, ${falta === 1 ? 'falta' : 'faltam'} ${falta}` : falta < 0 ? `, sobra ${-falta}` : ', certa'}`} />
+                        <div className="mk-dl"><div>Cliente<b>{aberto.cliente}</b></div><div>Vínculo<b>{salvo ? 'Salvo' : roda ? 'Automático' : 'Sem vínculo'}</b></div></div>
+                        <div className={cn(salvo && 'mk-two')} style={salvo ? undefined : { marginBottom: 10 }}>
+                            <button type="button" className="mk-line" onClick={() => vincular(aberto, roda?.codigo || aberto.codigo)}><LinkIcon size={19} />{roda ? 'Trocar roda' : 'Vincular à roda do estoque'}</button>
+                            {salvo && <button type="button" className="mk-line" onClick={() => handleRemoveLink(aberto)}><Unlink size={19} />Tirar vínculo</button>}
+                        </div>
+                        <button type="button" className="mk-line mk-del" onClick={() => { setItemAberto(null); deleteCargaItemRow(aberto.id); }}><Trash2 size={19} />Tirar da lista</button>
+                    </Sheet>
+                );
+            })()}
+
+            {vinculosAbertos && (
+                <Sheet title="Vínculos salvos" className="mk-tall" onClose={() => setVinculosAbertos(false)}>
+                    <p className="mk-hint">O texto da lista e a roda que o app entende. Vale para todos os aparelhos.</p>
+                    {campoBusca(mappingSearchTerm, setMappingSearchTerm, 'Achar texto, código ou roda')}
+                    {filteredCodeMappings.length === 0
+                        ? <p className="mk-hint">{Object.keys(codeMappings).length === 0 ? 'Nenhum vínculo salvo. Quando você vincular uma roda, ela aparece aqui.' : 'Nenhum vínculo encontrado.'}</p>
+                        : <ul className="mk-li">{filteredCodeMappings.map(([texto, codigo]) => {
+                            const roda = stock.find(s => s.codigo === codigo);
+                            return (
+                                <li key={texto} className="mk-vinc">
+                                    <Foto item={roda} />
+                                    <div className="mk-rd"><small>{texto}</small><b>{roda?.descricao || 'Roda do estoque'}</b><span className="mk-cod">{codigo}</span></div>
+                                    <button type="button" className="mk-more" onClick={() => handleDeleteMapping(texto)} aria-label={`Apagar o vínculo ${texto}`}><Trash2 size={20} /></button>
+                                </li>
+                            );
+                        })}</ul>}
+                    <button type="button" className="mk-line mk-del" onClick={pedirApagarVinculos} disabled={Object.keys(codeMappings).length === 0}><Trash2 size={19} />Apagar todos os vínculos</button>
+                </Sheet>
+            )}
+
+            {isImportModalOpen && (
+                <Sheet title="Importar lista" onClose={() => setIsImportModalOpen(false)}>
+                    <h3>Arquivo</h3>
+                    <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".docx, .xlsx, .xls, .csv, .txt" hidden />
+                    <button type="button" className="mk-go" onClick={() => fileInputRef.current?.click()}><Upload size={21} />Escolher arquivo</button>
+                    <p className="mk-hint" style={{ marginTop: 7 }}>Word, Excel, CSV ou texto</p>
+                    <h3>Ou cole o texto</h3>
+                    <textarea className="mk-ta" rows={4} value={pasteText} onChange={e => setPasteText(e.target.value)} aria-label="Texto da lista" placeholder="Ex: 13 M30 20X8 5x112 BD (2 ULTRA REB, 11 ESTOQUE)" />
+                    <button type="button" className="mk-line" style={{ marginBottom: 12 }} onClick={handlePasteImport}>Ler o texto colado</button>
+                    <ul className="mk-li"><li><button type="button" className="mk-opt" onClick={handleLoadSample}>
+                        <span><FileText size={22} /></span><div><b>Usar a lista de exemplo</b><small>12 linhas, para treinar</small></div><ChevronRight size={21} />
+                    </button></li></ul>
+                </Sheet>
+            )}
+
+            {isPreviewModalOpen && (
+                <Sheet title="Conferir antes de iniciar" className="mk-tall" onClose={() => setIsPreviewModalOpen(false)}>
+                    {semVinculo > 0 && <div className="mk-note mk-yel"><AlertTriangle size={22} /><div>{semVinculo} {semVinculo === 1 ? 'roda' : 'rodas'} sem vínculo<small>Escolha a roda certa ou deixe só o texto</small></div></div>}
+                    {importPreviewItems.length === 0
+                        ? <p className="mk-hint">Nenhuma roda na lista. Adicione uma abaixo.</p>
+                        : <ul className="mk-li">{importPreviewItems.map(item => (
+                            <li key={item.id} className="mk-rev">
+                                <div>
+                                    <div className="mk-rd"><b>{item.rawDesc}</b><p>{item.cliente}</p></div>
+                                    <input type="number" inputMode="numeric" min={1} value={item.qtdEsperada} onFocus={e => e.currentTarget.select()} onChange={e => handleUpdatePreviewQty(item.id, parseInt(e.target.value) || 1)} aria-label={`Quantidade de ${item.rawDesc}`} />
+                                    <button type="button" className="mk-more" onClick={() => handleRemovePreviewRow(item.id)} aria-label={`Tirar ${item.rawDesc}`}><Trash2 size={20} /></button>
+                                </div>
+                                {item.selectedStock
+                                    ? <button type="button" className="mk-lig" onClick={() => escolherNaPrevia(item)} aria-label={`Trocar a roda de ${item.rawDesc}`}>
+                                        <Foto item={item.selectedStock} /><div className="mk-rd"><b>{item.selectedStock.descricao}</b><span className="mk-cod">{item.selectedStock.codigo}</span></div><Pencil size={18} /></button>
+                                    : <button type="button" className="mk-tag mk-amb" onClick={() => escolherNaPrevia(item)}><Search size={18} />Escolher a roda do estoque</button>}
+                            </li>
+                        ))}</ul>}
+                    <button type="button" className="mk-line" onClick={handleAddBlankPreviewRow}><PlusCircle size={19} />Adicionar roda</button>
+                    <div className="mk-end mk-envb2">
+                        <button type="button" className="mk-line" onClick={() => setIsPreviewModalOpen(false)}>Cancelar</button>
+                        <button type="button" className="mk-go" onClick={handleConfirmImportPreview}>Iniciar com {importPreviewItems.length} {importPreviewItems.length === 1 ? 'linha' : 'linhas'}</button>
                     </div>
+                </Sheet>
+            )}
+            {isPreviewModalOpen && linhaEscolhendo && (
+                <Sheet title="Escolher a roda" className="mk-tall" onClose={() => setStockSelectorRowId(null)}>
+                    <p className="mk-hint">Na lista está escrito <b>{linhaEscolhendo.rawDesc}</b></p>
+                    {campoBusca(previewSearchTerm, setPreviewSearchTerm, 'Nome, modelo ou código', true)}
+                    <button type="button" className="mk-line" style={{ marginBottom: 10 }} onClick={() => handleSelectStockForPreviewRow(linhaEscolhendo.id, null)}>Deixar só o texto da lista</button>
+                    {resultados(filteredStockForPreview, s => handleSelectStockForPreviewRow(linhaEscolhendo.id, s))}
+                </Sheet>
+            )}
 
-                    <div className="flex sm:flex-col gap-3 shrink-0">
-                        <button
-                            onClick={() => setIsCameraOpen(true)}
-                            className="flex-1 h-14 sm:w-44 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-md active:scale-95"
-                        >
-                            <Camera className="w-5 h-5" />
-                            <span>Câmera</span>
-                        </button>
-                        <button
-                            onClick={() => setIsManualAddOpen(true)}
-                            className="flex-1 h-14 sm:w-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm active:scale-95"
-                        >
-                            <Search className="w-4 h-4" />
-                            <span>Busca Manual</span>
-                        </button>
-                    </div>
-                </section>
+            {isAddLineModalOpen && (
+                <Sheet title="Adicionar uma roda" onClose={() => setIsAddLineModalOpen(false)}>
+                    <form onSubmit={handleAddManualItemToCarga}>
+                        <label className="mk-field"><span>Roda</span><span className="mk-in"><input type="text" required value={newItemDesc} onChange={e => setNewItemDesc(e.target.value)} placeholder="Ex: M30 20X8 5x112 BD" /></span></label>
+                        <label className="mk-field"><span>Cliente ou observação</span><span className="mk-in"><input type="text" value={newItemCliente} onChange={e => setNewItemCliente(e.target.value)} placeholder="Ex: GP RODAS, ESTOQUE" /></span></label>
+                        <label className="mk-field"><span>Quantidade</span><span className="mk-in"><input type="number" inputMode="numeric" min={1} value={newItemQtd} onFocus={e => e.currentTarget.select()} onChange={e => setNewItemQtd(parseInt(e.target.value) || 1)} /></span></label>
+                        <button type="submit" className="mk-go"><Plus size={21} />Adicionar à lista</button>
+                    </form>
+                </Sheet>
+            )}
 
-                {/* Filtros e Busca */}
-                <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm mb-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-                        {(['todos', 'ok', 'divergentes', 'pendentes'] as FilterStatus[]).map((tab) => (
-                            <button
-                                key={tab}
-                                onClick={() => setActiveFilter(tab)}
-                                className={cn(
-                                    "px-4 py-2 rounded-xl text-xs font-bold capitalize transition-all whitespace-nowrap",
-                                    activeFilter === tab
-                                        ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-sm"
-                                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-                                )}
-                            >
-                                {tab === 'todos' ? `Todos (${estoqueList.length})` :
-                                 tab === 'ok' ? `OK (${estoqueStats.okCount})` :
-                                 tab === 'divergentes' ? `Divergentes (${estoqueStats.divergentesCount})` :
-                                 `Pendentes (${estoqueStats.pendentesCount})`}
-                            </button>
-                        ))}
-                    </div>
+            {isLinkModalOpen && linkingTargetItem && (
+                <Sheet title="Vincular roda" className="mk-tall" onClose={() => { setIsLinkModalOpen(false); setLinkingTargetItem(null); }}>
+                    <p className="mk-hint">Qual roda do estoque é <b>{linkingTargetItem.descricao}</b>? O app lembra nas próximas cargas.</p>
+                    {campoBusca(stockSearchTerm, setStockSearchTerm, 'Nome, modelo ou código', true)}
+                    {resultados(filteredStockForLink, handleSaveCodeLink)}
+                </Sheet>
+            )}
 
-                    <div className="relative w-full sm:w-72">
-                        <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            placeholder="Buscar código ou item..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 border-none"
-                        />
-                    </div>
-                </div>
-
-                {/* Tabela de Estoque */}
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-400 uppercase tracking-wider font-black border-b border-slate-200 dark:border-slate-800">
-                                <tr>
-                                    <th className="p-4">Item / Código</th>
-                                    <th className="p-4">Local</th>
-                                    <th className="p-4 text-center">Qtd BD</th>
-                                    <th className="p-4 text-center">Conferido</th>
-                                    <th className="p-4 text-center">Status</th>
-                                    <th className="p-4 text-right">Ação</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                                {filteredEstoqueList.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={6} className="p-8 text-center text-slate-400 font-bold">
-                                            Nenhum item encontrado nesta visualização.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filteredEstoqueList.map((item) => (
-                                        <tr key={item.codigo} className="hover:bg-slate-50/50 dark:hover:bg-slate-850 transition-colors">
-                                            <td className="p-4">
-                                                <div className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-                                                    {item.descricao}
-                                                </div>
-                                                <div className="text-slate-400 font-mono text-[11px] flex items-center gap-1 mt-0.5">
-                                                    <Hash className="w-3 h-3 text-emerald-500" /> {item.codigo}
-                                                </div>
-                                            </td>
-                                            <td className="p-4">
-                                                <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg font-bold">
-                                                    {item.local}
-                                                </span>
-                                            </td>
-                                            <td className="p-4 text-center font-bold text-sm text-slate-600 dark:text-slate-400">
-                                                {item.qtdSistema}
-                                            </td>
-                                            <td className="p-4 text-center">
-                                                <div className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            updateEstoqueQty(item.codigo, -1);
-                                                        }}
-                                                        disabled={item.qtdConferida === 0}
-                                                        className="w-7 h-7 flex items-center justify-center bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg shadow-sm hover:bg-slate-200 disabled:opacity-30"
-                                                    >
-                                                        <Minus className="w-3.5 h-3.5" />
-                                                    </button>
-                                                    <span className={cn(
-                                                        "w-8 text-center font-black text-sm",
-                                                        item.qtdConferida > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"
-                                                    )}>
-                                                        {item.qtdConferida}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            updateEstoqueQty(item.codigo, 1);
-                                                        }}
-                                                        className="w-7 h-7 flex items-center justify-center bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg shadow-sm hover:bg-slate-200"
-                                                    >
-                                                        <Plus className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            </td>
-                                            <td className="p-4 text-center">
-                                                {item.status === 'ok' && (
-                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-full font-extrabold text-[11px]">
-                                                        <Check className="w-3.5 h-3.5" /> OK
-                                                    </span>
-                                                )}
-                                                {item.status === 'sobra' && (
-                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-full font-extrabold text-[11px]">
-                                                        <AlertTriangle className="w-3.5 h-3.5" /> +{item.qtdConferida - item.qtdSistema} Sobra
-                                                    </span>
-                                                )}
-                                                {item.status === 'divergente' && (
-                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800 rounded-full font-extrabold text-[11px]">
-                                                        <AlertTriangle className="w-3.5 h-3.5" /> -{item.qtdSistema - item.qtdConferida} Faltando
-                                                    </span>
-                                                )}
-                                                {item.status === 'pendente' && (
-                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-full font-bold text-[11px]">
-                                                        Pendente
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="p-4 text-right">
-                                                {item.qtdConferida > 0 && (
-                                                    <button
-                                                        onClick={() => setScannedMap(prev => { const n = { ...prev }; delete n[item.codigo]; return n; })}
-                                                        className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                                        title="Limpar item"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </main>
-
-            {/* Modais */}
-            <ManualAddModal
-                isOpen={isManualAddOpen}
-                onClose={() => setIsManualAddOpen(false)}
-                stock={stock}
-                onAdd={(codigo, qty) => addEstoqueCount(codigo, qty || 1)}
-            />
-
-            <CameraScannerModal
-                isOpen={isCameraOpen}
-                onClose={() => setIsCameraOpen(false)}
-                onScan={(codigo) => addEstoqueCount(codigo, 1)}
-            />
-        </div>
+            <ConfirmDialog config={confirmar} onClose={() => setConfirmar(null)} />
+            <ManualAddModal isOpen={isManualAddOpen} onClose={() => setIsManualAddOpen(false)} stock={stock}
+                onAdd={(codigo, qty) => (naCarga ? addCargaCount : addEstoqueCount)(codigo, qty || 1)} />
+            <CameraScannerModal isOpen={isCameraOpen} onClose={() => setIsCameraOpen(false)} onScan={codigo => (naCarga ? addCargaCount : addEstoqueCount)(codigo, 1)} />
+            <ConferenceExportModal isOpen={isExportModalOpen} onClose={() => setIsExportModalOpen(false)} cargaDocName={cargaDocName} cargaItems={cargaItems}
+                stock={stock} codeMappings={codeMappings} unmatchedScans={unmatchedScans} />
+        </AppShell>
     );
 };

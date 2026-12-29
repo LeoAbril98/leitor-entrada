@@ -218,9 +218,9 @@ export default function App() {
       case 'cm-load-order':
         return <SCLoadOrderModule origem={mode === 'cm-load-order' ? 'CM' : 'SC'} onBack={() => goBack('romaneio')} />;
       case 'update-wheels':
-        return <UpdateWheelsModule onBackToMenu={backToMenu} />;
+        return <UpdateWheelsModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'conference':
-        return <ConferenceModule onBackToMenu={backToMenu} />;
+        return <ConferenceModule onBackToMenu={backToMenu} onNavigate={openFromMenu} />;
       case 'admin-login':
         return (
           <AdminLogin

@@ -1,22 +1,22 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'react-hot-toast';
-import { 
-    ArrowLeft, MapPin, RefreshCcw, Save, Trash2, CheckCircle2, 
-    Download, History, Barcode, Search, Eraser, X, 
-    Volume2, VolumeX, Eye, ClipboardCheck, Clock9, Image as ImageIcon,
-    Filter, ListChecks, ArrowUpDown
+import {
+    AlertTriangle, ArrowLeft, Check, CheckCircle2, Download, Eraser, FileSpreadsheet, History, Home, ImageOff, LucideIcon,
+    MapPin, ScanBarcode, Search, Trash2, Volume2, VolumeX, X
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import * as XLSX from 'xlsx';
-import { ScannerInput } from './ScannerInput';
+import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
 import { ManualAddModal } from './ManualAddModal';
 import { WheelLocationReading, ConsolidatedWheel, StockItem } from '../types';
 import { getInventory } from '../lib/supabase';
-import { getWheelPhotoUrl } from '../utils/photoUtils';
 import { cn } from '../utils';
+import { isTouchDevice, useHardwareScanner } from '../hooks/useHardwareScanner';
+import { AppShell, ShellMode } from './ui/AppShell';
+import { Avisos, ScanField, Sheet, Stripes, Thumb, useTabela } from './ui/parts';
 
 interface UpdateWheelsModuleProps {
     onBackToMenu: () => void;
+    onNavigate: (mode: ShellMode) => void;
 }
 
 interface UpdateHistoryEntry {
@@ -27,8 +27,14 @@ interface UpdateHistoryEntry {
     itemCount: number;
 }
 
-export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackToMenu }) => {
-    const [view, setView] = useState<'scanning' | 'consolidated' | 'history'>('scanning');
+export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackToMenu, onNavigate }) => {
+    const [view, setView] = useState<'scanning' | 'consolidated'>('scanning');
+    const [historicoAberto, setHistoricoAberto] = useState(false);
+    const [menuAberto, setMenuAberto] = useState(false);
+    const [confirmar, setConfirmar] = useState<ConfirmDialogConfig | null>(null);
+    const janelaAberta = historicoAberto || menuAberto || confirmar !== null;
+    const tabela = useTabela();
+    const [isTouch] = useState(isTouchDevice);
     const [tab, setTab] = useState<'all' | 'audit'>('all');
     const [readings, setReadings] = useState<WheelLocationReading[]>(() => {
         const saved = localStorage.getItem('@MK_WHEEL_LOCATION_READINGS');
@@ -88,7 +94,9 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
     }, [history]);
 
     useEffect(() => {
+        if (janelaAberta) return;
         if (view === 'scanning' && currentLocation && !isManualAddOpen) {
+            if (isTouch) return;
             const focusInput = () => {
                 if (document.activeElement?.tagName !== 'INPUT' || document.activeElement === inputRef.current) {
                     inputRef.current?.focus({ preventScroll: true });
@@ -100,7 +108,7 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
         } else if (view === 'scanning' && !currentLocation && !isManualAddOpen) {
             localRef.current?.focus();
         }
-    }, [view, currentLocation, isManualAddOpen]);
+    }, [view, currentLocation, isManualAddOpen, janelaAberta]);
 
     const playSound = (type: 'success' | 'error') => {
         if (isMuted) return;
@@ -111,13 +119,13 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
         }
     };
 
-    const handleAddReading = (e?: React.FormEvent) => {
+    const handleAddReading = (e?: React.FormEvent, lido?: string) => {
         e?.preventDefault();
-        const code = inputValue.trim().toUpperCase();
+        const code = (lido ?? inputValue).trim().toUpperCase();
         if (!code) return;
 
         if (!currentLocation.trim()) {
-            toast.error('Informe o LOCAL antes de bipar');
+            toast.error('Diga o local antes de bipar');
             localRef.current?.focus();
             playSound('error');
             return;
@@ -133,12 +141,12 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
         setReadings(prev => [newReading, ...prev]);
         setInputValue('');
         playSound('success');
-        toast.success(`Registrado: ${code} em ${currentLocation}`);
+        toast.success(`${code} em ${currentLocation}`);
     };
 
     const handleManualSearch = (codigo: string) => {
         if (!currentLocation.trim()) {
-            toast.error('Informe o LOCAL antes de selecionar a roda');
+            toast.error('Diga o local antes de escolher a roda');
             localRef.current?.focus();
             return;
         }
@@ -152,19 +160,23 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
 
         setReadings(prev => [newReading, ...prev]);
         playSound('success');
-        toast.success(`Adicionado: ${codigo} em ${currentLocation}`);
+        toast.success(`${codigo} em ${currentLocation}`);
     };
 
-    const removeReading = (id: string) => {
-        setReadings(prev => prev.filter(r => r.id !== id));
-        toast.success('Leitura removida');
-    };
+    // Leitor físico: vale mesmo sem o campo ativo (depois de tocar num botão)
+    useHardwareScanner({
+        enabled: view === 'scanning' && !janelaAberta && !isManualAddOpen,
+        value: inputValue, onChange: setInputValue, onScan: code => handleAddReading(undefined, code),
+    });
 
     const clearAll = () => {
-        if (window.confirm('Deseja limpar todas as leituras atuais?')) {
-            setReadings([]);
-            toast.success('Lista limpa');
-        }
+        setConfirmar({
+            title: 'Limpar tudo o que foi bipado?', message: 'Apaga as rodas e os locais desta lista. As planilhas já geradas continuam no histórico.',
+            actions: [
+                { label: 'Limpar a lista', variant: 'danger', icon: <Trash2 size={19} />, onClick: () => { setReadings([]); toast.success('Lista limpa'); } },
+                { label: 'Voltar', onClick: () => {} },
+            ],
+        });
     };
 
     const handleClearLocal = () => {
@@ -209,8 +221,9 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
     }, [stock, currentLocation]);
 
     const auditData = useMemo(() => {
+        const aqui = currentLocation.toUpperCase().trim();
         return expectedWheels.map(item => {
-            const isScanned = consolidatedData.some(c => c.roda === item.codigo && c.locais.includes(currentLocation));
+            const isScanned = consolidatedData.some(c => c.roda === item.codigo.toUpperCase() && c.locais.includes(aqui));
             return {
                 ...item,
                 isScanned
@@ -244,335 +257,164 @@ export const UpdateWheelsModule: React.FC<UpdateWheelsModuleProps> = ({ onBackTo
         };
         setHistory(prev => [newEntry, ...prev].slice(0, 20)); // Keep last 20
 
-        toast.success('Excel exportado e salvo no histórico!');
+        toast.success('Planilha gerada e salva no histórico');
     };
 
-    return (
-        <div className="min-h-[100dvh] bg-[#F2F5FB] dark:bg-[#090D16] transition-colors pb-10">
+    const baixarDeNovo = (h: UpdateHistoryEntry) => {
+        const ws = XLSX.utils.json_to_sheet(h.data.map(item => ({ 'Roda': item.roda, 'Locais': item.locais.join(', ') })));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Histórico Atualização");
+        XLSX.writeFile(wb, `historico_rodas_${new Date(h.timestamp).toISOString().split('T')[0]}.xlsx`);
+        toast.success('Planilha baixada');
+    };
 
-            <header className="ios-glass border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-20 pt-safe shadow-xs transition-colors">
-                <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <button onClick={onBackToMenu} className="lg:hidden h-10 w-10 sm:w-auto sm:px-3 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-200 font-bold flex items-center justify-center gap-1.5 transition-all shrink-0">
-                            <ArrowLeft className="w-5 h-5" /> <span className="hidden sm:inline text-xs">Menu</span>
-                        </button>
-                        <h1 className="text-base sm:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2 truncate">
-                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                                <RefreshCcw className="w-4 h-4" />
-                            </span>
-                            <span className="truncate">Sincronizar Locais</span>
-                        </h1>
-                    </div>
+    const doCadastro = (codigo: string) => stock.find(s => s.codigo.toUpperCase() === codigo);
+    const linhas = consolidatedData.map(item => ({ ...item, db: doCadastro(item.roda) }));
+    const locais = new Set(readings.map(r => r.local)).size;
+    const achadas = auditData.filter(a => a.isScanned).length;
+    const bipando = view === 'scanning';
+    const finalizar = () => { setView('consolidated'); window.scrollTo({ top: 0 }); };
+    const voltar = () => { setView('scanning'); window.scrollTo({ top: 0 }); };
 
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <button 
-                            onClick={() => setIsMuted(!isMuted)} 
-                            className={cn(
-                                "h-10 w-10 flex items-center justify-center rounded-xl transition-all",
-                                isMuted ? "bg-red-50 text-red-500 dark:bg-red-900/20" : "bg-slate-100 text-slate-500 dark:bg-slate-800"
-                            )}
-                            title={isMuted ? "Desativar Mudo" : "Ativar Mudo"}
-                        >
-                            {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-                        </button>
+    const nav = bipando ? (
+        <nav className="mk-nav mk-nav-acao" aria-label="Atalhos">
+            <button type="button" onClick={onBackToMenu}><span><Home size={23} /></span>Início</button>
+            <button type="button" onClick={() => setIsManualAddOpen(true)}><span><Search size={23} /></span>Buscar</button>
+            <button type="button" onClick={() => setHistoricoAberto(true)}><span><History size={23} /></span>Histórico</button>
+            <button type="button" className="mk-go" onClick={finalizar} disabled={readings.length === 0}>Finalizar</button>
+        </nav>
+    ) : (
+        <nav className="mk-nav mk-nav2" aria-label="Atalhos">
+            <button type="button" className="mk-line" onClick={voltar}><ScanBarcode size={21} />Voltar a bipar</button>
+            <button type="button" className="mk-go" onClick={handleExportExcel} disabled={readings.length === 0}><FileSpreadsheet size={21} />Gerar Excel</button>
+        </nav>
+    );
+    const topo = (nome: string, Icon: LucideIcon, onClick: () => void) => (
+        <button type="button" className="mk-ic mk-desk" onClick={onClick} aria-label={nome}><Icon size={21} /><span>{nome}</span></button>
+    );
+    const foto = (db?: StockItem) => db ? <Thumb descricao={db.descricao} codigo={db.codigo} /> : <span className="mk-th mk-noimg"><ImageOff size={24} /></span>;
+    const nome = (codigo: string, db?: StockItem) => (
+        <>{db ? <b>{db.descricao}</b> : <b className="mk-warn">Não está no cadastro</b>}<span className="mk-cod">{codigo}</span></>
+    );
+    const chips = (roda: string, ls: string[]) => (
+        <div className="mk-chs">{ls.map(l => (
+            <span key={l} className="mk-chip mk-sel"><MapPin size={16} />{l}
+                <button type="button" onClick={() => setReadings(prev => prev.filter(r => !(r.roda === roda && r.local === l)))} aria-label={`Tirar o local ${l} de ${roda}`}><X size={17} /></button></span>
+        ))}</div>
+    );
+    const apagar = (roda: string) => (
+        <button type="button" className="mk-more" onClick={() => setReadings(prev => prev.filter(r => r.roda !== roda))} aria-label={`Tirar ${roda} da lista`}><Trash2 size={20} /></button>
+    );
 
-                        <button 
-                            onClick={() => setView(view === 'history' ? 'scanning' : 'history')} 
-                            className={cn(
-                                "h-10 w-10 flex items-center justify-center rounded-xl transition-all",
-                                view === 'history' ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 dark:bg-slate-800"
-                            )}
-                            title="Histórico de Exportações"
-                        >
-                            <Clock9 className="w-5 h-5" />
-                        </button>
-
-                        {view === 'scanning' ? (
-                            <button onClick={() => setView('consolidated')} disabled={readings.length === 0} className="h-10 px-3.5 sm:px-5 bg-indigo-600 text-white rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 disabled:opacity-50 shadow-sm transition-all active:scale-95">
-                                <CheckCircle2 className="w-4 h-4" /> Finalizar ({readings.length})
-                            </button>
-                        ) : (
-                            <button onClick={() => setView('scanning')} className="h-10 px-3.5 sm:px-5 bg-slate-800 text-white dark:bg-slate-700 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-sm transition-all active:scale-95">
-                                <Barcode className="w-4 h-4" /> Voltar
-                            </button>
-                        )}
-                    </div>
+    const bipadas = () => linhas.length === 0 ? (
+        <div className="mk-empty"><span><ScanBarcode size={44} /></span><h2>Nada bipado ainda</h2>
+            <p>{currentLocation ? `Bipe as rodas que estão em ${currentLocation}.` : 'Diga o local e bipe as rodas que estão nele.'}</p></div>
+    ) : tabela ? (
+        <table className="mk-tb mk-tbl">
+            <thead><tr><th>Roda</th><th>Antes</th><th>Estoque</th><th>Novo local</th><th><span className="mk-sr">Tirar</span></th></tr></thead>
+            <tbody>{linhas.map(({ roda, locais: ls, db }) => (
+                <tr key={roda}>
+                    <td><div>{foto(db)}<div className="mk-rd">{nome(roda, db)}</div></div></td>
+                    <td className="mk-word">{db?.local || '---'}</td><td>{db?.quantidade ?? '---'}</td><td>{chips(roda, ls)}</td><td>{apagar(roda)}</td>
+                </tr>
+            ))}</tbody>
+        </table>
+    ) : (
+        <ul className="mk-li mk-cnt">{linhas.map(({ roda, locais: ls, db }) => (
+            <li key={roda}>
+                {foto(db)}
+                <div className="mk-rd">
+                    <div className="mk-rowhd mk-rh"><div>{nome(roda, db)}</div>{apagar(roda)}</div>
+                    {db && <p><span>Antes <strong>{db.local || '---'}</strong></span><span>Estoque <strong>{db.quantidade}</strong></span></p>}
+                    {chips(roda, ls)}
                 </div>
-            </header>
+            </li>
+        ))}</ul>
+    );
 
-            <main className="max-w-6xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-7">
-                <AnimatePresence mode="wait">
-                    {view === 'scanning' ? (
-                        <motion.div key="scanning" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
-                            {/* Local Input Section */}
-                            <div className="bg-white dark:bg-slate-900 p-6 rounded-[32px] shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center gap-6">
-                                <div className="flex-1 w-full">
-                                    <label className="block text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-4">Onde as rodas estão?</label>
-                                    <div className="relative group">
-                                        <MapPin className={cn("absolute left-5 top-1/2 -translate-y-1/2 w-7 h-7 transition-colors", currentLocation ? "text-indigo-500" : "text-slate-400")} />
-                                        <input
-                                            ref={localRef}
-                                            type="text"
-                                            value={currentLocation}
-                                            onChange={(e) => {
-                                                setCurrentLocation(e.target.value.toUpperCase());
-                                                setTab('all');
-                                            }}
-                                            placeholder="Digite o Local (Ex: RUA 10)"
-                                            className="w-full h-20 pl-16 pr-16 bg-slate-50 dark:bg-slate-950 border-2 border-slate-100 dark:border-slate-800 rounded-[28px] text-3xl font-black focus:border-indigo-500 outline-none transition-all"
-                                        />
-                                        {currentLocation && (
-                                            <button onClick={handleClearLocal} className="absolute right-6 top-1/2 -translate-y-1/2 p-2 bg-slate-200 dark:bg-slate-800 rounded-full hover:text-red-500 transition-all">
-                                                <Eraser className="w-6 h-6" />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="hidden md:flex h-20 w-px bg-slate-100 dark:bg-slate-800 mx-2" />
-                                <div className="text-center md:text-left min-w-[180px]">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Status da Auditoria</p>
-                                    {currentLocation ? (
-                                        <div className="space-y-1">
-                                            <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-black text-xl leading-none">
-                                                {currentLocation}
-                                            </div>
-                                            <p className="text-[10px] font-bold text-slate-500 uppercase">{expectedWheels.length} rodas esperadas aqui</p>
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-2 text-slate-300 font-black text-lg animate-pulse">
-                                            ESPERANDO...
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
+    const esperadas = () => auditData.length === 0 ? (
+        <div className="mk-empty"><span><MapPin size={44} /></span><h2>Nenhuma roda esperada</h2><p>No cadastro não há roda com o local {currentLocation}.</p></div>
+    ) : (
+        <ul className="mk-li mk-cnt mk-aud">{auditData.map(item => (
+            <li key={item.codigo}>
+                <Thumb descricao={item.descricao} codigo={item.codigo} />
+                <div className="mk-rd"><b>{item.descricao}</b><span className="mk-cod">{item.codigo}</span>
+                    <p>{item.isScanned ? <span className="mk-cer"><Check size={17} strokeWidth={3} />Achada</span> : <span className="mk-warn"><AlertTriangle size={16} />Falta achar</span>}
+                        {item.local.toUpperCase().trim() !== currentLocation.trim() && <span>Local <strong>{item.local}</strong></span>}<span>Estoque <strong>{item.quantidade}</strong></span></p></div>
+                {!item.isScanned && <button type="button" className="mk-tag" onClick={() => handleManualSearch(item.codigo)} aria-label={`${item.descricao} está aqui`}>Está aqui</button>}
+            </li>
+        ))}</ul>
+    );
 
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-[32px] shadow-sm border border-slate-200 dark:border-slate-800">
-                                <div className="flex justify-between items-center mb-6">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-1.5 h-6 bg-indigo-500 rounded-full" />
-                                        <h3 className="text-lg font-black text-slate-800 dark:text-slate-100 uppercase tracking-tight">Leitura de Código</h3>
-                                    </div>
-                                    <button onClick={() => setIsManualAddOpen(true)} className="text-indigo-600 font-black flex items-center gap-2 px-6 py-3 bg-indigo-50 dark:bg-indigo-900/30 rounded-2xl border-2 border-indigo-100 dark:border-indigo-800 transition-all hover:bg-indigo-100">
-                                        <Search className="w-5 h-5" /> Busca Manual
-                                    </button>
-                                </div>
-                                <ScannerInput ref={inputRef} value={inputValue} onChange={setInputValue} onSubmit={handleAddReading} />
-                            </div>
+    return (
+        <AppShell active="update-wheels" onNavigate={onNavigate} nav={nav} onOverlay={setMenuAberto}>
+            <Avisos />
+            <div className="mk-top mk-many">
+                <button type="button" className={cn('mk-back', !bipando && 'mk-keep')} onClick={bipando ? onBackToMenu : voltar} aria-label={bipando ? 'Voltar ao Início' : 'Voltar a bipar'}><ArrowLeft size={26} /></button>
+                <div className="mk-ttl"><h1>{bipando ? 'Locais' : 'Resultado'}</h1><p>{bipando ? 'Bipe as rodas e diga onde estão' : 'Confira antes de gerar a planilha'}</p></div>
+                {bipando ? <>
+                    <button type="button" className={cn('mk-ic', isMuted && 'mk-sel')} aria-pressed={isMuted} onClick={() => setIsMuted(!isMuted)} aria-label={isMuted ? 'Ligar o som' : 'Desligar o som'}>{isMuted ? <VolumeX size={21} /> : <Volume2 size={21} />}</button>
+                    {topo('Buscar', Search, () => setIsManualAddOpen(true))}
+                    {topo('Histórico', History, () => setHistoricoAberto(true))}
+                    <button type="button" className="mk-go mk-desk mk-fin" onClick={finalizar} disabled={readings.length === 0}><Check size={20} />Finalizar{linhas.length > 0 && ` ${linhas.length}`}</button>
+                </> : <>
+                    {topo('Voltar a bipar', ScanBarcode, voltar)}
+                    <button type="button" className="mk-go mk-desk mk-fin" onClick={handleExportExcel} disabled={readings.length === 0}><FileSpreadsheet size={20} />Gerar Excel</button>
+                </>}
+            </div>
 
-                            <div className="bg-white dark:bg-slate-900 rounded-[32px] shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-                                <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/20">
-                                    <div className="flex items-center gap-4">
-                                        <button onClick={() => setTab('all')} className={cn("px-4 py-2 rounded-xl text-xs font-black uppercase transition-all", tab === 'all' ? "bg-indigo-600 text-white shadow-md shadow-indigo-100" : "text-slate-500 hover:bg-slate-100")}>
-                                            Todas as Leituras ({consolidatedData.length})
-                                        </button>
-                                        {currentLocation && (
-                                            <button onClick={() => setTab('audit')} className={cn("px-4 py-2 rounded-xl text-xs font-black uppercase transition-all", tab === 'audit' ? "bg-indigo-600 text-white shadow-md shadow-indigo-100" : "text-slate-500 hover:bg-slate-100")}>
-                                                Auditoria {currentLocation}
-                                            </button>
-                                        )}
-                                    </div>
-                                    <button onClick={clearAll} className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-all" title="Limpar Tudo">
-                                        <Trash2 className="w-5 h-5" />
-                                    </button>
-                                </div>
-                                
-                                <div className="max-h-[600px] overflow-y-auto overflow-x-auto">
-                                    {tab === 'all' ? (
-                                        <table className="w-full text-left">
-                                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                                {consolidatedData.map((item) => {
-                                                    const dbItem = stock.find(s => s.codigo === item.roda);
-                                                    return (
-                                                        <tr key={item.roda} className="group hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                                            <td className="px-6 py-4">
-                                                                <div className="flex items-center gap-4">
-                                                                    <div className="w-20 h-20 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 shrink-0 shadow-sm">
-                                                                        <img src={getWheelPhotoUrl(dbItem?.descricao || '', dbItem?.codigo)} alt="" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
-                                                                    </div>
-                                                                    <div className="flex flex-col min-w-0">
-                                                                        <span className="text-sm font-black text-slate-800 dark:text-slate-100 uppercase line-clamp-1 mb-1">{dbItem?.descricao || 'DESCRIÇÃO NÃO ENCONTRADA'}</span>
-                                                                        <span className="font-mono text-base text-slate-400 dark:text-slate-500 mb-2">{item.roda}</span>
-                                                                        <div className="flex gap-3">
-                                                                            <span className="text-[10px] font-black text-slate-400 bg-slate-100 dark:bg-slate-900/30 px-2.5 py-1 rounded-lg uppercase border border-slate-200 dark:border-slate-800">Antigo: {dbItem?.local || '---'}</span>
-                                                                            <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 px-2.5 py-1 rounded-lg uppercase">Estoque: {dbItem?.quantidade ?? 0}</span>
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            </td>
-                                                            <td className="px-6 py-4">
-                                                                <div className="flex flex-wrap gap-2">
-                                                                    {item.locais.map((l, i) => (
-                                                                        <span key={i} className="group/loc inline-flex items-center gap-2 px-3 py-1.5 bg-slate-900 text-white dark:bg-indigo-600 rounded-xl text-sm font-black shadow-sm">
-                                                                            {l}
-                                                                            <button onClick={() => setReadings(prev => prev.filter(r => !(r.roda === item.roda && r.local === l)))} className="p-0.5 bg-white/20 rounded hover:bg-white/40 transition-colors">
-                                                                                <X className="w-3.5 h-3.5" />
-                                                                            </button>
-                                                                        </span>
-                                                                    ))}
-                                                                </div>
-                                                            </td>
-                                                            <td className="px-6 py-4 text-right">
-                                                                <button onClick={() => setReadings(prev => prev.filter(r => r.roda !== item.roda))} className="p-3 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-2xl transition-all">
-                                                                    <Trash2 className="w-6 h-6" />
-                                                                </button>
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    ) : (
-                                        <div className="p-6 space-y-4">
-                                            <div className="flex items-center justify-between px-2">
-                                                <h4 className="text-sm font-black text-slate-500 uppercase tracking-widest">Conferência {currentLocation}</h4>
-                                                <div className="text-xs font-bold text-slate-400">
-                                                    {auditData.filter(a => a.isScanned).length} de {auditData.length} encontrados
-                                                </div>
-                                            </div>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                {auditData.map(item => (
-                                                    <button 
-                                                        key={item.codigo} 
-                                                        onClick={() => { if (!item.isScanned) { setInputValue(item.codigo); handleAddReading(); } }}
-                                                        className={cn(
-                                                            "p-4 rounded-[24px] border-2 flex items-center gap-4 transition-all text-left group",
-                                                            item.isScanned 
-                                                                ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/10 dark:border-emerald-800" 
-                                                                : "bg-white border-slate-100 hover:border-indigo-300 dark:bg-slate-800 dark:border-slate-700"
-                                                        )}
-                                                    >
-                                                        <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border", item.isScanned ? "bg-emerald-500 text-white border-emerald-400" : "bg-slate-50 text-slate-400 border-slate-100 dark:bg-slate-900 dark:border-slate-700")}>
-                                                            {item.isScanned ? <CheckCircle2 className="w-6 h-6" /> : <ImageIcon className="w-6 h-6" />}
-                                                        </div>
-                                                        <div className="min-w-0 flex-1">
-                                                            <p className={cn("font-black text-sm uppercase line-clamp-1 mb-0.5", item.isScanned ? "text-emerald-700 dark:text-emerald-400" : "text-slate-800 dark:text-slate-100")}>{item.descricao}</p>
-                                                            <p className="font-mono text-[10px] text-slate-400 dark:text-slate-500 mb-2">{item.codigo}</p>
-                                                            <div className="flex gap-2">
-                                                                <span className="text-[9px] font-black text-slate-400 bg-slate-100 dark:bg-slate-900/50 px-1.5 py-0.5 rounded uppercase border border-slate-200 dark:border-slate-700">Loc: {item.local}</span>
-                                                                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 px-1.5 py-0.5 rounded uppercase border border-emerald-100 dark:border-emerald-800/30">Est: {item.quantidade ?? 0}</span>
-                                                            </div>
-                                                        </div>
-                                                        {!item.isScanned && <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-indigo-500 transition-colors" />}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </motion.div>
-                    ) : view === 'consolidated' ? (
-                        <motion.div key="consolidated" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-8">
-                             <div className="bg-white dark:bg-slate-900 p-8 rounded-[40px] shadow-sm border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-6">
-                                <div><h2 className="text-4xl font-black text-slate-800 dark:text-slate-100 leading-tight">Resultado Final</h2><p className="text-slate-500">Confira o resumo geral e exporte sua planilha.</p></div>
-                                <div className="flex items-center gap-4">
-                                    <div className="text-right hidden sm:block">
-                                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Resumo</p>
-                                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{consolidatedData.length} Itens | {Array.from(new Set(readings.map(r => r.local))).length} Locais</p>
-                                    </div>
-                                    <div className="w-px h-10 bg-slate-100 dark:bg-slate-800 mx-2 hidden sm:block" />
-                                    <button onClick={handleExportExcel} className="h-20 px-10 bg-emerald-600 text-white rounded-3xl font-black text-xl shadow-xl hover:bg-emerald-700 transition-all active:scale-95 flex items-center gap-4"><Download className="w-7 h-7" /> EXPORTAR EXCEL</button>
-                                </div>
-                            </div>
+            {bipando ? <>
+                <div className="mk-cab mk-cabl">
+                    <label className="mk-local mk-red">
+                        <Stripes /><MapPin size={30} />
+                        <span><small>{currentLocation ? 'Bipando no local' : 'Onde as rodas estão?'}</small>
+                            <input ref={localRef} type="text" value={currentLocation} placeholder="Ex: A7" autoComplete="off" spellCheck={false} autoCapitalize="characters" enterKeyHint="done"
+                                onChange={e => { setCurrentLocation(e.target.value.toUpperCase()); setTab('all'); }}
+                                onKeyDown={e => { if (e.key === 'Enter' && currentLocation.trim()) (isTouch ? e.currentTarget.blur() : inputRef.current?.focus()); }} /></span>
+                        {currentLocation && <button type="button" onClick={e => { e.preventDefault(); handleClearLocal(); }}><Eraser size={20} />Trocar</button>}
+                    </label>
+                    <ScanField ref={inputRef} value={inputValue} onChange={setInputValue} onSubmit={handleAddReading} />
+                </div>
+                <div className={cn('mk-tabs', currentLocation ? 'mk-tab3' : 'mk-tab1')}>
+                    <button type="button" aria-pressed={tab === 'all'} className={cn(tab === 'all' && 'mk-sel')} onClick={() => setTab('all')}>Bipadas<small>{linhas.length}</small></button>
+                    {currentLocation && <button type="button" aria-pressed={tab === 'audit'} className={cn(tab === 'audit' && 'mk-sel')} onClick={() => setTab('audit')}><span>Esperadas<span className="mk-emq"> em {currentLocation}</span></span><small>{achadas} de {auditData.length}</small></button>}
+                    <button type="button" onClick={clearAll} disabled={readings.length === 0} aria-label="Limpar tudo"><Trash2 size={20} /></button>
+                </div>
+                {tab === 'audit' && currentLocation ? esperadas() : bipadas()}
+            </> : (
+                <div className="mk-larg">
+                    <div className="mk-duo">
+                        <div className="mk-red"><Stripes /><h3><CheckCircle2 size={18} />Rodas</h3><strong>{linhas.length}</strong></div>
+                        <div><h3><MapPin size={18} />Locais</h3><strong>{locais}</strong></div>
+                    </div>
+                    <label className="mk-note mk-marq">
+                        <div>Descrição na planilha<small>Sai com o nome da roda ao lado do código</small></div>
+                        <input type="checkbox" checked={includeDescriptionInExport} onChange={() => setIncludeDescriptionInExport(!includeDescriptionInExport)} />
+                        <i aria-hidden="true"><Check size={18} strokeWidth={3} /></i>
+                    </label>
+                    <ul className="mk-li">{linhas.map(({ roda, locais: ls, db }) => (
+                        <li key={roda}>{foto(db)}<div className="mk-rd">{nome(roda, db)}</div><div className="mk-lcs">{ls.map(l => <b key={l}>{l}</b>)}</div></li>
+                    ))}</ul>
+                </div>
+            )}
 
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                                <div className="lg:col-span-8">
-                                    <div className="bg-white dark:bg-slate-900 rounded-[40px] shadow-xl border border-slate-200 overflow-hidden">
-                                        <table className="w-full text-left">
-                                            <thead className="bg-slate-50 dark:bg-slate-800 text-xs font-black uppercase tracking-[0.2em] text-slate-500"><tr className="divide-x divide-slate-100"><th className="px-10 py-6">Roda e Descrição</th><th className="px-10 py-6">Locais Registrados</th></tr></thead>
-                                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                                {consolidatedData.map((item) => (
-                                                    <tr key={item.roda} className="hover:bg-slate-50 group">
-                                                        <td className="px-10 py-8 border-r border-slate-50"><span className="font-mono font-black text-2xl text-slate-800 mb-1 block">{item.roda}</span><p className="text-sm font-bold text-slate-400 group-hover:text-indigo-600 transition-colors uppercase">{stock.find(s => s.codigo === item.roda)?.descricao || '---'}</p></td>
-                                                        <td className="px-10 py-8"><div className="flex flex-wrap gap-2">{item.locais.map((l, i) => (<span key={i} className="px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl text-sm font-black border border-indigo-100">{l}</span>))}</div></td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-
-                                <div className="lg:col-span-4 space-y-6">
-                                    <div className="bg-white dark:bg-slate-900 p-8 rounded-[32px] shadow-sm border border-slate-200 dark:border-slate-800 space-y-6">
-                                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Resumo Global</p>
-                                        <div className="grid grid-cols-1 gap-4">
-                                            <div className="bg-slate-50 dark:bg-slate-950 p-6 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                                                <div><p className="text-3xl font-black text-slate-800 dark:text-slate-100 leading-none mb-1">{consolidatedData.length}</p><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Rodas Únicas</p></div>
-                                                <ImageIcon className="w-8 h-8 text-slate-200" />
-                                            </div>
-                                            <div className="bg-slate-50 dark:bg-slate-950 p-6 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                                                <div><p className="text-3xl font-black text-indigo-600 leading-none mb-1">{Array.from(new Set(readings.map(r => r.local))).length}</p><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Locais Diferentes</p></div>
-                                                <MapPin className="w-8 h-8 text-indigo-100" />
-                                            </div>
-                                        </div>
-
-                                        <div className="p-6 bg-slate-900 dark:bg-indigo-900/30 rounded-3xl text-white space-y-4 shadow-xl">
-                                            <h4 className="font-black text-xs uppercase tracking-widest border-b border-white/10 pb-3 mb-4">Ajustes Finais</h4>
-                                            <label className="flex items-center justify-between cursor-pointer group">
-                                                <span className="text-xs font-bold text-indigo-100 group-hover:text-white transition-colors">Incluir descrições no Excel</span>
-                                                <input type="checkbox" className="w-5 h-5 rounded accent-indigo-500" checked={includeDescriptionInExport} onChange={() => setIncludeDescriptionInExport(!includeDescriptionInExport)} />
-                                            </label>
-                                            <button onClick={handleExportExcel} className="w-full py-5 bg-white text-slate-900 rounded-2xl font-black text-sm hover:bg-slate-100 transition-all shadow-lg mt-4">GERAR ARQUIVO AGORA</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </motion.div>
-                    ) : (
-                        <motion.div key="history" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="max-w-4xl mx-auto space-y-8">
-                            <div className="text-center space-y-2 mb-12">
-                                <Clock9 className="w-16 h-16 text-indigo-500 mx-auto mb-4" />
-                                <h2 className="text-4xl font-black text-slate-800 dark:text-slate-100">Histórico de Exportações</h2>
-                                <p className="text-slate-500">Últimas planilhas geradas no seu dispositivo.</p>
-                            </div>
-
-                            <div className="grid gap-4">
-                                {history.length === 0 ? (
-                                    <div className="p-20 text-center bg-white dark:bg-slate-900 rounded-[40px] border-2 border-dashed border-slate-200 dark:border-slate-800 text-slate-400 italic">Nenhuma exportação registrada ainda.</div>
-                                ) : (
-                                    history.map((h) => (
-                                        <div key={h.id} className="bg-white dark:bg-slate-900 p-6 rounded-[32px] shadow-sm border border-slate-100 dark:border-slate-800 flex items-center justify-between group hover:shadow-lg transition-all">
-                                            <div className="flex items-center gap-6">
-                                                <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-[22px] flex items-center justify-center border-2 border-emerald-100">
-                                                    <Download className="w-7 h-7" />
-                                                </div>
-                                                <div>
-                                                    <p className="text-xl font-black text-slate-800 dark:text-slate-100 mb-0.5">{new Date(h.timestamp).toLocaleDateString('pt-BR')} às {new Date(h.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
-                                                    <div className="flex gap-4 text-xs font-bold text-slate-400 uppercase tracking-widest">
-                                                        <span>{h.itemCount} Itens</span>
-                                                        <span>•</span>
-                                                        <span>{h.locationCount} Locais</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <button 
-                                                onClick={() => {
-                                                    const ws = XLSX.utils.json_to_sheet(h.data.map(item => ({ 'Roda': item.roda, 'Locais': item.locais.join(', ') })));
-                                                    const wb = XLSX.utils.book_new();
-                                                    XLSX.utils.book_append_sheet(wb, ws, "Histórico Atualização");
-                                                    XLSX.writeFile(wb, `historico_rodas_${new Date(h.timestamp).toISOString().split('T')[0]}.xlsx`);
-                                                    toast.success('Histórico exportado!');
-                                                }}
-                                                className="px-4 sm:px-6 py-2.5 sm:py-3 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all opacity-100 lg:opacity-0 lg:group-hover:opacity-100 shrink-0"
-                                            >
-                                                Baixar Novamente
-                                            </button>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        </motion.div>
+            {historicoAberto && (
+                <Sheet title="Planilhas geradas" onClose={() => setHistoricoAberto(false)}>
+                    <p className="mk-hint">As últimas 20, guardadas neste aparelho.</p>
+                    {history.length === 0 ? <p className="mk-hint">Nenhuma planilha gerada ainda.</p> : (
+                        <ul className="mk-li">{history.map(h => (
+                            <li key={h.id}><button type="button" className="mk-opt" onClick={() => baixarDeNovo(h)}>
+                                <span><FileSpreadsheet size={22} /></span>
+                                <div><b>{new Date(h.timestamp).toLocaleDateString('pt-BR')} às {new Date(h.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b>
+                                    <small>{h.itemCount} {h.itemCount === 1 ? 'roda' : 'rodas'}, {h.locationCount} {h.locationCount === 1 ? 'local' : 'locais'}</small></div>
+                                <Download size={21} />
+                            </button></li>
+                        ))}</ul>
                     )}
-                </AnimatePresence>
-            </main>
-
+                </Sheet>
+            )}
+            <ConfirmDialog config={confirmar} onClose={() => setConfirmar(null)} />
             <ManualAddModal isOpen={isManualAddOpen} onClose={() => setIsManualAddOpen(false)} stock={stock} onAdd={handleManualSearch} mode="search" />
-        </div>
+        </AppShell>
     );
 };
-
-const ChevronRight = ({ className }: { className?: string }) => (
-    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-    </svg>
-);

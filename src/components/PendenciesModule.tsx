@@ -36,7 +36,7 @@ import { SketchModal } from './SketchModal';
 import { AudioRecorderModal } from './AudioRecorderModal';
 import { AudioPlayerModal } from './AudioPlayerModal';
 import { AppShell, ShellMode } from './ui/AppShell';
-import { Avisos, Sheet, Thumb } from './ui/parts';
+import { Avisos, Sheet, Thumb, useTabela } from './ui/parts';
 import { dataCurta } from '../services/homeSummary';
 import { saveSketch, getSketch, getAllSketches, deleteSketch, saveAudio, getAudio, getAllAudioKeys, deleteAudio } from '../lib/sketchStore';
 import {
@@ -59,18 +59,6 @@ interface PendenciesModuleProps {
     isAdmin?: boolean;
 }
 
-const TABELA = '(min-width: 1024px)';
-/** Tabela no computador e no tablet deitado; cartões no resto */
-const useTabela = () => {
-    const [on, setOn] = useState(() => window.matchMedia(TABELA).matches);
-    useEffect(() => {
-        const mq = window.matchMedia(TABELA);
-        const f = () => setOn(mq.matches);
-        mq.addEventListener('change', f);
-        return () => mq.removeEventListener('change', f);
-    }, []);
-    return on;
-};
 const num = (n: number) => n.toLocaleString('pt-BR');
 
 export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu, onNavigate, isAdmin = false }) => {

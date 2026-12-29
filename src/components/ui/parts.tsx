@@ -1,10 +1,23 @@
-import React, { forwardRef, useEffect, useId, useRef } from 'react';
+import React, { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { Barcode, Delete, LucideIcon, Minus, Plus, ScanBarcode, X } from 'lucide-react';
 import { Toaster, toast, useToasterStore } from 'react-hot-toast';
 import { MKR_LOGO_PATH } from '../MkrLogo';
 import { cn } from '../../utils';
 import { getWheelPhotoUrl } from '../../utils/photoUtils';
 import './ui.css';
+
+const LARGA = '(min-width: 1024px)';
+/** Tabela no computador e no tablet deitado; cartões no resto */
+export const useTabela = () => {
+    const [on, setOn] = useState(() => window.matchMedia(LARGA).matches);
+    useEffect(() => {
+        const mq = window.matchMedia(LARGA);
+        const f = () => setOn(mq.matches);
+        mq.addEventListener('change', f);
+        return () => mq.removeEventListener('change', f);
+    }, []);
+    return on;
+};
 
 /** Faixas diagonais da marca, no canto dos painéis */
 export const Stripes = () => (
@@ -61,6 +74,9 @@ export const Sheet: React.FC<{ title: string; onClose?: () => void; className?: 
         document.documentElement.style.overflow = 'hidden';
         ref.current?.focus();
         const onKey = (e: KeyboardEvent) => {
+            // Com uma janela sobre a outra, o teclado vale só para a de cima
+            const abertas = document.querySelectorAll('.mk-sheet');
+            if (abertas[abertas.length - 1] !== ref.current) return;
             if (e.key === 'Escape') return close.current?.();
             if (e.key !== 'Tab' || !ref.current) return;
             const items = ref.current.querySelectorAll<HTMLElement>('button:not(:disabled), input, select');
@@ -106,12 +122,12 @@ export const Avisos = () => {
 };
 
 /** Campo que recebe o leitor ou a digitação */
-export const ScanField = forwardRef<HTMLInputElement, { value: string; onChange: (v: string) => void; onSubmit: (e: React.FormEvent) => void }>(
-    ({ value, onChange, onSubmit }, ref) => (
+export const ScanField = forwardRef<HTMLInputElement, { value: string; onChange: (v: string) => void; onSubmit: (e: React.FormEvent) => void; dica?: string }>(
+    ({ value, onChange, onSubmit, dica = 'Bipe ou digite o código' }, ref) => (
         <form onSubmit={onSubmit} className="mk-scan">
             <label className="mk-in">
                 <Barcode size={24} /><span className="mk-sr">Código da roda</span>
-                <input ref={ref} type="text" value={value} onChange={e => onChange(e.target.value)} placeholder="Bipe ou digite o código"
+                <input ref={ref} type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={dica}
                     autoComplete="off" spellCheck={false} enterKeyHint="search" />
             </label>
         </form>

@@ -154,6 +154,17 @@ export async function sendSCLoadOrder(draft: Omit<SCLoadOrder, 'pdfPath' | 'exce
     return { ...order, email: await sendOrderEmail(order.id) };
 }
 
+/** Só conta os pedidos guardados, sem baixar cada um */
+export async function countSCLoadOrders(origem: LoadOrderOrigin): Promise<number> {
+    let total = 0;
+    for (let offset = 0; ; offset += 100) {
+        const { data, error } = await supabase.storage.from('fotos').list(`${rootFor(origem)}/registros`, { limit: 100, offset });
+        if (error) throw new Error(error.message);
+        total += (data || []).filter(file => file.name.endsWith('.json')).length;
+        if (!data || data.length < 100) return total;
+    }
+}
+
 export async function getSCLoadOrders(origem: LoadOrderOrigin = 'SC'): Promise<SCLoadOrder[]> {
     const ROOT = rootFor(origem);
     const storage = supabase.storage.from('fotos');

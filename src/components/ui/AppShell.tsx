@@ -148,8 +148,10 @@ export const AppShell: React.FC<{
     acao?: React.ReactNode;
     /** Tela que já cuida do claro/escuro (Estoque tem o automático) */
     tema?: { dark: boolean; setDark: (v: boolean) => void };
+    /** Tela de dentro: tocar na área atual do menu volta para o começo dela */
+    interna?: boolean;
     children: React.ReactNode;
-}> = ({ active, onNavigate, onRulesChange, nav, onOverlay, acao, tema, children }) => {
+}> = ({ active, onNavigate, onRulesChange, nav, onOverlay, acao, tema, interna, children }) => {
     const [janela, setJanela] = useState<Janela>(null);
     useEffect(() => { onOverlay?.(janela !== null); }, [janela, onOverlay]);
     const [dark, setDark] = useState(() => {
@@ -165,7 +167,7 @@ export const AppShell: React.FC<{
 
     const go = (mode: ShellMode) => {
         setJanela(null);
-        if (mode === active) window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (mode === active && !interna) window.scrollTo({ top: 0, behavior: 'smooth' });
         else onNavigate(mode);
     };
 

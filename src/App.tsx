@@ -205,6 +205,8 @@ export default function App() {
 
   const backToMenu = () => goBack('menu');
   const openFromMenu = (m: ShellMode) => (m === 'menu' ? backToMenu() : navigate(m));
+  // Dentro da Administração, o menu leva ao painel, sem pedir a senha de novo
+  const openFromAdmin = (m: ShellMode) => (m === 'admin-login' ? goBack('admin-dashboard') : openFromMenu(m));
 
   const renderScreen = () => {
     switch (mode) {
@@ -229,12 +231,15 @@ export default function App() {
               sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1');
               navigate('admin-dashboard', { replace: true });
             }}
+            onNavigate={openFromMenu}
+            semMenu={isStockOnly()}
             onBack={() => (isStockOnly() ? navigate('stock', { replace: true }) : backToMenu())}
           />
         );
       case 'admin-dashboard':
         return (
           <AdminDashboard
+            onNavigate={openFromAdmin}
             onSelectModule={(mod) => {
               if (mod === 'pendencies') navigate('admin-management');
               if (mod === 'settings') navigate('admin-settings');
@@ -251,13 +256,13 @@ export default function App() {
           />
         );
       case 'admin-prices':
-        return <AdminPricesPanel onBack={() => goBack('admin-dashboard')} />;
+        return <AdminPricesPanel onBack={() => goBack('admin-dashboard')} onNavigate={openFromAdmin} />;
       case 'admin-price-table':
-        return <AdminPriceTablePanel onBack={() => goBack('admin-dashboard')} />;
+        return <AdminPriceTablePanel onBack={() => goBack('admin-dashboard')} onNavigate={openFromAdmin} />;
       case 'admin-specs':
-        return <AdminSpecsPanel onBack={() => goBack('admin-dashboard')} />;
+        return <AdminSpecsPanel onBack={() => goBack('admin-dashboard')} onNavigate={openFromAdmin} />;
       case 'admin-romaneio':
-        return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} />;
+        return <AdminRomaneioPanel onBack={() => goBack('admin-dashboard')} onNavigate={openFromAdmin} />;
       case 'romaneio':
         return <RomaneioModule onBackToMenu={backToMenu} onOpenSCOrder={() => navigate('sc-load-order')} onOpenCMOrder={() => navigate('cm-load-order')} onNavigate={openFromMenu} />;
       case 'stock':
@@ -269,20 +274,22 @@ export default function App() {
       case 'admin-management':
         return (
           <AdminManagementPanel
+            onNavigate={openFromAdmin}
             onBack={() => goBack('admin-dashboard')}
             onViewTable={() => navigate('admin-panel')}
             onViewHistory={() => openAdminHistory('admin-management')}
           />
         );
       case 'admin-history':
-        return <HistoryModule onBack={() => goBack(adminHistoryBackMode)} />;
+        return <HistoryModule onBack={() => goBack(adminHistoryBackMode)} onNavigate={openFromAdmin} />;
       case 'admin-panel':
         return <PendenciesModule onBackToMenu={() => goBack('admin-management')} onNavigate={openFromMenu} isAdmin={true} />;
       case 'admin-settings':
-        return <AdminSettingsPanel onBack={() => goBack('admin-dashboard')} />;
+        return <AdminSettingsPanel onBack={() => goBack('admin-dashboard')} onNavigate={openFromAdmin} />;
       case 'admin-complete':
         return (
           <AdminCompletePanel
+            onNavigate={openFromAdmin}
             onBack={() => goBack('admin-dashboard')}
             onViewHistory={() => openAdminHistory('admin-complete')}
           />

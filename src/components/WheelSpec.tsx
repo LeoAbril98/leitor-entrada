@@ -36,9 +36,9 @@ const BasicsRow: React.FC<{ wheel: StockWheel }> = ({ wheel: w }) => {
     );
 };
 
-const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Reto' } as const;
+export const ASSENTAMENTO = { conico: 'Cônico', esferico: 'Esférico', plano: 'Reto' } as const;
 /** Opções oferecidas ao preencher (esférico fica só p/ fichas antigas) */
-const OPCOES_ASSENTAMENTO = ['conico', 'plano'] as const;
+export const OPCOES_ASSENTAMENTO = ['conico', 'plano'] as const;
 const ASSENTAMENTO_SUB = { conico: '60°', esferico: 'arredondado', plano: '' } as const;
 /** Cubo padrão das rodas MKR abertas para anel */
 export const CUBO_PADRAO = 72.6;
@@ -60,7 +60,7 @@ const corDe = (rings: Ring[], medida: number | null) => {
     return r ? CORES_ANEL[r.cor] ?? null : null;
 };
 /** "57,1" → 57.1 (o anel guardado na ficha é o furo de dentro, que encaixa no carro) */
-const medidaAnel = (v: string | null) => {
+export const medidaAnel = (v: string | null) => {
     if (!v || v.includes('→')) return null;
     const n = Number(v.replace(',', '.'));
     return Number.isFinite(n) && n > 0 ? n : null;
@@ -75,7 +75,7 @@ const ColorRing: React.FC<{ hex: string | null; className?: string }> = ({ hex, 
     </svg>
 );
 
-const mm = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+export const mm = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 /** Ficha da roda: a do aro dela vale por cima da que vale para todos os aros do modelo. */
 export function findSpec(specs: WheelSpec[], w: StockWheel): WheelSpec | null {
@@ -94,7 +94,7 @@ const HubIcon = svg(<><circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" 
 /** Anel de centralização */
 const RingIcon = svg(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4.5" /><path d="M12 3v4.5M12 16.5V21" strokeDasharray="1.5 2" /></>);
 /** Assentamento do parafuso: perfil da cabeça encostando na roda */
-const SeatIcons: Record<keyof typeof ASSENTAMENTO, React.FC<IconProps>> = {
+export const SeatIcons: Record<keyof typeof ASSENTAMENTO, React.FC<IconProps>> = {
     conico: svg(<><path d="M5 4h14" /><path d="M5 4l4.5 7h5L19 4" /><path d="M10 11v9M14 11v9" /></>),
     esferico: svg(<><path d="M5 4h14" /><path d="M5 4a7 7 0 0 0 14 0" /><path d="M10 10.6V20M14 10.6V20" /></>),
     plano: svg(<><rect x="4" y="4" width="16" height="4" rx="1" /><path d="M10 8v12M14 8v12" /></>),
@@ -232,7 +232,8 @@ const Choice: React.FC<{ on: boolean; onClick: () => void; children: React.React
     </button>
 );
 
-export const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: Ring[]; onDone: (changed: boolean) => void; defaultAll?: boolean }> = ({ wheel: w, spec, rings, onDone, defaultAll = false }) => {
+/** Estado e gravação da ficha técnica (usado aqui e na Administração) */
+export function useFicha({ wheel: w, spec, rings, onDone, defaultAll = false }: { wheel: StockWheel; spec: WheelSpec | null; rings: Ring[]; onDone: (changed: boolean) => void; defaultAll?: boolean }) {
     // Ficha nova já vem com o padrão MKR: cubo 72,6 aberto para anel
     const [cubo, setCubo] = useState(spec ? (spec.cubo != null ? mm(spec.cubo) : '') : mm(CUBO_PADRAO));
     const [tipo, setTipo] = useState<WheelSpec['cubo_tipo']>(spec ? spec.cubo_tipo : 'anel');
@@ -283,12 +284,24 @@ export const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; r
     };
 
     const remove = async () => {
-        if (!spec || !confirm('Apagar a ficha técnica?')) return;
+        if (!spec) return;
         setBusy(true);
         try { await deleteWheelSpec(spec); toast.success('Ficha apagada'); onDone(true); }
         catch { toast.error('Não foi possível apagar'); }
         finally { setBusy(false); }
     };
+
+    return {
+        cubo, setCubo, tipo, setTipo, ringList, novo, setNovo, aneis, setAneis, carga, setCarga, assento, setAssento,
+        allAros, setAllAros, busy, save, addRing, remove,
+    };
+}
+
+export const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; rings: Ring[]; onDone: (changed: boolean) => void; defaultAll?: boolean }> = ({ wheel: w, spec, rings, onDone, defaultAll = false }) => {
+    const {
+        cubo, setCubo, tipo, setTipo, ringList, novo, setNovo, aneis, setAneis, carga, setCarga, assento, setAssento,
+        allAros, setAllAros, busy, save, addRing, remove,
+    } = useFicha({ wheel: w, spec, rings, onDone, defaultAll });
 
     return (
         <div data-share-hide className="mt-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3.5 space-y-3">
@@ -374,7 +387,7 @@ export const SpecEditor: React.FC<{ wheel: StockWheel; spec: WheelSpec | null; r
 
             <div className="flex gap-2 pt-1">
                 {spec && (
-                    <button onClick={remove} disabled={busy} className="h-11 w-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 flex items-center justify-center" aria-label="Apagar ficha">
+                    <button onClick={() => { if (confirm('Apagar a ficha técnica?')) void remove(); }} disabled={busy} className="h-11 w-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 flex items-center justify-center" aria-label="Apagar ficha">
                         <Trash2 className="w-4 h-4" />
                     </button>
                 )}

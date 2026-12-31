@@ -1,17 +1,20 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { logoAnimada } from './logoAnimada';
 
-/** Carregando: a logo da MKR acende faixa por faixa. */
-export const LogoCarregando: React.FC<{ texto?: string; tela?: boolean }> = ({ texto = 'Carregando', tela }) => {
+/** Só a logo acendendo faixa por faixa (na placa escura, no tema claro) */
+export const LogoPlaca: React.FC = () => {
     const id = useId().replace(/[^\w-]/g, '');
     const logo = useMemo(() => ({ __html: logoAnimada(id) }), [id]);
-    return (
-        <div role="status" className={tela ? 'mkr-carrega mkr-carrega-tela' : 'mkr-carrega'}>
-            <span className="mkr-placa" dangerouslySetInnerHTML={logo} />
-            <p>{texto}</p>
-        </div>
-    );
+    return <span className="mkr-placa" aria-hidden="true" dangerouslySetInnerHTML={logo} />;
 };
+
+/** Carregando: a logo da MKR com o texto embaixo. */
+export const LogoCarregando: React.FC<{ texto?: string; tela?: boolean }> = ({ texto = 'Carregando', tela }) => (
+    <div role="status" className={tela ? 'mkr-carrega mkr-carrega-tela' : 'mkr-carrega'}>
+        <LogoPlaca />
+        <p>{texto}</p>
+    </div>
+);
 
 /** Janela enquanto o PDF é montado: logo animada e quantas fotos já foram. "Esconder" deixa seguir usando a tela. */
 export const GerandoArquivo: React.FC<{ feito: number; total: number; onEsconder: () => void }> = ({ feito, total, onEsconder }) => {

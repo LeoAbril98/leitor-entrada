@@ -5,6 +5,7 @@ import { getItemPrices, getPdfPrices, getPriceTable, getStockSnapshot, getSystem
 import { findTireSpec, TirePanel } from './TireSpec';
 import { findSpec, SpecPanel } from './WheelSpec';
 import { LOGIN_OBRIGATORIO, useSession } from '../lib/auth';
+import { GerandoArquivo, LogoPlaca } from './ui/LogoCarregando';
 import { TIRE_REPORT } from '../data/tireReport';
 import { getExtraPhotosOf, getPhotoVersion, isVideoUrl, getWheelGallery, getWheelPhotoDetails, subscribePhotos } from '../utils/photoUtils';
 import { captureCard } from '../utils/shareCard';
@@ -536,12 +537,12 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         return;
                     }
                     setProfileOpen(false);
-                    // App interno: janela com a logo animada (dá para esconder e seguir pelo aviso do topo). Sites: só o aviso
+                    // Janela com a logo animada; dá para esconder e seguir pelo aviso do topo
                     const id = 'gerar-pdf';
-                    pdfEscondido.current = !Visual;
+                    pdfEscondido.current = false;
                     setEscondido(false);
                     const andamento = (d: number, t: number) => {
-                        if (Visual) setGerando({ feito: d, total: t });
+                        setGerando({ feito: d, total: t });
                         if (pdfEscondido.current) toast.loading(t ? `Gerando o PDF… fotos ${d} de ${t}` : 'Gerando o PDF…', { id });
                     };
                     andamento(0, 0);
@@ -656,6 +657,14 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             </AnimatePresence>
     );
 
+    const janelaPdf = gerando && !escondido && (
+        <GerandoArquivo {...gerando} onEsconder={() => {
+            pdfEscondido.current = true;
+            setEscondido(true);
+            toast.loading('Gerando o PDF…', { id: 'gerar-pdf' });
+        }} />
+    );
+
     if (Visual) return (
         <Visual
             {...{
@@ -669,7 +678,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 selecting, setSelecting, exitSelecting, selected, selectedPhotos, preparing, toggleSelect, sendLink, sendSelected,
                 selectedWheels: selected.map(c => byCode.get(c)).filter((w): w is StockWheel => !!w), semFoto: (c: string) => files.current.get(c) === null,
                 ajustes, fotoAmpliada,
-                gerando: escondido ? null : gerando, esconderGerando: () => { pdfEscondido.current = true; setEscondido(true); toast.loading('Gerando o PDF…', { id: 'gerar-pdf' }); },
+                janelaPdf,
             }}
         />
     );
@@ -1140,6 +1149,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
             {ajustes}
 
             {fotoAmpliada}
+            {janelaPdf}
         </div>
     );
 };
@@ -1389,7 +1399,7 @@ const UpdatedNotice: React.FC<{ at: string }> = ({ at }) => {
 
 const LOADING_STEPS = ['Buscando rodas e pneus', 'Somando estoque do PR', 'Conferindo SC e SP', 'Separando por linha'];
 
-/** Carregamento: roda girando, etapas que se alternam e cartões “fantasma” com brilho passando. */
+/** Carregamento: logo acendendo, etapas que se alternam e cartões “fantasma” com brilho passando. */
 const StockLoading: React.FC = () => {
     const [step, setStep] = useState(0);
     useEffect(() => {
@@ -1399,12 +1409,7 @@ const StockLoading: React.FC = () => {
     return (
         <div role="status" aria-live="polite">
             <div className="flex flex-col items-center pt-6 pb-7">
-                <div className="relative w-20 h-20">
-                    <span className="absolute inset-0 rounded-full bg-mkr-400/20 animate-ping" />
-                    <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-mkr-500 to-zinc-800 shadow-xl shadow-mkr-500/30 flex items-center justify-center">
-                        <Disc3 className="w-11 h-11 text-white animate-spin [animation-duration:1.2s]" strokeWidth={1.6} />
-                    </div>
-                </div>
+                <LogoPlaca />
                 <AnimatePresence mode="wait">
                     <motion.p
                         key={step}

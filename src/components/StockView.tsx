@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CircleSlash, Images,
 import type { PriceTable } from '../lib/supabase';
 import { lineLabel, modelName, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { cn } from '../utils';
-import { GerandoArquivo, LogoCarregando } from './ui/LogoCarregando';
+import { LogoCarregando } from './ui/LogoCarregando';
 import { dataCurta } from '../services/homeSummary';
 import { CarSheet } from './CarSheet';
 import { PriceSheet } from './PriceSheet';
@@ -35,8 +35,7 @@ export interface StockVisualProps {
     toggleSelect: (w: StockWheel) => void; sendLink: (codes?: string[]) => void; sendSelected: () => void;
     selectedWheels: StockWheel[]; semFoto: (codigo: string) => boolean;
     ajustes: React.ReactNode; fotoAmpliada: React.ReactNode;
-    /** PDF sendo gerado: fotos já buscadas */
-    gerando: { feito: number; total: number } | null; esconderGerando: () => void;
+    janelaPdf: React.ReactNode;
 }
 export type StockVisual = React.ComponentType<StockVisualProps>;
 
@@ -259,7 +258,7 @@ const StockView = ({ onBackToMenu, onNavigate, ...v }: StockVisualProps & { onBa
         </AppShell>
         {/* Fora da moldura: parte dela vira a imagem mandada ao cliente, então não pega a letra nem as cores daqui */}
         {v.fotoAmpliada}
-        {v.gerando && <GerandoArquivo {...v.gerando} onEsconder={v.esconderGerando} />}
+        {v.janelaPdf}
     </>);
 };
 

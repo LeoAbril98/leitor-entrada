@@ -1,9 +1,5 @@
-import aro from './assets/m37-aro.webp';
-import face from './assets/m37-face.webp';
+import { logoAnimada } from './components/ui/logoAnimada';
 import './avisoVersao.css';
-
-// Roda M37 de verdade: o aro fica parado e só a face gira (achatada como na foto)
-const RODA = `<div class="av-roda" aria-hidden="true"><img src="${aro}" alt=""><span><img src="${face}" alt=""></span></div>`;
 
 /** Janela que avisa que saiu versão nova. Sem React: aparece em qualquer tela do app e dos sites. */
 export function mostrarVersaoNova(atualizar: () => void) {
@@ -12,7 +8,7 @@ export function mostrarVersaoNova(atualizar: () => void) {
     const fundo = document.createElement('div');
     fundo.id = 'pwa-update-modal';
     fundo.innerHTML = `<div class="av-card" role="dialog" aria-labelledby="av-tit" aria-describedby="av-msg">
-        <div class="av-topo">${RODA}</div>
+        <div class="av-topo">${logoAnimada('aviso')}</div>
         <div class="av-txt"><h2 id="av-tit">Tem versão nova</h2><p id="av-msg" aria-live="polite">Leva só alguns segundos. A tela vai abrir de novo, então termine antes o que estiver fazendo.</p></div>
         <div class="av-bts"><button type="button" id="pwa-cancel-btn">Mais tarde</button><button type="button" id="pwa-confirm-btn">Atualizar</button></div>
     </div>`;

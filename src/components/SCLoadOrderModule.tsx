@@ -10,7 +10,7 @@ import { AppShell, ShellMode } from './ui/AppShell';
 import { Avisos, Sheet, Stripes, Thumb, useTabela } from './ui/parts';
 import { BotaoTopo, Busca, Filtros, Interruptor, Topo, Vazio } from './ui/campos';
 import { cn } from '../utils';
-import { RodaGirando } from './ui/Roda';
+import { LogoCarregando } from './ui/LogoCarregando';
 import { OrderSentConfirmation } from './OrderSentConfirmation';
 import { matchesSearchTerms } from '../utils/wheelVariations';
 import { matchesStockFilter, type StockFilter } from '../utils/stockFilters';
@@ -168,7 +168,7 @@ export function SCLoadOrderModule({ onBack, onNavigate, origem = 'SC' }: { onBac
             {!!draft?.itens.length && !loading && loads.length > 1 && <p className="mk-hint mk-dica">Para trocar de carga, envie este pedido ou tire as rodas dele.</p>}
 
             {error && <div role="alert" className="mk-note mk-yel"><TriangleAlert size={22} /><div>{error}</div><button type="button" onClick={refresh}>Tentar de novo</button></div>}
-            {loading && !load && <RodaGirando texto="Carregando cargas e estoques" />}
+            {loading && !load && <LogoCarregando texto="Carregando cargas e estoques" />}
             {!loading && !load && (draft
                 ? <Vazio icon={Truck} titulo="Esta carga não está mais disponível" texto="O pedido salvo ainda pode ser revisado e enviado." />
                 : <Vazio icon={Truck} titulo={`Nenhuma carga de ${nomeOrigem}`} texto="Quando a Administração importar uma carga, ela aparece aqui." />)}

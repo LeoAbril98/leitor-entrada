@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { isDoubleBox } from '../utils/volumeRules';
 import { ArrowLeft, ArrowUp, ChevronDown, Clock, Download, MapPin, Printer, RefreshCw, Search, SearchX, TriangleAlert, Truck } from 'lucide-react';
 import { cn } from '../utils';
-import { RodaGirando } from './ui/Roda';
+import { LogoCarregando } from './ui/LogoCarregando';
 import {
     Romaneio,
     RomaneioItem,
@@ -573,7 +573,7 @@ export const RomaneioModule: React.FC<RomaneioModuleProps> = ({ onBackToMenu, on
                 </div>
 
                 {semCarga && (isSyncing && !romaneios.length ? (
-                    <RodaGirando texto="Carregando as cargas" />
+                    <LogoCarregando texto="Carregando as cargas" />
                 ) : (
                     <div className="mk-empty">
                         <span><Truck size={42} /></span>

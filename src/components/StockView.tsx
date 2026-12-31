@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CircleSlash, Images,
 import type { PriceTable } from '../lib/supabase';
 import { lineLabel, modelName, StockKind, StockState, StockWheel } from '../utils/stockSearch';
 import { cn } from '../utils';
-import { RodaGirando } from './ui/Roda';
+import { LogoCarregando } from './ui/LogoCarregando';
 import { dataCurta } from '../services/homeSummary';
 import { CarSheet } from './CarSheet';
 import { PriceSheet } from './PriceSheet';
@@ -180,7 +180,7 @@ const StockView = ({ onBackToMenu, onNavigate, ...v }: StockVisualProps & { onBa
                 <div className="mk-old mk-larg">{v.view === 'precos' ? <PriceSheet query={v.deferredQuery} table={v.priceTable} /> : <CarSheet />}</div>
             ) : (
                 <div className={cn('mk-elist', v.selecting && 'mk-comp')}>
-                    {!v.wheels && !v.error && <RodaGirando texto="Carregando o estoque" />}
+                    {!v.wheels && !v.error && <LogoCarregando texto="Carregando o estoque" />}
                     {v.picked.length > 0 && v.wheels && (
                         <div className="mk-note"><div style={{ flex: 1 }}>Só o que veio no link<small>{v.results.length} {v.results.length === 1 ? v.noun.one : v.noun.many}</small></div><button type="button" className="mk-line" style={{ width: 'auto' }} onClick={v.showAll}>Ver tudo</button></div>
                     )}

@@ -1,0 +1,21 @@
+/* Animação de carregar do app interno (LogoCarregando.tsx). Fica fora de ui.css porque aparece antes das telas.
+   Só surge se a espera passar de um instante, para não piscar. */
+.mkr-carrega { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 20px; color: #15161a; }
+.dark .mkr-carrega { color: #fff; }
+.mkr-carrega > * { opacity: 0; animation: mkr-surge .25s .15s ease-out forwards; }
+.mkr-carrega-tela { min-height: 100vh; min-height: 100dvh; justify-content: center; background: #eceef1; font-family: "Archivo MKR", "Inter", system-ui, sans-serif; }
+.dark .mkr-carrega-tela { background: #0c0a0e; }
+/* No tema claro a logo prata fica numa placa escura, para manter as cores certas */
+.mkr-placa { display: block; padding: 24px 26px; border-radius: 26px; background: linear-gradient(150deg, #25272c, #0c0a0e); }
+.dark .mkr-placa { background: none; padding: 8px; }
+.mkr-placa svg { display: block; }
+.mkr-carrega p { margin: 0; font-size: 16px; font-weight: 650; text-align: center; }
+.mkr-f { animation: mkr-acende 1.9s ease-in-out infinite; }
+.mkr-f2 { animation-delay: .14s; }
+.mkr-f3 { animation-delay: .28s; }
+.mkr-f4 { animation-delay: .42s; }
+.mkr-luz { transform: skewX(-20deg); animation: mkr-luz 1.9s .42s ease-in-out infinite; }
+@keyframes mkr-acende { 0%, 100% { opacity: .22; } 22%, 72% { opacity: 1; } }
+@keyframes mkr-luz { 0%, 18% { transform: translateX(0) skewX(-20deg); } 70%, 100% { transform: translateX(1160px) skewX(-20deg); } }
+@keyframes mkr-surge { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mkr-f { animation: none; } .mkr-luz { display: none; } }

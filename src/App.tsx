@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HomeMenu } from './components/HomeMenu';
 import type { ShellMode } from './components/ui/AppShell';
-import { RodaGirando } from './components/ui/Roda';
+import { LogoCarregando } from './components/ui/LogoCarregando';
 import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
 
 // Módulos carregados sob demanda: só baixa o código da tela que for aberta.
@@ -109,7 +109,7 @@ const readState = (): HistoryState | null => {
 };
 
 // Quem entra por /consulta (de fora) continua com o carregando neutro
-const ModuleLoading = () => !isStockOnly() ? <RodaGirando tela /> : (
+const ModuleLoading = () => !isStockOnly() ? <LogoCarregando tela /> : (
   <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
     <div className="w-10 h-10 rounded-full border-4 border-slate-200 dark:border-slate-800 border-t-indigo-500 animate-spin" />
   </div>

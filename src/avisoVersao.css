@@ -4,11 +4,13 @@
 .av-card { width: 100%; max-width: 380px; max-height: 100%; overflow: auto; border-radius: 26px; background: #fff; color: #15161a; box-shadow: 0 24px 60px #0008; transform: translateY(14px) scale(.97); transition: transform .28s cubic-bezier(.2, .9, .3, 1.15); outline: none; }
 .dark .av-card { background: #1a1b1f; color: #fff; box-shadow: 0 0 0 1px #ffffff1c, 0 24px 60px #000c; }
 .aberto .av-card { transform: none; }
-.av-topo { position: relative; overflow: hidden; height: 124px; display: grid; place-items: center; background: linear-gradient(135deg, #d3151c, #86090e); }
-.av-topo::before { content: ""; position: absolute; right: -12px; top: 0; bottom: 0; width: 120px; transform: skewX(-32deg); background: linear-gradient(90deg, #ffffff1f 0 26px, transparent 26px 40px, #ffffff1f 40px 58px, transparent 58px 72px, #ffffff1f 72px 82px, transparent 82px); }
-.av-topo svg { position: relative; width: 84px; height: 84px; }
-.av-gira { transform-box: view-box; transform-origin: 50% 50%; animation: av-gira 5s linear infinite; }
-.indo .av-gira { animation-duration: 1s; }
+.av-topo { height: 150px; display: grid; place-items: center; background: radial-gradient(circle at 50% 46%, #757983, #2a2c32 58%, #15161a); }
+.av-roda { position: relative; width: 132px; height: 132px; filter: drop-shadow(0 7px 9px #0008); }
+.av-roda > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A face é um círculo achatado para 89% na largura; gira dentro desse achatamento */
+.av-roda > span { position: absolute; left: 12.72%; top: 1.62%; height: 96.76%; aspect-ratio: 1; transform: scaleX(.8906); transform-origin: 0 0; }
+.av-roda > span img { display: block; width: 100%; height: 100%; max-width: none; animation: av-gira 7s linear infinite; }
+.indo .av-roda > span img { animation-duration: 1.1s; }
 @keyframes av-gira { to { transform: rotate(360deg); } }
 .av-txt { padding: 20px 20px 4px; text-align: center; }
 .av-txt h2 { margin: 0 0 7px; font-size: 23px; line-height: 1.15; font-weight: 750; }
@@ -24,4 +26,4 @@
 .dark .av-bts #pwa-confirm-btn:focus-visible { outline-color: #fff; }
 .indo .av-bts { grid-template-columns: 1fr; }
 .indo #pwa-cancel-btn { display: none; }
-@media (prefers-reduced-motion: reduce) { .av-gira { animation: none; } .av-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .av-roda > span img { animation: none; } .av-card { transition: none; } }

@@ -1,7 +1,9 @@
+import aro from './assets/m37-aro.webp';
+import face from './assets/m37-face.webp';
 import './avisoVersao.css';
 
-const raio = (a: number) => `<g transform="rotate(${a} 60 60)" fill="#fff"><path d="M54 52 L48.5 21.8 L55 20.6 L59 50 Z"/><path d="M66 52 L71.5 21.8 L65 20.6 L61 50 Z"/></g>`;
-const RODA = `<svg viewBox="0 0 120 120" aria-hidden="true"><g class="av-gira"><circle cx="60" cy="60" r="57" fill="#15161a"/><circle cx="60" cy="60" r="41" fill="#0c0a0e" stroke="#fff" stroke-width="4.5"/>${[0, 72, 144, 216, 288].map(raio).join('')}<circle cx="60" cy="60" r="13.5" fill="#fff"/><circle cx="60" cy="60" r="6.5" fill="#c9141b"/></g></svg>`;
+// Roda M37 de verdade: o aro fica parado e só a face gira (achatada como na foto)
+const RODA = `<div class="av-roda" aria-hidden="true"><img src="${aro}" alt=""><span><img src="${face}" alt=""></span></div>`;
 
 /** Janela que avisa que saiu versão nova. Sem React: aparece em qualquer tela do app e dos sites. */
 export function mostrarVersaoNova(atualizar: () => void) {

@@ -19,3 +19,20 @@
 @keyframes mkr-luz { 0%, 18% { transform: translateX(0) skewX(-20deg); } 70%, 100% { transform: translateX(1160px) skewX(-20deg); } }
 @keyframes mkr-surge { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mkr-f { animation: none; } .mkr-luz { display: none; } }
+/* Gerando arquivo (Estoque) */
+.mkr-gera { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: #0009; color: #15161a; font-family: "Archivo MKR", "Inter", system-ui, sans-serif; font-stretch: 92%; animation: mkr-some .2s ease-out; }
+@keyframes mkr-some { from { opacity: 0; } }
+.mkr-gera > div { width: 100%; max-width: 380px; border-radius: 26px; overflow: hidden; background: #fff; text-align: center; box-shadow: 0 24px 60px #0008; }
+.mkr-gera-topo { height: 138px; display: grid; place-items: center; background: linear-gradient(150deg, #2b2d33, #0c0a0e); }
+.mkr-gera-topo svg { width: 220px; height: 67px; }
+.mkr-gera h2 { margin: 18px 20px 5px; font-size: 23px; line-height: 1.15; font-weight: 750; }
+.mkr-gera p { margin: 0; font-size: 16px; color: #585c66; font-variant-numeric: tabular-nums; }
+.mkr-gera i { display: block; height: 8px; margin: 16px 20px 0; border-radius: 4px; background: #d9dce2; overflow: hidden; }
+.mkr-gera i b { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #86090e, #d3151c); transform-origin: 0 0; transition: transform .25s ease-out; }
+.mkr-gera button { width: calc(100% - 40px); min-height: 50px; margin: 18px 20px 20px; border-radius: 17px; border: 1px solid #b9bdc6; font-size: 16px; font-weight: 700; }
+.mkr-gera button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.dark .mkr-gera { color: #fff; }
+.dark .mkr-gera > div { background: #1a1b1f; box-shadow: 0 0 0 1px #ffffff1c, 0 24px 60px #000c; }
+.dark .mkr-gera p { color: #b4b7bf; }
+.dark .mkr-gera i { background: #ffffff24; }
+.dark .mkr-gera button { border-color: #ffffff40; }

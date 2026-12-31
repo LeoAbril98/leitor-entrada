@@ -119,7 +119,8 @@
 .mk-in { height: 48px; min-width: 0; border-radius: 16px; background: var(--s1); border: 1px solid var(--bd); padding: 0 13px; display: flex; align-items: center; gap: 9px; color: var(--k2); }
 .mk-in input { flex: 1; min-width: 0; width: 100%; height: 100%; background: transparent; outline: none; color: var(--k); font-size: 16px; }
 .mk-in input::placeholder { color: var(--k2); opacity: 1; }
-.mk-in:focus-within, .mk-pick:focus-within { outline: 3px solid var(--k); outline-offset: 1px; }
+/* Por dentro: por fora, o topo fixo da tela cortava o contorno */
+.mk-in:focus-within, .mk-pick:focus-within { outline: 2.5px solid var(--k); outline-offset: -2px; }
 .mk-pick { position: relative; height: 48px; border-radius: 16px; background: var(--s1); border: 1px solid var(--bd); padding: 0 11px 0 13px; display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 15px; white-space: nowrap; }
 .mk-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .mk-pick option { color: #15161a; background: #fff; }
@@ -204,7 +205,7 @@
 .mk-scan { margin-bottom: 10px; }
 .mk-scan .mk-in { height: 56px; border-radius: 18px; gap: 12px; }
 .mk-scan .mk-in input { font-size: 17px; }
-.mk-scan .mk-in:focus-within { outline-width: 2px; outline-offset: -1px; }
+.mk-scan .mk-in:focus-within { outline-width: 2px; outline-offset: -2px; }
 .mk-th.mk-noimg { display: grid; place-items: center; background: var(--sk); color: var(--warn); }
 .mk-sheet .mk-files > li { padding: 9px 0; }
 .mk-in > button { width: 40px; height: 44px; margin-right: -10px; display: grid; place-items: center; flex: none; }
@@ -798,7 +799,7 @@
 .mk-local input { width: 100%; height: 50px; background: transparent; color: #fff; font-size: 42px; line-height: 1.05; font-weight: 800; }
 .mk .mk-local input { outline: none; }
 .mk-local input::placeholder { color: #ffffff8c; }
-.mk-local:has(input:focus-visible) { outline: 2px solid var(--k); outline-offset: 1px; }
+.mk-local:has(input:focus-visible) { outline: 2.5px solid #fff; outline-offset: -5px; }
 .mk-local button { min-height: 46px; border-radius: 15px; padding: 0 14px; background: #ffffff2b; display: flex; align-items: center; gap: 8px; font-weight: 700; color: #fff; }
 .mk-cnt .mk-rd > .mk-chs, .mk-chs { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin-top: 7px; }
 .mk-chs .mk-chip { padding: 0 2px 0 12px; max-width: 100%; }

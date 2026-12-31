@@ -136,6 +136,9 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
     const [state, setState] = useState<StockState | 'ALL'>('ALL');
     // Zeradas aparecem por padrão (0 0 0); o filtro "Só com estoque" esconde
     const [onlyStock, setOnlyStock] = useState(false);
+    const [gerando, setGerando] = useState<{ feito: number; total: number } | null>(null);
+    const [escondido, setEscondido] = useState(false);
+    const pdfEscondido = useRef(false);
     const [limit, setLimit] = useState(PAGE);
     const [zoom, setZoom] = useState<StockWheel | null>(null);
     // Fichas técnicas (cubo, anel, carga, assentamento): abertas para todos, guardadas no aparelho
@@ -533,7 +536,15 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         return;
                     }
                     setProfileOpen(false);
-                    const id = toast.loading('Gerando o PDF…');
+                    // App interno: janela com a logo animada (dá para esconder e seguir pelo aviso do topo). Sites: só o aviso
+                    const id = 'gerar-pdf';
+                    pdfEscondido.current = !Visual;
+                    setEscondido(false);
+                    const andamento = (d: number, t: number) => {
+                        if (Visual) setGerando({ feito: d, total: t });
+                        if (pdfEscondido.current) toast.loading(t ? `Gerando o PDF… fotos ${d} de ${t}` : 'Gerando o PDF…', { id });
+                    };
+                    andamento(0, 0);
                     try {
                         const pdf = await import('../utils/stockPdf');
                         if (what === 'pneu' && !items.some(pdf.isReportTire)) {
@@ -542,7 +553,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                         }
                         const opts = {
                             prices: withPrices && showPrices,
-                            onProgress: (d: number, t: number) => toast.loading(`Gerando o PDF… fotos ${d} de ${t}`, { id }),
+                            onProgress: andamento,
                         };
                         if (what === 'roda') await pdf.downloadStockPdf(items, opts);
                         else await pdf.downloadTirePdf(items, opts);
@@ -550,6 +561,8 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                     } catch (err) {
                         console.error(err);
                         toast.error('Não deu para gerar o PDF.', { id });
+                    } finally {
+                        setGerando(null);
                     }
                 } : undefined}
             />
@@ -656,6 +669,7 @@ export const StockModule: React.FC<Props> = ({ onBackToMenu, standalone = false,
                 selecting, setSelecting, exitSelecting, selected, selectedPhotos, preparing, toggleSelect, sendLink, sendSelected,
                 selectedWheels: selected.map(c => byCode.get(c)).filter((w): w is StockWheel => !!w), semFoto: (c: string) => files.current.get(c) === null,
                 ajustes, fotoAmpliada,
+                gerando: escondido ? null : gerando, esconderGerando: () => { pdfEscondido.current = true; setEscondido(true); toast.loading('Gerando o PDF…', { id: 'gerar-pdf' }); },
             }}
         />
     );

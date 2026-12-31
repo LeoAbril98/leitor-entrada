@@ -218,7 +218,7 @@ button.mk-carga { cursor: pointer; }
 .mk .mk-oco { background: var(--sk); border: 2px dashed #777a83; }
 .mk-arq { position: relative; cursor: pointer; margin-bottom: 12px; }
 .mk-arq input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
-.mk-arq:focus-within { outline: 3px solid var(--k); outline-offset: 2px; }
+.mk-arq:focus-within { outline: 3px solid var(--k); outline-offset: -3px; }
 .mk-off { opacity: .55; pointer-events: none; }
 .mk-ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
 .mk-ops > * { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 16px; overflow: hidden; background: #fff; border: 1px solid var(--ln); margin: 0; }

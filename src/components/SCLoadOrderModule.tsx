@@ -10,7 +10,9 @@ import { AppShell, ShellMode } from './ui/AppShell';
 import { Avisos, Sheet, Stripes, Thumb, useTabela } from './ui/parts';
 import { BotaoTopo, Busca, Filtros, Interruptor, Topo, Vazio } from './ui/campos';
 import { cn } from '../utils';
+import { RodaGirando } from './ui/Roda';
 import { OrderSentConfirmation } from './OrderSentConfirmation';
+import { matchesSearchTerms } from '../utils/wheelVariations';
 import { matchesStockFilter, type StockFilter } from '../utils/stockFilters';
 
 import { useLoadOrderDraft } from '../hooks/useLoadOrderDraft';
@@ -63,7 +65,10 @@ export function SCLoadOrderModule({ onBack, onNavigate, origem = 'SC' }: { onBac
     const items = useMemo(() => load ? getSCLoadItems(load) : [], [load]);
     const total = draft?.itens.reduce((sum, item) => sum + item.quantidade, 0) || 0;
     const quantityFor = (codigo: string) => draft?.itens.find(item => item.codigo === codigo)?.quantidade || 0;
-    const visibleItems = items.filter(item => `${item.codigo} ${item.descricao}`.toLowerCase().includes(search.trim().toLowerCase()) &&
+    const palavras = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const naBusca = (item: { codigo: string; descricao: string }) =>
+        matchesSearchTerms(palavras, item.descricao, t => `${item.codigo} ${item.descricao}`.toLowerCase().includes(t));
+    const visibleItems = items.filter(item => naBusca(item) &&
         matchesStockFilter(stockFilter, stockPR.get(item.codigo) ?? 0, scStockAvailable ? stockSC.get(item.codigo) ?? 0 : null) &&
         (!onlyOrdered || quantityFor(item.codigo) > 0));
 
@@ -110,7 +115,7 @@ export function SCLoadOrderModule({ onBack, onNavigate, origem = 'SC' }: { onBac
     };
     const nomeOrigem = origem === 'CM' ? 'Campinas' : 'Santa Catarina';
     const Bandeira = origem === 'CM' ? FlagSP : FlagSC;
-    const daBusca = items.filter(item => `${item.codigo} ${item.descricao}`.toLowerCase().includes(search.trim().toLowerCase()) && (!onlyOrdered || quantityFor(item.codigo) > 0));
+    const daBusca = items.filter(item => naBusca(item) && (!onlyOrdered || quantityFor(item.codigo) > 0));
     const conta = (filtro: StockFilter) => daBusca.filter(item => matchesStockFilter(filtro, stockPR.get(item.codigo) ?? 0, scStockAvailable ? stockSC.get(item.codigo) ?? 0 : null)).length;
     const estoqueOrigem = (codigo: string) => scStockAvailable ? stockSC.get(codigo) ?? 0 : null;
     const travaCarga = !!draft?.itens.length || sending || loading || restoring;
@@ -163,7 +168,7 @@ export function SCLoadOrderModule({ onBack, onNavigate, origem = 'SC' }: { onBac
             {!!draft?.itens.length && !loading && loads.length > 1 && <p className="mk-hint mk-dica">Para trocar de carga, envie este pedido ou tire as rodas dele.</p>}
 
             {error && <div role="alert" className="mk-note mk-yel"><TriangleAlert size={22} /><div>{error}</div><button type="button" onClick={refresh}>Tentar de novo</button></div>}
-            {loading && !load && <div role="status" className="mk-note"><Loader2 size={22} className="animate-spin" /><div>Carregando cargas e estoques</div></div>}
+            {loading && !load && <RodaGirando texto="Carregando cargas e estoques" />}
             {!loading && !load && (draft
                 ? <Vazio icon={Truck} titulo="Esta carga não está mais disponível" texto="O pedido salvo ainda pode ser revisado e enviado." />
                 : <Vazio icon={Truck} titulo={`Nenhuma carga de ${nomeOrigem}`} texto="Quando a Administração importar uma carga, ela aparece aqui." />)}

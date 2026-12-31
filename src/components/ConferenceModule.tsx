@@ -20,6 +20,7 @@ import {
     updateCloudCargaItemQty,
     clearCloudCargaItems
 } from '../lib/supabase';
+import { RodaGirando } from './ui/Roda';
 import { matchesSearchTerms } from '../utils/wheelVariations';
 import { StockItem } from '../types';
 import { cn } from '../utils';
@@ -1608,7 +1609,7 @@ export const ConferenceModule: React.FC<ConferenceModuleProps> = ({ onBackToMenu
     };
 
     const listaEstoque = () => {
-        if (stock.length === 0 && baixando) return <div role="status" aria-label="Baixando o estoque">{[0, 1, 2, 3].map(i => <div key={i} className="mk-skel" style={{ height: 112 }} />)}</div>;
+        if (stock.length === 0 && baixando) return <RodaGirando texto="Baixando o estoque" />;
         if (filteredEstoqueList.length === 0) return semLinhas;
         const linhas = filteredEstoqueList.slice(0, limite);
         if (tabela) return (

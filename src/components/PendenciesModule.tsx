@@ -26,6 +26,7 @@ import {
 import { StockItem } from '../types';
 import { PendencyQuantityModal } from './PendencyQuantityModal';
 import { cn } from '../utils';
+import { RodaGirando } from './ui/Roda';
 import photoMap from '../data/photoMap.json';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
@@ -1301,7 +1302,7 @@ export const PendenciesModule: React.FC<PendenciesModuleProps> = ({ onBackToMenu
             </div>
 
             {carregando ? (
-                <div role="status" aria-label="Carregando as rodas">{[0, 1, 2, 3].map(i => <div key={i} className="mk-skel" style={{ height: 150 }} />)}</div>
+                <RodaGirando texto="Carregando as rodas" />
             ) : filteredStock.length === 0 ? (
                 <div className="mk-empty">
                     <span><SearchX size={44} /></span>

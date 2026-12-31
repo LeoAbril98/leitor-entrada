@@ -1,0 +1,20 @@
+/* Animação de carregar do app interno (Roda.tsx). Fica fora de ui.css porque aparece antes das telas. */
+.mkr-roda { display: flex; flex-direction: column; align-items: center; padding: 44px 20px; color: #15161a; opacity: 0; animation: mkr-surge .25s .15s ease-out forwards; }
+.dark .mkr-roda { color: #fff; }
+.mkr-roda-tela { min-height: 100vh; min-height: 100dvh; justify-content: center; background: #eceef1; font-family: "Archivo MKR", "Inter", system-ui, sans-serif; animation: none; opacity: 1; }
+.mkr-roda-tela > * { opacity: 0; animation: mkr-surge .25s .15s ease-out forwards; }
+.dark .mkr-roda-tela { background: #0c0a0e; }
+.mkr-roda svg { display: block; overflow: visible; }
+.mkr-gira { transform-box: view-box; transform-origin: 50% 50%; animation: mkr-gira 1.15s linear infinite; }
+/* Faixas inclinadas da logo correndo embaixo da roda */
+.mkr-pista { width: 168px; height: 7px; margin-top: 5px; transform: skewX(-32deg); background: repeating-linear-gradient(90deg, #d3151c 0 26px, transparent 26px 36px, #9a9ea8 36px 52px, transparent 52px 62px); background-size: 62px 100%; -webkit-mask: linear-gradient(90deg, transparent, #000 30% 70%, transparent); mask: linear-gradient(90deg, transparent, #000 30% 70%, transparent); }
+.mkr-pista { animation: mkr-pista .42s linear infinite; }
+.mkr-roda-tela > .mkr-pista { animation: mkr-surge .25s .15s ease-out forwards, mkr-pista .42s linear infinite; }
+.mkr-roda p { margin: 16px 0 0; font-size: 16px; font-weight: 650; text-align: center; }
+@keyframes mkr-gira { to { transform: rotate(360deg); } }
+@keyframes mkr-pista { to { background-position-x: -62px; } }
+@keyframes mkr-surge { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .mkr-gira { animation-duration: 6s; }
+  .mkr-pista, .mkr-roda-tela > .mkr-pista { animation: none; opacity: 1; }
+}

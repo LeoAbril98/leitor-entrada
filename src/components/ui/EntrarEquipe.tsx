@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RodaGirando } from './Roda';
 import { Eye, EyeOff, KeyRound, Loader2, LogIn, LucideIcon, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { signIn } from '../../lib/auth';
@@ -17,7 +18,7 @@ export const TelaAdmin: React.FC<{ onNavigate: (mode: ShellMode) => void; nav?: 
 );
 
 export const Carregando: React.FC<{ texto: string }> = ({ texto }) => (
-    <div role="status"><span className="mk-sr">{texto}</span>{[0, 1, 2, 3, 4].map(i => <div key={i} className="mk-skel" />)}</div>
+    <RodaGirando texto={texto} />
 );
 
 /** Preços, Tabela e Fichas pedem o e-mail e a senha da equipe */

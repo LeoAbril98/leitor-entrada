@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { isDoubleBox } from '../utils/volumeRules';
 import { ArrowLeft, ArrowUp, ChevronDown, Clock, Download, MapPin, Printer, RefreshCw, Search, SearchX, TriangleAlert, Truck } from 'lucide-react';
 import { cn } from '../utils';
+import { RodaGirando } from './ui/Roda';
 import {
     Romaneio,
     RomaneioItem,
@@ -11,7 +12,7 @@ import {
 } from '../services/romaneioService';
 import { getInventoryWithStateStock } from '../lib/supabase';
 import { matchesStockFilter, type StockFilter } from '../utils/stockFilters';
-import { extractAro, extractModel, extractFuracao } from '../utils/wheelVariations';
+import { extractAro, extractModel, extractFuracao, matchesSearchTerms } from '../utils/wheelVariations';
 import { getWheelPhotoUrl } from '../utils/photoUtils';
 import { dataCurta } from '../services/homeSummary';
 import { FlagPR, FlagSC } from './StateFlags';
@@ -365,11 +366,12 @@ export const RomaneioModule: React.FC<RomaneioModuleProps> = ({ onBackToMenu, on
         const map = new Map<string, RomaneioGrupo>();
 
         activeRomaneio.itens.forEach(it => {
-            const q = searchTerm.toLowerCase();
-            const matchesSearch = !searchTerm ||
-                it.codigo.toLowerCase().includes(q) ||
-                (it.descricao && it.descricao.toLowerCase().includes(q)) ||
-                (it.local && it.local.toLowerCase().includes(q));
+            // Palavras em qualquer ordem; número sozinho é o aro ou, se for só ele, também o local (16D)
+            const q = searchTerm.trim().toLowerCase();
+            const texto = `${it.codigo} ${it.descricao || ''} ${it.local || ''}`.toLowerCase();
+            const matchesSearch = !q ||
+                matchesSearchTerms(q.split(/\s+/), it.descricao || '', t => texto.includes(t)) ||
+                (/^\d+$/.test(q) && new RegExp(`(^|\\D)${q}(?!\\d)`).test(it.local || ''));
 
             const boxInfo = calculateItemBoxes(it);
             sumRodas += it.quantidade;
@@ -571,7 +573,7 @@ export const RomaneioModule: React.FC<RomaneioModuleProps> = ({ onBackToMenu, on
                 </div>
 
                 {semCarga && (isSyncing && !romaneios.length ? (
-                    <div aria-label="Carregando as cargas" role="status">{[0, 1, 2, 3].map(n => <div key={n} className="mk-skel" />)}</div>
+                    <RodaGirando texto="Carregando as cargas" />
                 ) : (
                     <div className="mk-empty">
                         <span><Truck size={42} /></span>

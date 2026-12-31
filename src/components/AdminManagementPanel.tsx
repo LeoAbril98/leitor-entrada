@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, History as HistoryIcon, Pencil, RotateCcw, SearchX, Table2, Tag } from 'lucide-react';
+import { Download, History as HistoryIcon, RotateCcw, SearchX, Table2, Tag } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -21,7 +21,7 @@ import { getAllSketches, getAllAudioKeys, getAudio, deleteSketch, deleteAudio } 
 import { StockItem } from '../types';
 import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
 import { ShellMode } from './ui/AppShell';
-import { BotaoTopo, Busca, Campo, Opcao, Topo, Vazio } from './ui/campos';
+import { BotaoTopo, Busca, Opcao, Topo, Vazio } from './ui/campos';
 import { Carregando, TelaAdmin } from './ui/EntrarEquipe';
 import { Etiquetas, TotaisSemana } from './ui/pendadmin';
 import { Sheet, Thumb } from './ui/parts';
@@ -38,8 +38,6 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
     const [pendencies, setPendencies] = useState<Record<string, any>>({});
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [editValues, setEditValues] = useState<{ descricao?: string, preco?: number }>({});
     const [isExporting, setIsExporting] = useState(false);
     const [allTags, setAllTags] = useState<Record<string, string[]>>({});
     
@@ -356,25 +354,12 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
             }
     };
 
-    const startEditing = (item: StockItem) => {
-        setEditingId(item.codigo);
-        setEditValues({ descricao: item.descricao, preco: item.preco });
-    };
-
-    const saveEdit = () => {
-        // Logica para salvar no DB local/Supabase
-        // Por enquanto apenas feedback visual ja que o inventário base costuma vir do Excel
-        toast.success("Alteração salva (Simulação)");
-        setEditingId(null);
-    };
-
     const filteredStock = stock.filter(item => 
         item.codigo.toLowerCase().includes(searchQuery.toLowerCase()) ||
         item.descricao.toLowerCase().includes(searchQuery.toLowerCase())
     ).slice(0, 100);
 
 
-    const editando = editingId ? stock.find(i => i.codigo === editingId) : undefined;
     return (
         <TelaAdmin onNavigate={onNavigate}>
             <Topo dentro titulo="Pendências da semana" texto={isLoading ? 'Carregando' : `${stock.length.toLocaleString('pt-BR')} rodas`} onBack={onBack} voltar="Voltar à Administração">
@@ -391,7 +376,7 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
                         actions: [{ label: 'Zerar a semana', variant: 'danger', onClick: () => void handleClearWeek() }, { label: 'Voltar', onClick: () => {} }],
                     })} />
                 </ul>
-                <h2 className="mk-sub">Descrição e preço das rodas</h2>
+                <h2 className="mk-sub">Rodas da semana</h2>
                 <Busca value={searchQuery} onChange={setSearchQuery} dica="Código ou descrição" />
                 {filteredStock.length === 0 ? <Vazio icon={SearchX} titulo="Nenhuma roda encontrada" /> : (
                     <ul className="mk-li">
@@ -399,7 +384,6 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
                             <li key={item.codigo} style={{ padding: '9px 0' }}>
                                 <Thumb descricao={item.descricao} codigo={item.codigo} />
                                 <div className="mk-rd"><b>{item.descricao}</b><span className="mk-cod">{item.codigo}</span><p>{(item.preco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</p></div>
-                                <button type="button" className="mk-more" style={{ margin: 0 }} aria-label={`Editar ${item.descricao}`} onClick={() => startEditing(item)}><Pencil size={20} /></button>
                             </li>
                         ))}
                     </ul>
@@ -407,17 +391,6 @@ export const AdminManagementPanel: React.FC<AdminManagementPanelProps> = ({ onBa
                 {filteredStock.length === 100 && <p className="mk-hint">Aparecem as 100 primeiras. Use a busca para achar as outras.</p>}
             </>}
 
-            {editando && (
-                <Sheet title="Editar roda" onClose={() => setEditingId(null)}>
-                    <div className="mk-who"><Thumb descricao={editando.descricao} codigo={editando.codigo} /><div><b>{editando.descricao}</b><span className="mk-cod">{editando.codigo}</span></div></div>
-                    <Campo nome="Descrição" value={editValues.descricao ?? ''} onChange={descricao => setEditValues({ ...editValues, descricao })} autoFocus />
-                    <Campo nome="Preço (R$)" type="number" step="0.01" inputMode="decimal" value={editValues.preco ?? ''} onChange={v => setEditValues({ ...editValues, preco: parseFloat(v) })} />
-                    <div className="mk-end mk-envb2">
-                        <button type="button" className="mk-line" onClick={() => setEditingId(null)}>Cancelar</button>
-                        <button type="button" className="mk-go" onClick={saveEdit}>Salvar</button>
-                    </div>
-                </Sheet>
-            )}
             {isTagModalOpen && (
                 <Sheet title="Etiquetas" className="mk-tall" onClose={() => setIsTagModalOpen(false)}>
                     <Etiquetas tags={globalTags} nova={newTagName} onNova={setNewTagName} onAdd={() => void handleAddTag()} onDelete={tag => void handleDeleteTag(tag)} />

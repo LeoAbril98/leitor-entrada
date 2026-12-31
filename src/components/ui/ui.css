@@ -156,8 +156,6 @@
 .mk-empty h2 { font-size: 21px; font-weight: 700; }
 .mk-empty p { color: var(--k2); line-height: 1.45; margin: 7px auto 18px; max-width: 420px; }
 .mk-empty button { max-width: 420px; margin: 0 auto 10px; }
-.mk-skel { border-radius: 20px; height: 88px; margin-bottom: 10px; background: linear-gradient(100deg, var(--s2) 30%, var(--ln) 50%, var(--s2) 70%); background-size: 200% 100%; animation: mk-skel 1.3s ease-in-out infinite; }
-@keyframes mk-skel { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 /* Celular: abas, painel, filtros. Computador: painel à esquerda, abas e filtros à direita */
 .mk-cmd { display: flex; flex-direction: column; }
 .mk-pick.mk-sel { border-color: var(--sel); }
@@ -464,7 +462,7 @@
   .mk-tile:hover, .mk-x button:hover, .mk-ic:hover, .mk-line:hover { border-color: var(--k2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mk-skel, .mk-last { animation: none; }
+  .mk-last { animation: none; }
 }
 
 /* O toque passa pelo aviso e chega no que está atrás; só o botão dele recebe toque */

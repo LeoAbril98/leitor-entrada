@@ -1,0 +1,27 @@
+/* Janela "Tem versão nova" (avisoVersao.ts). Aparece no app e nos sites, então não depende das telas. */
+#pwa-update-modal { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 16px; background: #0009; opacity: 0; transition: opacity .22s ease-out; font-family: "Archivo MKR", "Inter", system-ui, sans-serif; font-stretch: 92%; line-height: 1.35; }
+#pwa-update-modal.aberto { opacity: 1; }
+.av-card { width: 100%; max-width: 380px; max-height: 100%; overflow: auto; border-radius: 26px; background: #fff; color: #15161a; box-shadow: 0 24px 60px #0008; transform: translateY(14px) scale(.97); transition: transform .28s cubic-bezier(.2, .9, .3, 1.15); outline: none; }
+.dark .av-card { background: #1a1b1f; color: #fff; box-shadow: 0 0 0 1px #ffffff1c, 0 24px 60px #000c; }
+.aberto .av-card { transform: none; }
+.av-topo { position: relative; overflow: hidden; height: 124px; display: grid; place-items: center; background: linear-gradient(135deg, #d3151c, #86090e); }
+.av-topo::before { content: ""; position: absolute; right: -12px; top: 0; bottom: 0; width: 120px; transform: skewX(-32deg); background: linear-gradient(90deg, #ffffff1f 0 26px, transparent 26px 40px, #ffffff1f 40px 58px, transparent 58px 72px, #ffffff1f 72px 82px, transparent 82px); }
+.av-topo svg { position: relative; width: 84px; height: 84px; }
+.av-gira { transform-box: view-box; transform-origin: 50% 50%; animation: av-gira 5s linear infinite; }
+.indo .av-gira { animation-duration: 1s; }
+@keyframes av-gira { to { transform: rotate(360deg); } }
+.av-txt { padding: 20px 20px 4px; text-align: center; }
+.av-txt h2 { margin: 0 0 7px; font-size: 23px; line-height: 1.15; font-weight: 750; }
+.av-txt p { margin: 0; font-size: 16px; color: #585c66; }
+.dark .av-txt p { color: #b4b7bf; }
+.av-bts { display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; padding: 18px 20px 20px; }
+.av-bts button { min-height: 52px; border-radius: 17px; border: 1px solid #b9bdc6; background: none; color: inherit; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.dark .av-bts button { border-color: #ffffff40; }
+.av-bts #pwa-confirm-btn, .dark .av-bts #pwa-confirm-btn { border-color: transparent; background: linear-gradient(135deg, #d3151c, #86090e); color: #fff; }
+.av-bts button:active { transform: scale(.98); }
+.av-bts button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.av-bts #pwa-confirm-btn:focus-visible { outline-color: #15161a; }
+.dark .av-bts #pwa-confirm-btn:focus-visible { outline-color: #fff; }
+.indo .av-bts { grid-template-columns: 1fr; }
+.indo #pwa-cancel-btn { display: none; }
+@media (prefers-reduced-motion: reduce) { .av-gira { animation: none; } .av-card { transition: none; } }

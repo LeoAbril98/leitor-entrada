@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { StockModule } from './components/StockModule';
+import { Abertura } from './components/ui/LogoCarregando';
 import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
 import { setExtraPhotos, setPhotoOverrides } from './utils/photoUtils';
 
@@ -39,5 +40,5 @@ export default function StockSite() {
     // (VITE_APP_MODE=catalogo) ou o endereço /cliente do site do estoque
     const client = import.meta.env.VITE_APP_MODE === 'catalogo'
         || window.location.pathname.replace(/\/+$/, '') === '/cliente';
-    return <StockModule onBackToMenu={() => {}} standalone client={client} />;
+    return <><StockModule onBackToMenu={() => {}} standalone client={client} /><Abertura /></>;
 }

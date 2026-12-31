@@ -36,3 +36,14 @@
 .dark .mkr-gera p { color: #b4b7bf; }
 .dark .mkr-gera i { background: #ffffff24; }
 .dark .mkr-gera button { border-color: #ffffff40; }
+/* Abertura do app: 1 segundo de logo e some */
+.mkr-abre { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, #25272c, #0c0a0e 70%); animation: mkr-sai .25s 1.05s ease-in forwards; }
+.mkr-abre svg { width: min(72vw, 340px); height: auto; }
+.mkr-abre .mkr-f { opacity: 0; animation: mkr-abre-f .3s ease-out forwards; }
+.mkr-abre .mkr-f2 { animation-delay: .1s; }
+.mkr-abre .mkr-f3 { animation-delay: .2s; }
+.mkr-abre .mkr-f4 { animation-delay: .3s; }
+.mkr-abre .mkr-luz { animation: mkr-abre-l .6s .42s ease-in-out both; }
+@keyframes mkr-abre-f { from { opacity: 0; transform: translateY(-26px); } to { opacity: 1; transform: none; } }
+@keyframes mkr-abre-l { from { transform: translateX(0) skewX(-20deg); } to { transform: translateX(1160px) skewX(-20deg); } }
+@keyframes mkr-sai { to { opacity: 0; visibility: hidden; } }

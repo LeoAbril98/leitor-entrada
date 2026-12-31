@@ -1,4 +1,4 @@
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { logoAnimada } from './logoAnimada';
 
 /** Carregando: a logo da MKR acende faixa por faixa. */
@@ -28,4 +28,18 @@ export const GerandoArquivo: React.FC<{ feito: number; total: number; onEsconder
             </div>
         </div>
     );
+};
+
+const JA_ABRIU = '@MK_ABERTURA';
+/** Abertura do app: a logo acende uma vez, cerca de 1 segundo, só ao abrir (não a cada tela nem ao recarregar).
+ *  A tela carrega por trás e o leitor já funciona; um toque pula. */
+export const Abertura: React.FC = () => {
+    const [mostra, setMostra] = useState(() => !sessionStorage.getItem(JA_ABRIU) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const logo = useMemo(() => ({ __html: logoAnimada('abertura') }), []);
+    useEffect(() => {
+        sessionStorage.setItem(JA_ABRIU, '1');
+        const t = setTimeout(() => setMostra(false), 1300);
+        return () => clearTimeout(t);
+    }, []);
+    return mostra ? <div className="mkr-abre" aria-hidden="true" onClick={() => setMostra(false)} dangerouslySetInnerHTML={logo} /> : null;
 };

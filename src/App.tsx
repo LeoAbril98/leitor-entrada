@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HomeMenu } from './components/HomeMenu';
 import type { ShellMode } from './components/ui/AppShell';
-import { LogoCarregando } from './components/ui/LogoCarregando';
+import { Abertura, LogoCarregando } from './components/ui/LogoCarregando';
 import { getExtraPhotos, getPhotoOverrides } from './lib/supabase';
 
 // Módulos carregados sob demanda: só baixa o código da tela que for aberta.
@@ -313,5 +313,8 @@ export default function App() {
     }
   };
 
-  return <Suspense fallback={<ModuleLoading />}>{renderScreen()}</Suspense>;
+  return <>
+    <Suspense fallback={<ModuleLoading />}>{renderScreen()}</Suspense>
+    {!isStockOnly() && <Abertura />}
+  </>;
 }
